@@ -873,6 +873,61 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
     theme isolation; `/` converted to a Server Component; heavy Recharts/pdf-lib/
     eKYC modules lazy-loaded; `eslint.config.mjs` ignores `.agents/**`.
 
+## HSCC-Base Multi-Event Portal & Simple Element Editor ("Website-Inside-a-Website")
+
+- Newly created Events default to `portal_mode = 'hscc'` (`POST /api/admin/events`),
+  spawning a conference micro-site modeled on `d:\Web HSCC` plus its own dedicated
+  per-event CMS Dashboard. Optional `seed_hscc_sample: true` populates starter
+  speakers, session groups, overview tables, and schedule sessions; `hscc_theme_preset`
+  selects one of 4 HSCC palettes (`botanical-green` default, `royal-navy`,
+  `crimson-gala`, `ocean-teal`).
+- Public Micro-Site & Custom Subdomain (`hoithao.*`):
+  - `/e/[slug]`: HSCC botanical-medical landing page (`HsccPublicSite`, isolated via
+    `data-lp-root="true"`, `Montserrat` + scoped `Samsung InterFace` fonts under
+    `public/hscc/`): sticky navbar, hero with countdown/venue, accent-insensitive
+    `HsccGlobalSearch`, multi-track `HsccOverviewTables` (`"Chương trình tổng thể"`),
+    WAI-ARIA `HsccScheduleTabs` (`programRank` + `posterSession` 1/2), `HsccSpeakersGrid`,
+    `#dang-ky` registration CTA / inline `PublicSurveyView`, sponsors, and footer.
+  - `/e/[slug]/speaker/[speakerId]`: event-scoped speaker & chairperson profile
+    with dynamic `profile` OpenGraph metadata, `Phiên chủ tọa`, and `Báo cáo`.
+  - `/e/[slug]/dang-ky`: external URL redirect when `registration.mode = 'external_url'`,
+    otherwise HSCC-branded registration page embedding `PublicSurveyView` with PayOS
+    fixed/tiered checkout, QR check-in pass, and confirmation email.
+  - `src/proxy.ts` transparently rewrites custom subdomains `hoithao.<domain>/`,
+    `/dang-ky`, and `/speaker/<id>` to `/e/[slug]/**` (with `x-event-custom-domain`
+    and `x-event-slug` headers so internal links omit `/e/[slug]`), excludes `hscc/`
+    and `.otf` static assets in `config.matcher`, preserves `/register` → `/#dang-ky`
+    and `/admin*` platform redirects, and rewrites unknown paths to `/e/domain-not-found`.
+- Dedicated Per-Event Dashboard (`/admin/events/[id]/portal/**`):
+  - `AdminShell` automatically collapses on `/admin/events/[id]/portal/**` so each
+    event runs inside its own dark `slate-900` HSCC sidebar (`EventPortalShell`,
+    `data-lp-root="true"`) with a prominent **← Quay về I-solution Manager** switch.
+  - Modules: `/portal` (Overview KPIs, live URL & custom domain, 1-click sample seed,
+    recent registrations), `/portal/design` (2-pane **Simple Element Editor** with 5
+    flat element groups, live click-to-edit `<HsccPublicSite editMode />`, 4 color
+    palettes, direct `event-landing-assets` uploads, Zalo 1200×630 preview, DNS check,
+    and draft/published snapshot isolation with `expected_updated_at` 409 guard),
+    `/portal/speakers`, `/portal/session-groups`, `/portal/schedule` (smart auto-create
+    speaker/session-group on save), `/portal/registrations` (reads `primary_survey_id`
+    `survey_responses`, PayOS & check-in filters, manual check-in, resend QR, formula-safe
+    UTF-8 BOM CSV export; respects `ATTENDEE_DELETION_ENABLED = false`), and
+    `/portal/registration-fields` (quick form fields & PayOS fixed/tiered settings
+    saving via `/api/admin/forms/[id]/save`).
+- Backward compatibility: the previous 15-block drag-and-drop builder
+  (`/admin/events/[id]/landing`, `portal_mode = 'builder'`) remains intact in code
+  for legacy/builder events while new events default to HSCC mode.
+- Migration: `supabase/hscc-portal.sql` / `node scripts/setup-hscc-portal.cjs`
+  (adds `portal_mode`, `hscc_config`, `hscc_published_config` on `public.events` plus
+  event-scoped `event_speakers`, `event_session_groups`, `event_sessions` with FK/
+  composite indexes, `(select ...)` RLS policies, and `revoke all from anon`; supports
+  `HSCC_PORTAL_DB_POOLER_HOST` on IPv4-only networks and `--dry-run`). Synced into
+  `supabase/schema.sql`.
+- Regression:
+  - Unit/route suite: `node --test scripts/test-hscc-portal.cjs` (plus existing
+    `node --test scripts/test-event-landing.cjs`).
+  - Browser E2E UI suite: `node scripts/test-hscc-portal-ui.cjs` (port 3111, optional
+    `PLAYWRIGHT_CHANNEL=msedge`, `SCREENSHOT_DIR`; mocked auth/DB/PayOS APIs only).
+
 ## Avoid
 
 - Adding `/host`, `/q`, `/r`, replay, host, item, poll, slide, or badge code

@@ -1,6 +1,7 @@
 import { supabase } from "./supabase";
 
 export type EventLandingStatus = "draft" | "published";
+export type EventPortalMode = "hscc" | "builder";
 
 export type EventRecord = {
   id: string;
@@ -15,12 +16,14 @@ export type EventRecord = {
   reply_to: string | null;
   slug?: string | null;
   custom_domain?: string | null;
+  portal_mode?: EventPortalMode;
   landing_enabled?: boolean;
   landing_status?: EventLandingStatus;
   primary_survey_id?: string | null;
   landing_published_at?: string | null;
   landing_updated_at?: string | null;
   landing_url?: string | null;
+  portal_url?: string | null;
   created_at: string | null;
   updated_at: string | null;
 };
@@ -34,12 +37,17 @@ export type ListEventsResult = {
 function normalizeEventRecord(raw: Partial<EventRecord> & { id: string; name: string }): EventRecord {
   const slug = typeof raw.slug === "string" && raw.slug.trim() ? raw.slug.trim() : null;
   const landingStatus: EventLandingStatus = raw.landing_status === "published" ? "published" : "draft";
+  const portalMode: EventPortalMode = raw.portal_mode === "builder" ? "builder" : "hscc";
   const landingUrl =
     typeof raw.landing_url === "string" && raw.landing_url.trim()
       ? raw.landing_url.trim()
       : slug
         ? `/e/${slug}`
         : null;
+  const portalUrl =
+    typeof raw.portal_url === "string" && raw.portal_url.trim()
+      ? raw.portal_url.trim()
+      : `/admin/events/${raw.id}/portal`;
 
   return {
     id: raw.id,
@@ -54,12 +62,14 @@ function normalizeEventRecord(raw: Partial<EventRecord> & { id: string; name: st
     reply_to: raw.reply_to ?? null,
     slug,
     custom_domain: raw.custom_domain ?? null,
+    portal_mode: portalMode,
     landing_enabled: raw.landing_enabled !== false,
     landing_status: landingStatus,
     primary_survey_id: raw.primary_survey_id ?? null,
     landing_published_at: raw.landing_published_at ?? null,
     landing_updated_at: raw.landing_updated_at ?? null,
     landing_url: landingUrl,
+    portal_url: portalUrl,
     created_at: raw.created_at ?? null,
     updated_at: raw.updated_at ?? null,
   };
@@ -125,6 +135,9 @@ export type SaveEventPayload = {
   primary_survey_id?: string | null;
   slug?: string | null;
   custom_domain?: string | null;
+  portal_mode?: EventPortalMode;
+  hscc_theme_preset?: string;
+  seed_hscc_sample?: boolean;
   template_preset?: string;
   /** Legacy alias for template_preset; forwarded as template_preset when template_preset is unset. */
   preset_id?: string;
@@ -141,8 +154,10 @@ export async function saveEvent(payload: SaveEventPayload): Promise<{
   id?: string;
   slug?: string | null;
   primary_survey_id?: string | null;
+  portal_mode?: EventPortalMode;
   landing_status?: EventLandingStatus;
   landing_url?: string | null;
+  portal_url?: string | null;
   error?: string;
 }> {
   const token = await getAccessToken();
@@ -177,8 +192,10 @@ export async function saveEvent(payload: SaveEventPayload): Promise<{
       id?: string;
       slug?: string | null;
       primary_survey_id?: string | null;
+      portal_mode?: EventPortalMode;
       landing_status?: EventLandingStatus;
       landing_url?: string | null;
+      portal_url?: string | null;
       error?: string;
     } | null;
     if (!response.ok || !result?.ok) {
@@ -189,8 +206,10 @@ export async function saveEvent(payload: SaveEventPayload): Promise<{
       id: result.id,
       slug: result.slug ?? null,
       primary_survey_id: result.primary_survey_id ?? null,
+      portal_mode: result.portal_mode === "builder" ? "builder" : "hscc",
       landing_status: result.landing_status,
       landing_url: result.landing_url ?? null,
+      portal_url: result.portal_url ?? (result.id ? `/admin/events/${result.id}/portal` : null),
     };
   } catch (error) {
     return {

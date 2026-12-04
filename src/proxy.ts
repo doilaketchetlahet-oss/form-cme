@@ -77,10 +77,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(target, 307);
   }
 
-  // Root of custom domain serves the event landing page transparently.
-  if (pathname === "/" || pathname === "") {
+  const buildRewrite = (targetPathname: string) => {
     const rewriteUrl = request.nextUrl.clone();
-    rewriteUrl.pathname = `/e/${matched.slug}`;
+    rewriteUrl.pathname = targetPathname;
 
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set("x-event-custom-domain", host);
@@ -89,6 +88,21 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(rewriteUrl, {
       request: { headers: requestHeaders },
     });
+  };
+
+  // Root of custom domain serves the event landing page transparently.
+  if (pathname === "/" || pathname === "") {
+    return buildRewrite(`/e/${matched.slug}`);
+  }
+
+  // Allowlisted HSCC micro-site sub-pages on custom domains.
+  if (pathname === "/dang-ky" || pathname === "/dang-ky/") {
+    return buildRewrite(`/e/${matched.slug}/dang-ky`);
+  }
+
+  const speakerMatch = /^\/speaker\/([a-zA-Z0-9_-]{1,120})\/?$/.exec(pathname);
+  if (speakerMatch) {
+    return buildRewrite(`/e/${matched.slug}/speaker/${speakerMatch[1]}`);
   }
 
   // Unknown sub-paths on a custom domain return a clean event domain 404 (never the platform homepage).
@@ -97,6 +111,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon\\.ico|icon\\.png|apple-icon\\.png|robots\\.txt|sitemap\\.xml|fonts/|models/|landing/|games/|prize-draw/|.*\\.(?:svg|png|jpg|jpeg|webp|gif|ico|css|js|mjs|woff2?|ttf|mp4|webm|mp3)$).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|icon\\.png|apple-icon\\.png|robots\\.txt|sitemap\\.xml|fonts/|hscc/|models/|landing/|games/|prize-draw/|.*\\.(?:svg|png|jpg|jpeg|webp|gif|ico|css|js|mjs|woff2?|ttf|otf|mp4|webm|mp3)$).*)",
   ],
 };

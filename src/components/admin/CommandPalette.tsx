@@ -11,7 +11,6 @@ import {
   Gamepad2,
   HeartHandshake,
   LayoutDashboard,
-  LayoutTemplate,
   Layers,
   Mail,
   Send,
@@ -23,7 +22,7 @@ import { listEvents, type EventRecord } from "@/lib/events";
 
 const PAGES = [
   { label: "Tổng quan", href: "/admin", icon: LayoutDashboard },
-  { label: "Sự kiện & Landing Page", href: "/admin/events", icon: Layers },
+  { label: "Sự kiện & Website Hội nghị", href: "/admin/events", icon: Layers },
   { label: "Quản lý form", href: "/admin/forms", icon: ClipboardList },
   { label: "Template thư", href: "/admin/templates", icon: Mail },
   { label: "Chiến dịch email", href: "/admin/campaigns", icon: Send },
@@ -80,7 +79,7 @@ export function CommandPalette({
     >
       <Command.Input
         autoFocus
-        placeholder="Tìm trang, form, sự kiện, Landing Page…"
+        placeholder="Tìm trang, form, sự kiện, Portal Sự kiện…"
         className="w-full border-b border-slate-100 px-4 py-3.5 text-sm text-slate-800 outline-none placeholder:text-slate-400"
       />
       <Command.List className="max-h-[60vh] overflow-auto p-2">
@@ -109,20 +108,20 @@ export function CommandPalette({
 
         {events.length > 0 && (
           <Command.Group
-            heading="Landing Page sự kiện"
+            heading="Dashboard Sự kiện"
             className="mt-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-widest [&_[cmdk-group-heading]]:text-slate-400"
           >
             {events.map((event) => (
               <Command.Item
-                key={`landing-${event.id}`}
-                value={`landing page thiet ke su kien ${event.name} ${event.slug ?? ""} ${event.custom_domain ?? ""}`}
-                onSelect={() => go(`/admin/events/${event.id}/landing`)}
+                key={`portal-${event.id}`}
+                value={`portal dashboard website landing page su kien ${event.name} ${event.slug ?? ""} ${event.custom_domain ?? ""}`}
+                onSelect={() => go(`/admin/events/${event.id}/portal`)}
                 className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 aria-selected:bg-sky-50 aria-selected:text-sky-800"
               >
-                <LayoutTemplate size={15} className="text-sky-600" />
+                <LayoutDashboard size={15} className="text-sky-600" />
                 <span className="truncate">{event.name}</span>
                 <span className="ml-auto shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
-                  {event.landing_status === "published" ? "Đã xuất bản" : "Bản nháp"}
+                  {event.landing_status === "published" ? "Đang xuất bản" : "Bản nháp"}
                 </span>
               </Command.Item>
             ))}

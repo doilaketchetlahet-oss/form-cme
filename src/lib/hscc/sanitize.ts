@@ -1,0 +1,281 @@
+import { slugifyVietnamese } from "@/lib/landing/slug";
+import { buildDefaultHsccConfig, HSCC_THEME_PRESETS } from "./defaults";
+import { formatVietnamDateRange } from "./program";
+import type {
+  HsccSeedInput,
+  HsccSiteConfig,
+  HsccSponsorItem,
+  HsccThemeColors,
+  HsccThemePresetId,
+} from "./types";
+
+export const MAX_HSCC_CONFIG_BYTES = 256 * 1024;
+export const MAX_HSCC_SPONSORS = 40;
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const VALID_PRESETS = new Set<HsccThemePresetId>([
+  "botanical-green",
+  "royal-navy",
+  "crimson-gala",
+  "ocean-teal",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function cleanStr(value: unknown, fallback: string, maxLen = 400): string {
+  if (typeof value !== "string") return fallback;
+  return value.trim().slice(0, maxLen);
+}
+
+function cleanMultiline(value: unknown, fallback: string, maxLen = 1200): string {
+  if (typeof value !== "string") return fallback;
+  return value.replace(/\r\n/g, "\n").trim().slice(0, maxLen);
+}
+
+function cleanBool(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+export function sanitizeHexColor(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed.toLowerCase() : fallback;
+}
+
+/**
+ * Strictly allows root-relative paths (excluding protocol-relative //),
+ * in-page anchors (#...), http(s), mailto, and tel URLs.
+ * Blocks javascript:, data:, vbscript:, and malformed schemes.
+ */
+export function sanitizeHsccUrl(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return "";
+  if (/[\u0000-\u001F\u007F]/.test(trimmed)) return "";
+  if (trimmed.startsWith("#")) return trimmed;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  if (/^(?:mailto:|tel:)/i.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+/**
+ * Strictly allows root-relative image paths (excluding //) or http(s) URLs.
+ * Blocks data:, javascript:, vbscript: schemes.
+ */
+export function sanitizeHsccImageUrl(raw: unknown, fallback = ""): string {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (trimmed.length > 2048 || /[\u0000-\u001F\u007F]/.test(trimmed)) return fallback;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+  } catch {
+    return fallback;
+  }
+  return fallback;
+}
+
+export function slugifySpeakerName(name: string, fallback = "dien-gia"): string {
+  const base = slugifyVietnamese(name, fallback);
+  return base.slice(0, 100) || fallback;
+}
+
+export function isEmptyHsccConfig(raw: unknown): boolean {
+  if (!isRecord(raw)) return true;
+  if (Object.keys(raw).length === 0) return true;
+  return !isRecord(raw.hero) && !isRecord(raw.navbar);
+}
+
+function sanitizeColors(
+  rawColors: unknown,
+  fallbackColors: HsccThemeColors,
+): HsccThemeColors {
+  const c = isRecord(rawColors) ? rawColors : {};
+  return {
+    pageBg: sanitizeHexColor(c.pageBg, fallbackColors.pageBg),
+    navbarBg: sanitizeHexColor(c.navbarBg, fallbackColors.navbarBg),
+    navbarBorder: sanitizeHexColor(c.navbarBorder, fallbackColors.navbarBorder),
+    primary: sanitizeHexColor(c.primary, fallbackColors.primary),
+    primaryDark: sanitizeHexColor(c.primaryDark, fallbackColors.primaryDark),
+    accentCrimson: sanitizeHexColor(c.accentCrimson, fallbackColors.accentCrimson),
+    accentBlue: sanitizeHexColor(c.accentBlue, fallbackColors.accentBlue),
+    ctaBg: sanitizeHexColor(c.ctaBg, fallbackColors.ctaBg),
+    ctaHover: sanitizeHexColor(c.ctaHover, fallbackColors.ctaHover),
+    cardBorder: sanitizeHexColor(c.cardBorder, fallbackColors.cardBorder),
+    overviewCellBg: sanitizeHexColor(c.overviewCellBg, fallbackColors.overviewCellBg),
+  };
+}
+
+function sanitizeSponsors(rawItems: unknown): HsccSponsorItem[] {
+  if (!Array.isArray(rawItems)) return [];
+  const items: HsccSponsorItem[] = [];
+  const seenIds = new Set<string>();
+  for (let idx = 0; idx < rawItems.length && items.length < MAX_HSCC_SPONSORS; idx++) {
+    const entry = rawItems[idx];
+    if (!isRecord(entry)) continue;
+    const name = cleanStr(entry.name, "", 160);
+    const logoUrl = sanitizeHsccImageUrl(entry.logoUrl, "");
+    if (!name && !logoUrl) continue;
+    const rawId = cleanStr(entry.id, `sponsor-${idx + 1}`, 64).replace(/[^a-zA-Z0-9_-]/g, "");
+    let id = rawId || `sponsor-${idx + 1}`;
+    if (seenIds.has(id)) id = `${id}-${idx + 1}`;
+    seenIds.add(id);
+    const tier = cleanStr(entry.tier, "", 60);
+    const websiteUrl = sanitizeHsccUrl(entry.websiteUrl);
+    items.push({
+      id,
+      name: name || `Nhà tài trợ ${items.length + 1}`,
+      ...(tier ? { tier } : {}),
+      logoUrl,
+      ...(websiteUrl ? { websiteUrl } : {}),
+    });
+  }
+  return items;
+}
+
+export function sanitizeHsccConfig(
+  raw: unknown,
+  seed: HsccSeedInput,
+): HsccSiteConfig {
+  const defaults = buildDefaultHsccConfig(seed);
+  if (!isRecord(raw) || Object.keys(raw).length === 0) {
+    return defaults;
+  }
+
+  const themePreset: HsccThemePresetId =
+    typeof raw.themePreset === "string" && VALID_PRESETS.has(raw.themePreset as HsccThemePresetId)
+      ? (raw.themePreset as HsccThemePresetId)
+      : defaults.themePreset;
+
+  const presetColors = HSCC_THEME_PRESETS[themePreset]?.colors ?? defaults.colors;
+  const colors = sanitizeColors(raw.colors, presetColors);
+
+  const nav = isRecord(raw.navbar) ? raw.navbar : {};
+  const hero = isRecord(raw.hero) ? raw.hero : {};
+  const sections = isRecord(raw.sections) ? raw.sections : {};
+  const reg = isRecord(raw.registration) ? raw.registration : {};
+  const sponsors = isRecord(raw.sponsors) ? raw.sponsors : {};
+  const footer = isRecord(raw.footer) ? raw.footer : {};
+  const seo = isRecord(raw.seo) ? raw.seo : {};
+  const stats = isRecord(raw.stats) ? raw.stats : {};
+
+  const startDate =
+    typeof hero.startDate === "string" && ISO_DATE_RE.test(hero.startDate.trim())
+      ? hero.startDate.trim()
+      : defaults.hero.startDate;
+  const rawEndDate =
+    typeof hero.endDate === "string" && ISO_DATE_RE.test(hero.endDate.trim())
+      ? hero.endDate.trim()
+      : defaults.hero.endDate;
+  const endDate = rawEndDate < startDate ? startDate : rawEndDate;
+
+  const dateLabel =
+    cleanStr(hero.dateLabel, "", 120) || formatVietnamDateRange(startDate, endDate);
+
+  const rawCountdown = cleanStr(hero.countdownTargetIso, "", 40);
+  const countdownTargetIso =
+    rawCountdown && !Number.isNaN(Date.parse(rawCountdown))
+      ? rawCountdown
+      : `${startDate}T08:00:00+07:00`;
+
+  const totalPostersRaw = Number(stats.totalPosters);
+  const totalPosters =
+    Number.isFinite(totalPostersRaw) && totalPostersRaw >= 0
+      ? Math.min(9999, Math.round(totalPostersRaw))
+      : defaults.stats.totalPosters;
+
+  return {
+    version: 1,
+    themePreset,
+    colors,
+    navbar: {
+      orgNameLine1: cleanStr(nav.orgNameLine1, defaults.navbar.orgNameLine1, 140),
+      orgNameLine2: cleanStr(nav.orgNameLine2, defaults.navbar.orgNameLine2, 140),
+      leftLogoUrl: sanitizeHsccImageUrl(nav.leftLogoUrl, defaults.navbar.leftLogoUrl),
+      rightLogoUrl: sanitizeHsccImageUrl(nav.rightLogoUrl, defaults.navbar.rightLogoUrl),
+      programLabel: cleanStr(nav.programLabel, defaults.navbar.programLabel, 50) || "Chương trình",
+      proceedingsLabel: cleanStr(nav.proceedingsLabel, defaults.navbar.proceedingsLabel, 50) || "Kỷ yếu",
+      proceedingsUrl: sanitizeHsccUrl(nav.proceedingsUrl),
+      registerLabel: cleanStr(nav.registerLabel, defaults.navbar.registerLabel, 50) || "Đăng ký",
+    },
+    hero: {
+      imageUrl: sanitizeHsccImageUrl(hero.imageUrl, defaults.hero.imageUrl),
+      eyebrow: cleanStr(hero.eyebrow, defaults.hero.eyebrow, 200),
+      titleLine1: cleanStr(hero.titleLine1, defaults.hero.titleLine1, 200),
+      titleLine2: cleanStr(hero.titleLine2, defaults.hero.titleLine2, 200),
+      description: cleanMultiline(hero.description, defaults.hero.description, 800),
+      dateLabel,
+      startDate,
+      endDate,
+      venueName: cleanStr(hero.venueName, defaults.hero.venueName, 220),
+      venueCity: cleanStr(hero.venueCity, defaults.hero.venueCity, 120),
+      venueAddress: cleanStr(hero.venueAddress, defaults.hero.venueAddress, 260),
+      showCountdown: cleanBool(hero.showCountdown, defaults.hero.showCountdown),
+      countdownTargetIso,
+    },
+    sections: {
+      showSearch: cleanBool(sections.showSearch, defaults.sections.showSearch),
+      showOverview: cleanBool(sections.showOverview, defaults.sections.showOverview),
+      showSchedule: cleanBool(sections.showSchedule, defaults.sections.showSchedule),
+      showSpeakers: cleanBool(sections.showSpeakers, defaults.sections.showSpeakers),
+      showRegistration: cleanBool(sections.showRegistration, defaults.sections.showRegistration),
+      showSponsors: cleanBool(sections.showSponsors, defaults.sections.showSponsors),
+    },
+    registration: {
+      mode: reg.mode === "external_url" ? "external_url" : "embedded_form",
+      externalUrl: sanitizeHsccUrl(reg.externalUrl),
+      sectionTitle: cleanStr(reg.sectionTitle, defaults.registration.sectionTitle, 180),
+      sectionSubtitle: cleanMultiline(reg.sectionSubtitle, defaults.registration.sectionSubtitle, 600),
+      ctaLabel: cleanStr(reg.ctaLabel, defaults.registration.ctaLabel, 60) || "Đăng ký tham dự ngay",
+      showInlineForm: cleanBool(reg.showInlineForm, defaults.registration.showInlineForm),
+      hotline: cleanStr(reg.hotline, defaults.registration.hotline, 60),
+      email: cleanStr(reg.email, defaults.registration.email, 160),
+    },
+    sponsors: {
+      heading: cleanStr(sponsors.heading, defaults.sponsors.heading, 140),
+      bannerImageUrl: sanitizeHsccImageUrl(
+        sponsors.bannerImageUrl,
+        defaults.sponsors.bannerImageUrl,
+      ),
+      items: sanitizeSponsors(sponsors.items),
+    },
+    footer: {
+      orgTitle: cleanStr(footer.orgTitle, defaults.footer.orgTitle, 200),
+      metaLine: cleanStr(footer.metaLine, defaults.footer.metaLine, 260),
+      contactLine: cleanStr(footer.contactLine, defaults.footer.contactLine, 260),
+      copyright: cleanStr(footer.copyright, defaults.footer.copyright, 160),
+    },
+    seo: {
+      shareTitle: cleanStr(seo.shareTitle, defaults.seo.shareTitle, 180),
+      shareDescription: cleanMultiline(seo.shareDescription, defaults.seo.shareDescription, 400),
+      shareImageUrl: sanitizeHsccImageUrl(seo.shareImageUrl, defaults.seo.shareImageUrl),
+      faviconUrl: sanitizeHsccImageUrl(seo.faviconUrl, defaults.seo.faviconUrl),
+    },
+    stats: {
+      totalPosters,
+    },
+  };
+}
+
+export function validateHsccConfigSize(config: HsccSiteConfig): {
+  ok: boolean;
+  bytes: number;
+} {
+  const bytes = new TextEncoder().encode(JSON.stringify(config)).length;
+  return { ok: bytes <= MAX_HSCC_CONFIG_BYTES, bytes };
+}

@@ -9,10 +9,17 @@ import {
   type LandingStatus,
 } from "@/lib/landing";
 import {
+  buildDefaultHsccConfig,
+  HSCC_THEME_PRESETS,
+  type HsccThemePresetId,
+  type PortalMode,
+} from "@/lib/hscc";
+import {
   cleanupEventLandingAssets,
   ensureUniqueEventSlug,
   isMissingLandingColumnError,
 } from "@/lib/server/event-landing";
+import { isMissingHsccSchemaError, seedHsccSampleForEvent } from "@/lib/server/hscc-portal";
 import { invalidateEventDomainCache } from "@/lib/server/event-domain-cache";
 import { getPlatformRootHosts } from "@/lib/server/event-origin";
 import type { PaymentConfig } from "@/lib/surveys";
@@ -32,6 +39,7 @@ type EventRow = {
   primary_survey_id?: string | null;
   slug?: string | null;
   custom_domain?: string | null;
+  portal_mode?: PortalMode;
   landing_enabled?: boolean;
   landing_status?: LandingStatus;
   landing_published_at?: string | null;
@@ -54,6 +62,7 @@ const FULL_LIST_SELECT = [
   "primary_survey_id",
   "slug",
   "custom_domain",
+  "portal_mode",
   "landing_enabled",
   "landing_status",
   "landing_published_at",
@@ -96,11 +105,13 @@ function normalizeEvent(row: EventRow) {
     primary_survey_id: row.primary_survey_id ?? null,
     slug,
     custom_domain: row.custom_domain ?? null,
+    portal_mode: (row.portal_mode === "builder" ? "builder" : "hscc") as PortalMode,
     landing_enabled: row.landing_enabled === undefined ? true : Boolean(row.landing_enabled),
     landing_status: (row.landing_status === "published" ? "published" : "draft") as LandingStatus,
     landing_published_at: row.landing_published_at ?? null,
     landing_updated_at: row.landing_updated_at ?? null,
     landing_url: slug ? `/e/${slug}` : null,
+    portal_url: `/admin/events/${row.id}/portal`,
     from_name: row.from_name ?? null,
     from_email: row.from_email ?? null,
     reply_to: row.reply_to ?? null,
@@ -123,6 +134,24 @@ export async function GET(request: Request) {
     .limit(200);
 
   if (error) {
+    // Graceful pre-migration fallback if hscc-portal.sql not yet run (landing columns present, portal_mode missing)
+    if (isMissingHsccSchemaError(error)) {
+      const landingWithoutPortal = await auth.service
+        .from("events")
+        .select(
+          "id, name, description, event_date, event_end_date, venue_name, form_ids, primary_survey_id, slug, custom_domain, landing_enabled, landing_status, landing_published_at, landing_updated_at, from_name, from_email, reply_to, created_at, updated_at",
+        )
+        .order("event_date", { ascending: true, nullsFirst: false })
+        .order("updated_at", { ascending: false })
+        .limit(200);
+      if (!landingWithoutPortal.error) {
+        return NextResponse.json({
+          ok: true,
+          portalMigrationRequired: true,
+          events: ((landingWithoutPortal.data ?? []) as unknown as EventRow[]).map(normalizeEvent),
+        });
+      }
+    }
     // Graceful pre-migration fallback if event-landing.sql or event-sender.sql not yet run
     if (isMissingLandingColumnError(error) || (error.message ?? "").toLowerCase().match(/from_name|from_email|reply_to/)) {
       const senderFallback = await auth.service
@@ -173,7 +202,10 @@ type PostBody = {
   primary_survey_id?: string | null;
   slug?: string | null;
   custom_domain?: string | null;
-  template_preset?: LandingPresetId;
+  portal_mode?: PortalMode;
+  hscc_theme_preset?: HsccThemePresetId | string;
+  seed_hscc_sample?: boolean;
+  template_preset?: LandingPresetId | HsccThemePresetId;
   auto_create_form?: boolean;
   enable_payment?: boolean;
   payment_amount?: number;
@@ -360,6 +392,17 @@ export async function POST(request: Request) {
   }
 
   let slug = explicitSlug ?? (await ensureUniqueEventSlug(auth.service, name));
+  const portalMode: PortalMode = payload?.portal_mode === "builder" ? "builder" : "hscc";
+  const requestedHsccPreset =
+    typeof payload?.hscc_theme_preset === "string" && payload.hscc_theme_preset in HSCC_THEME_PRESETS
+      ? (payload.hscc_theme_preset as HsccThemePresetId)
+      : typeof payload?.template_preset === "string" && payload.template_preset in HSCC_THEME_PRESETS
+        ? (payload.template_preset as HsccThemePresetId)
+        : "botanical-green";
+  const requestedLandingPreset: LandingPresetId =
+    payload?.template_preset && !(payload.template_preset in HSCC_THEME_PRESETS)
+      ? (payload.template_preset as LandingPresetId)
+      : "medical-cme";
   const landingConfig = buildDefaultLandingConfig({
     name,
     description,
@@ -367,9 +410,19 @@ export async function POST(request: Request) {
     eventEndDate,
     venueName,
     primarySurveyId,
-    presetId: payload?.template_preset ?? "medical-cme",
+    presetId: requestedLandingPreset,
     organizerName: sender.from_name,
     contactEmail: sender.from_email,
+  });
+  const hsccConfig = buildDefaultHsccConfig({
+    name,
+    description,
+    eventDate,
+    eventEndDate,
+    venueName,
+    organizerName: sender.from_name,
+    contactEmail: sender.from_email,
+    themePreset: requestedHsccPreset,
   });
 
   const publishNow = Boolean(payload?.publish_immediately);
@@ -385,10 +438,13 @@ export async function POST(request: Request) {
     primary_survey_id: primarySurveyId,
     slug,
     custom_domain: validatedDomain ?? null,
+    portal_mode: portalMode,
     landing_enabled: true,
     landing_status: landingStatus,
     landing_config: landingConfig,
     landing_published_config: publishNow ? landingConfig : null,
+    hscc_config: hsccConfig,
+    hscc_published_config: publishNow ? hsccConfig : null,
     landing_published_at: publishNow ? now : null,
     landing_updated_at: now,
     ...sender,
@@ -404,6 +460,24 @@ export async function POST(request: Request) {
     ({ data, error } = await auth.service
       .from("events")
       .insert({ ...fullInsert, slug })
+      .select("id, slug")
+      .single());
+  }
+
+  // Graceful fallback if hscc-portal.sql not yet run (landing columns exist, portal_mode/hscc_config missing)
+  if (error && isMissingHsccSchemaError(error)) {
+    const {
+      portal_mode: _pm,
+      hscc_config: _hc,
+      hscc_published_config: _hpc,
+      ...withoutHscc
+    } = fullInsert;
+    void _pm;
+    void _hc;
+    void _hpc;
+    ({ data, error } = await auth.service
+      .from("events")
+      .insert({ ...withoutHscc, slug })
       .select("id, slug")
       .single());
   }
@@ -441,13 +515,27 @@ export async function POST(request: Request) {
 
   if (validatedDomain) invalidateEventDomainCache(validatedDomain);
 
+  // Optional starter HSCC program seeding (explicitly requested by UI; keeps minimal API tests zero-side-effect)
+  if (portalMode === "hscc" && payload?.seed_hscc_sample === true) {
+    await seedHsccSampleForEvent(auth.service, {
+      id: data.id,
+      name,
+      description,
+      event_date: eventDate,
+      event_end_date: eventEndDate,
+      venue_name: venueName,
+    }).catch(() => {});
+  }
+
   return NextResponse.json({
     ok: true,
     id: data.id,
     slug: data.slug ?? slug,
     primary_survey_id: primarySurveyId,
+    portal_mode: portalMode,
     landing_status: landingStatus,
     landing_url: `/e/${data.slug ?? slug}`,
+    portal_url: `/admin/events/${data.id}/portal`,
   });
 }
 

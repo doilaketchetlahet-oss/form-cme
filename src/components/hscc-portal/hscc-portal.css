@@ -1,0 +1,152 @@
+/* Scoped styles for the HSCC Conference Micro-Site & Simple Element Editor preview.
+ * Always rendered inside [data-lp-root="true"][data-hscc-site="true"] so form-cme's
+ * legacy globals.css !important rules do not interfere.
+ */
+
+@font-face {
+  font-family: "Samsung InterFace";
+  src: url("/hscc/fonts/SamsungInterFace-Regular.ttf") format("truetype");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Samsung InterFace";
+  src: url("/hscc/fonts/SamsungInterFace-ExtraBold.otf") format("opentype");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.hscc-site-root {
+  color-scheme: light;
+  --hscc-page-bg: #eef8df;
+  --hscc-navbar-bg: #8eca7d;
+  --hscc-navbar-border: #6aae52;
+  --hscc-primary: #0b6b35;
+  --hscc-primary-dark: #064c27;
+  --hscc-crimson: #ef2029;
+  --hscc-blue: #243f91;
+  --hscc-cta: #c84f0b;
+  --hscc-cta-hover: #a84007;
+  --hscc-card-border: #b8d98a;
+  --hscc-overview-cell: #a8d18c;
+
+  --hscc-ink: color-mix(in srgb, var(--hscc-primary-dark) 84%, #000000);
+  --hscc-muted: color-mix(in srgb, var(--hscc-primary) 88%, #1e293b);
+  --hscc-row-border: color-mix(in srgb, var(--hscc-card-border) 55%, #ffffff);
+  --hscc-soft-surface: color-mix(in srgb, var(--hscc-page-bg) 62%, #ffffff);
+  --hscc-hover-surface: color-mix(in srgb, var(--hscc-page-bg) 42%, #ffffff);
+  --hscc-selection: color-mix(in srgb, var(--hscc-card-border) 48%, #ffffff);
+
+  background: var(--hscc-page-bg);
+  color: var(--hscc-ink);
+  font-family: var(--hscc-font-sans), "Montserrat", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-kerning: normal;
+}
+
+.hscc-site-root ::selection {
+  background: var(--hscc-selection);
+  color: var(--hscc-ink);
+}
+
+.hscc-site-root a,
+.hscc-site-root button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hscc-title {
+  font-family: "Samsung InterFace", var(--hscc-font-sans), "Montserrat", Arial, Helvetica, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.hscc-program-pattern-bg {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--hscc-page-bg) 82%, transparent),
+      rgba(255, 255, 255, 0.72) 46%,
+      color-mix(in srgb, var(--hscc-page-bg) 86%, transparent)
+    ),
+    url("/hscc/images/pattern-bg.png") center top / cover no-repeat;
+}
+
+.hscc-medical-soft-bg {
+  background:
+    radial-gradient(circle at 8% 16%, color-mix(in srgb, var(--hscc-overview-cell) 28%, transparent), transparent 18rem),
+    radial-gradient(circle at 90% 18%, rgba(239, 139, 34, 0.16), transparent 16rem),
+    linear-gradient(180deg, var(--hscc-page-bg) 0%, #ffffff 48%, var(--hscc-page-bg) 100%);
+}
+
+.hscc-hex-accent {
+  pointer-events: none;
+  background-image:
+    linear-gradient(30deg, rgba(20, 184, 166, 0.12) 12%, transparent 12.5%, transparent 87%, rgba(20, 184, 166, 0.12) 87.5%, rgba(20, 184, 166, 0.12)),
+    linear-gradient(150deg, rgba(20, 184, 166, 0.12) 12%, transparent 12.5%, transparent 87%, rgba(20, 184, 166, 0.12) 87.5%, rgba(20, 184, 166, 0.12));
+  background-size: 42px 72px;
+  opacity: 0.5;
+}
+
+/* ─── Simple Element Editor (click-to-edit preview highlights) ─────────── */
+.hscc-site-root [data-hscc-editable] {
+  position: relative;
+  cursor: pointer;
+  transition: outline-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  outline: 2px dashed transparent;
+  outline-offset: 3px;
+  border-radius: 0.5rem;
+}
+
+.hscc-site-root [data-hscc-editable]:hover {
+  outline-color: #0284c7;
+  box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.14);
+}
+
+.hscc-site-root [data-hscc-editable][data-hscc-active="true"] {
+  outline: 2.5px solid #0284c7;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px rgba(2, 132, 199, 0.22);
+}
+
+.hscc-site-root [data-hscc-editable]::after {
+  content: attr(data-hscc-label);
+  position: absolute;
+  top: -0.65rem;
+  left: 0.5rem;
+  z-index: 45;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  border-radius: 9999px;
+  background: #0284c7;
+  color: #ffffff;
+  padding: 0.15rem 0.55rem;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
+}
+
+.hscc-site-root [data-hscc-editable]:hover::after,
+.hscc-site-root [data-hscc-editable][data-hscc-active="true"]::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hscc-site-root *,
+  .hscc-site-root *::before,
+  .hscc-site-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

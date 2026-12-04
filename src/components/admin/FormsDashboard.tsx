@@ -12,7 +12,7 @@ import {
   CreditCard,
   ExternalLink,
   Globe,
-  LayoutTemplate,
+  LayoutDashboard,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -269,7 +269,7 @@ export function FormsDashboard() {
         subtitle={
           selectedEvent
             ? `Đang xem sự kiện: ${selectedEvent.name}${selectedEvent.event_date ? ` · ${selectedEvent.event_date}` : ""}`
-            : "Tình hình đăng ký, check-in, Landing Page và vận hành của toàn bộ form."
+            : "Tình hình đăng ký, check-in, Website Hội nghị và vận hành của toàn bộ form."
         }
         action={
           <div className="flex flex-wrap items-center gap-2">
@@ -287,10 +287,10 @@ export function FormsDashboard() {
             </select>
             {featuredEvent && (
               <Link
-                href={`/admin/events/${featuredEvent.id}/landing`}
+                href={`/admin/events/${featuredEvent.id}/portal`}
                 className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm font-semibold text-sky-700 hover:bg-sky-100"
               >
-                <LayoutTemplate size={15} /> Landing Page
+                <LayoutDashboard size={15} /> Dashboard Sự kiện
               </Link>
             )}
             <Link
@@ -412,16 +412,16 @@ export function FormsDashboard() {
                 <Shortcut href={`/admin/forms/${activeForm.id}`} icon={ClipboardList} label="Sửa form" />
                 {featuredEvent ? (
                   <Shortcut
-                    href={`/admin/events/${featuredEvent.id}/landing`}
-                    icon={LayoutTemplate}
-                    label="Landing Page"
+                    href={`/admin/events/${featuredEvent.id}/portal`}
+                    icon={LayoutDashboard}
+                    label="Dashboard Sự kiện"
                   />
                 ) : (
                   <Shortcut href="/admin/events" icon={Globe} label="Sự kiện" />
                 )}
-                {featuredEvent?.landing_status === "published" && featuredEvent.slug && (
+                {featuredEvent?.landing_status === "published" && (featuredEvent.custom_domain || featuredEvent.slug) && (
                   <a
-                    href={`/e/${featuredEvent.slug}`}
+                    href={featuredEvent.custom_domain ? `https://${featuredEvent.custom_domain}` : `/e/${featuredEvent.slug}`}
                     target="_blank"
                     rel="noreferrer"
                     className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-sm font-semibold text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50"
@@ -448,7 +448,7 @@ export function FormsDashboard() {
                   href="/admin/events"
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  Tạo sự kiện &amp; Landing Page
+                  Tạo sự kiện &amp; Website Hội nghị
                 </Link>
               </div>
             </div>

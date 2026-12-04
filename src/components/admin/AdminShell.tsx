@@ -73,11 +73,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(href + "/");
 
-  const isLandingStudio = /^\/admin\/events\/[^/]+\/landing(?:\/|$)/.test(pathname);
+  const isEventWorkspace = /^\/admin\/events\/[^/]+\/(?:landing|portal)(?:\/|$)/.test(pathname);
 
   const initials = user?.email?.slice(0, 2).toUpperCase() ?? "--";
 
-  if (isLandingStudio) {
+  if (isEventWorkspace) {
     return (
       <div className="min-h-dvh w-full bg-slate-50">
         {children}

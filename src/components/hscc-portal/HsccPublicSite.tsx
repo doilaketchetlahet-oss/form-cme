@@ -1,0 +1,125 @@
+"use client";
+
+import type {
+  HsccEditableElementId,
+  HsccSession,
+  HsccSessionGroup,
+  HsccSiteConfig,
+  HsccSpeaker,
+} from "@/lib/hscc";
+import type { Survey, SurveyQuestion } from "@/lib/surveys";
+import { buildHsccThemeStyle } from "./edit-utils";
+import { HsccHero } from "./HsccHero";
+import { HsccNavbar } from "./HsccNavbar";
+import { HsccPublicProgram } from "./HsccPublicProgram";
+import { HsccRegistrationSection } from "./HsccRegistrationSection";
+import { HsccSiteFooter } from "./HsccSiteFooter";
+import { HsccSponsorsSection } from "./HsccSponsorsSection";
+
+export interface HsccPublicSiteProps {
+  eventId: string;
+  eventSlug: string;
+  eventName: string;
+  config: HsccSiteConfig;
+  speakers: HsccSpeaker[];
+  sessionGroups: HsccSessionGroup[];
+  sessions: HsccSession[];
+  basePath: string;
+  primarySurvey?: Survey | null;
+  primarySurveyQuestions?: SurveyQuestion[];
+  editMode?: boolean;
+  activeElement?: HsccEditableElementId | null;
+  onSelectElement?: (elementId: HsccEditableElementId) => void;
+}
+
+export function HsccPublicSite({
+  eventId,
+  eventSlug,
+  eventName,
+  config,
+  speakers,
+  sessionGroups,
+  sessions,
+  basePath,
+  primarySurvey = null,
+  primarySurveyQuestions = [],
+  editMode = false,
+  activeElement = null,
+  onSelectElement,
+}: HsccPublicSiteProps) {
+  const themeStyle = buildHsccThemeStyle(config);
+
+  return (
+    <div
+      data-lp-root="true"
+      data-hscc-site="true"
+      data-event-id={eventId}
+      className="hscc-site-root min-h-screen"
+      style={themeStyle}
+    >
+      {!editMode ? (
+        <a
+          href="#main-content"
+          className="sr-only rounded-full bg-[#10243f] px-5 py-3 text-sm font-black uppercase text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:outline-none focus:ring-2 focus:ring-teal-300 focus:ring-offset-2"
+        >
+          Bỏ qua tới nội dung chính
+        </a>
+      ) : null}
+
+      <HsccNavbar
+        config={config}
+        basePath={basePath}
+        hasPrimarySurvey={Boolean(primarySurvey)}
+        editMode={editMode}
+        activeElement={activeElement}
+        onSelectElement={onSelectElement}
+      />
+
+      <main id="main-content" style={{ backgroundColor: "var(--hscc-page-bg)" }}>
+        <HsccHero
+          config={config}
+          editMode={editMode}
+          activeElement={activeElement}
+          onSelectElement={onSelectElement}
+        />
+
+        <HsccPublicProgram
+          config={config}
+          speakers={speakers}
+          sessionGroups={sessionGroups}
+          sessions={sessions}
+          basePath={basePath}
+          editMode={editMode}
+          activeElement={activeElement}
+          onSelectElement={onSelectElement}
+        />
+
+        <HsccRegistrationSection
+          config={config}
+          eventSlug={eventSlug}
+          basePath={basePath}
+          primarySurvey={primarySurvey}
+          primarySurveyQuestions={primarySurveyQuestions}
+          editMode={editMode}
+          activeElement={activeElement}
+          onSelectElement={onSelectElement}
+        />
+
+        <HsccSponsorsSection
+          config={config}
+          editMode={editMode}
+          activeElement={activeElement}
+          onSelectElement={onSelectElement}
+        />
+      </main>
+
+      <HsccSiteFooter
+        config={config}
+        eventName={eventName}
+        editMode={editMode}
+        activeElement={activeElement}
+        onSelectElement={onSelectElement}
+      />
+    </div>
+  );
+}

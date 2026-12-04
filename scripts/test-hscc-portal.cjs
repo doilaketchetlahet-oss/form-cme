@@ -1,0 +1,887 @@
+// node --test scripts/test-hscc-portal.cjs
+// Offline unit & route regression suite for HSCC Multi-Event Conference Portal:
+// config defaults/presets/sanitization, program ranking/overview/search helpers,
+// custom-domain sub-path proxy (/dang-ky, /speaker/:id), draft/published isolation,
+// idempotent seeding, speaker in-use 409, cross-event chair/session guards,
+// smart auto-create speaker/group, and formula-safe UTF-8 BOM CSV export.
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+const { test } = require("node:test");
+const ts = require("typescript");
+
+const ROOT = path.resolve(__dirname, "..");
+
+function createTsLoader(extraMocks = {}) {
+  const cache = new Map();
+
+  function resolveRel(fromFile, specifier) {
+    const baseDir = path.dirname(fromFile);
+    let candidate;
+    if (specifier.startsWith("@/")) {
+      candidate = path.join(ROOT, "src", specifier.slice(2));
+    } else if (specifier.startsWith("./") || specifier.startsWith("../")) {
+      candidate = path.resolve(baseDir, specifier);
+    } else {
+      return null;
+    }
+
+    const attempts = [
+      candidate,
+      `${candidate}.ts`,
+      `${candidate}.tsx`,
+      path.join(candidate, "index.ts"),
+      path.join(candidate, "index.tsx"),
+    ];
+    for (const filePath of attempts) {
+      try {
+        readFileSync(filePath, "utf8");
+        return filePath;
+      } catch {
+        // continue
+      }
+    }
+    return null;
+  }
+
+  function load(relOrAbsPath) {
+    const absPath = path.isAbsolute(relOrAbsPath)
+      ? relOrAbsPath
+      : path.join(ROOT, relOrAbsPath);
+    if (cache.has(absPath)) return cache.get(absPath).exports;
+
+    const mod = { exports: {} };
+    cache.set(absPath, mod);
+
+    const source = readFileSync(absPath, "utf8");
+    const { outputText } = ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: true,
+      },
+      fileName: absPath,
+    });
+
+    const localRequire = (specifier) => {
+      if (Object.hasOwn(extraMocks, specifier)) return extraMocks[specifier];
+      const resolved = resolveRel(absPath, specifier);
+      if (resolved) {
+        const relKey = path.relative(ROOT, resolved).replace(/\\/g, "/");
+        if (Object.hasOwn(extraMocks, relKey)) return extraMocks[relKey];
+        return load(resolved);
+      }
+      return require(specifier);
+    };
+
+    new Function("require", "module", "exports", "__filename", "__dirname", outputText)(
+      localRequire,
+      mod,
+      mod.exports,
+      absPath,
+      path.dirname(absPath),
+    );
+    return mod.exports;
+  }
+
+  return { load };
+}
+
+function createNextServerMock() {
+  class MockNextResponse {
+    constructor(body, init = {}) {
+      this.body = body;
+      this.status = init.status ?? 200;
+      this.headers = new Headers(init.headers ?? {});
+      this._kind = init._kind ?? "response";
+      this._target = init._target ?? null;
+      this._requestHeaders = init._requestHeaders ?? null;
+    }
+    async json() {
+      return typeof this.body === "string" ? JSON.parse(this.body) : this.body;
+    }
+    async text() {
+      return typeof this.body === "string" ? this.body : String(this.body ?? "");
+    }
+    static json(data, init = {}) {
+      return new MockNextResponse(JSON.stringify(data), {
+        status: init.status ?? 200,
+        headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+        _kind: "json",
+      });
+    }
+    static next(opts = {}) {
+      return new MockNextResponse(null, {
+        status: 200,
+        _kind: "next",
+        _requestHeaders: opts?.request?.headers ?? null,
+      });
+    }
+    static rewrite(target, opts = {}) {
+      return new MockNextResponse(null, {
+        status: 200,
+        _kind: "rewrite",
+        _target: String(target),
+        _requestHeaders: opts?.request?.headers ?? null,
+      });
+    }
+    static redirect(target, status = 307) {
+      return new MockNextResponse(null, {
+        status: typeof status === "number" ? status : 307,
+        headers: { location: String(target) },
+        _kind: "redirect",
+        _target: String(target),
+      });
+    }
+  }
+
+  function makeNextRequest(urlStr, opts = {}) {
+    const url = new URL(urlStr);
+    const headers = new Headers(opts.headers ?? {});
+    const bodyText =
+      opts.body !== undefined
+        ? typeof opts.body === "string"
+          ? opts.body
+          : JSON.stringify(opts.body)
+        : "";
+    return {
+      url: url.toString(),
+      method: opts.method ?? "GET",
+      headers,
+      nextUrl: Object.assign(new URL(url.toString()), {
+        clone() {
+          return new URL(url.toString());
+        },
+      }),
+      async json() {
+        return JSON.parse(bodyText);
+      },
+      async text() {
+        return bodyText;
+      },
+    };
+  }
+
+  return { NextResponse: MockNextResponse, makeNextRequest };
+}
+
+// In-memory Supabase query mock supporting events, event_speakers, event_session_groups,
+// event_sessions, surveys, survey_questions, survey_responses.
+function createPortalMockService(initial) {
+  const tables = {
+    events: [...(initial.events ?? [])],
+    event_speakers: [...(initial.event_speakers ?? [])],
+    event_session_groups: [...(initial.event_session_groups ?? [])],
+    event_sessions: [...(initial.event_sessions ?? [])],
+    surveys: [...(initial.surveys ?? [])],
+    survey_questions: [...(initial.survey_questions ?? [])],
+    survey_responses: [...(initial.survey_responses ?? [])],
+  };
+  let idSeq = 100;
+  const nextUuid = () => {
+    idSeq += 1;
+    return `99999999-9999-4999-8999-${String(idSeq).padStart(12, "0")}`;
+  };
+
+  const applyFilters = (rows, ops) => {
+    let result = [...rows];
+    for (const op of ops) {
+      if (op.type === "eq") result = result.filter((r) => r[op.col] === op.val);
+      else if (op.type === "neq") result = result.filter((r) => r[op.col] !== op.val);
+      else if (op.type === "in") result = result.filter((r) => op.vals.includes(r[op.col]));
+      else if (op.type === "gt") result = result.filter((r) => String(r[op.col]) > String(op.val));
+      else if (op.type === "like") {
+        const prefix = String(op.val).replace(/%$/, "");
+        result = result.filter((r) => typeof r[op.col] === "string" && r[op.col].startsWith(prefix));
+      }
+    }
+    return result;
+  };
+
+  const service = {
+    tables,
+    from(tableName) {
+      if (!Object.hasOwn(tables, tableName)) {
+        throw new Error(`Unexpected table ${tableName}`);
+      }
+      return {
+        select(_cols, opts) {
+          const ops = [];
+          const orders = [];
+          let limitVal = null;
+          const run = () => {
+            let rows = applyFilters(tables[tableName], ops);
+            if (orders.length > 0) {
+              rows.sort((a, b) => {
+                for (const { col, ascending } of orders) {
+                  const av = a[col] ?? "";
+                  const bv = b[col] ?? "";
+                  const cmp = String(av).localeCompare(String(bv));
+                  if (cmp !== 0) return ascending ? cmp : -cmp;
+                }
+                return 0;
+              });
+            }
+            const count = rows.length;
+            if (limitVal !== null) rows = rows.slice(0, limitVal);
+            return opts?.head ? { data: null, count, error: null } : { data: rows, count, error: null };
+          };
+          const chain = {
+            eq(col, val) { ops.push({ type: "eq", col, val }); return chain; },
+            neq(col, val) { ops.push({ type: "neq", col, val }); return chain; },
+            in(col, vals) { ops.push({ type: "in", col, vals }); return chain; },
+            gt(col, val) { ops.push({ type: "gt", col, val }); return chain; },
+            like(col, val) { ops.push({ type: "like", col, val }); return chain; },
+            order(col, cfg) { orders.push({ col, ascending: cfg?.ascending !== false }); return chain; },
+            limit(n) { limitVal = n; return chain; },
+            maybeSingle: async () => {
+              const res = run();
+              return { data: res.data?.[0] ?? null, error: null };
+            },
+            single: async () => {
+              const res = run();
+              return res.data?.[0]
+                ? { data: res.data[0], error: null }
+                : { data: null, error: { message: "not found" } };
+            },
+            then(resolve, reject) {
+              return Promise.resolve(run()).then(resolve, reject);
+            },
+          };
+          return chain;
+        },
+        insert(payload) {
+          const list = Array.isArray(payload) ? payload : [payload];
+          const inserted = list.map((item) => {
+            const row = {
+              id: item.id || nextUuid(),
+              created_at: new Date().toISOString(),
+              ...item,
+            };
+            tables[tableName].push(row);
+            return row;
+          });
+          return {
+            select() {
+              return {
+                single: async () => ({ data: inserted[0], error: null }),
+                then(resolve, reject) {
+                  return Promise.resolve({ data: inserted, error: null }).then(resolve, reject);
+                },
+              };
+            },
+            then(resolve, reject) {
+              return Promise.resolve({ data: inserted, error: null }).then(resolve, reject);
+            },
+          };
+        },
+        upsert(payload, opts) {
+          const list = Array.isArray(payload) ? payload : [payload];
+          const conflictCols = (opts?.onConflict || "id").split(",").map((c) => c.trim());
+          const saved = list.map((item) => {
+            const idx = tables[tableName].findIndex((row) =>
+              conflictCols.every((c) => row[c] === item[c]),
+            );
+            if (idx >= 0) {
+              tables[tableName][idx] = { ...tables[tableName][idx], ...item };
+              return tables[tableName][idx];
+            }
+            const created = { id: item.id || nextUuid(), created_at: new Date().toISOString(), ...item };
+            tables[tableName].push(created);
+            return created;
+          });
+          return {
+            select() {
+              return Promise.resolve({ data: saved, error: null });
+            },
+          };
+        },
+        update(patch) {
+          const ops = [];
+          const applyUpdate = () => {
+            const matched = applyFilters(tables[tableName], ops);
+            const updated = matched.map((row) => {
+              Object.assign(row, patch);
+              return { ...row };
+            });
+            return updated;
+          };
+          const chain = {
+            eq(col, val) { ops.push({ type: "eq", col, val }); return chain; },
+            neq(col, val) { ops.push({ type: "neq", col, val }); return chain; },
+            select() { return chain; },
+            single: async () => {
+              const rows = applyUpdate();
+              return rows[0] ? { data: rows[0], error: null } : { data: null, error: { message: "not found" } };
+            },
+            maybeSingle: async () => {
+              const rows = applyUpdate();
+              return { data: rows[0] ?? null, error: null };
+            },
+            then(resolve, reject) {
+              return Promise.resolve({ data: applyUpdate(), error: null }).then(resolve, reject);
+            },
+          };
+          return chain;
+        },
+        delete() {
+          const ops = [];
+          const applyDelete = () => {
+            const matched = applyFilters(tables[tableName], ops);
+            const ids = new Set(matched.map((r) => r.id));
+            tables[tableName] = tables[tableName].filter((r) => !ids.has(r.id));
+            return matched;
+          };
+          const chain = {
+            eq(col, val) { ops.push({ type: "eq", col, val }); return chain; },
+            select() { return chain; },
+            maybeSingle: async () => {
+              const removed = applyDelete();
+              return { data: removed[0] ?? null, error: null };
+            },
+            then(resolve, reject) {
+              return Promise.resolve({ data: applyDelete(), error: null }).then(resolve, reject);
+            },
+          };
+          return chain;
+        },
+      };
+    },
+  };
+  return service;
+}
+
+// ─── 1. Defaults, Theme Presets & Config Sanitization ────────────────────────
+
+test("buildDefaultHsccConfig, all 4 HSCC_THEME_PRESETS, and buildHsccSampleSeed produce clean generic defaults", () => {
+  const { load } = createTsLoader();
+  const hscc = load("src/lib/hscc/index.ts");
+
+  assert.equal(hscc.HSCC_THEME_PRESET_LIST.length, 4);
+  const expectedIds = ["botanical-green", "royal-navy", "crimson-gala", "ocean-teal"];
+  assert.deepEqual(hscc.HSCC_THEME_PRESET_LIST.map((p) => p.id), expectedIds);
+
+  // Botanical green matches HSCC's canonical palette
+  const botanical = hscc.HSCC_THEME_PRESETS["botanical-green"].colors;
+  assert.equal(botanical.pageBg, "#eef8df");
+  assert.equal(botanical.navbarBg, "#8eca7d");
+  assert.equal(botanical.primary, "#0b6b35");
+  assert.equal(botanical.accentCrimson, "#ef2029");
+
+  for (const presetId of expectedIds) {
+    const cfg = hscc.buildDefaultHsccConfig({
+      name: "Hội nghị Tim mạch Toàn quốc 2026",
+      eventDate: "2026-10-10",
+      eventEndDate: "2026-10-11",
+      venueName: "Trung tâm Hội nghị Quốc gia",
+      themePreset: presetId,
+    });
+    assert.equal(cfg.version, 1);
+    assert.equal(cfg.themePreset, presetId);
+    assert.equal(cfg.colors.primary, hscc.HSCC_THEME_PRESETS[presetId].colors.primary);
+    assert.equal(cfg.navbar.leftLogoUrl, "");
+    assert.equal(cfg.navbar.rightLogoUrl, "");
+    assert.equal(cfg.hero.dateLabel, "10 - 11/10/2026");
+  }
+
+  const sample = hscc.buildHsccSampleSeed({
+    name: "Hội nghị Nội khoa 2026",
+    eventDate: "2026-11-20",
+    eventEndDate: "2026-11-21",
+  });
+  assert.equal(sample.speakers.length, 6);
+  assert.equal(sample.sessionGroups.length, 4);
+  assert.ok(sample.sessions.length >= 12);
+  // Ensure zero Cho Ray / HECCS hardcoded branding in sample seed
+  const serialized = JSON.stringify(sample).toLowerCase();
+  assert.equal(serialized.includes("chợ rẫy"), false);
+  assert.equal(serialized.includes("heccs"), false);
+});
+
+test("sanitizeHsccConfig strips XSS URLs, guards hex colors, enforces sponsor/byte caps, and clamps dates", () => {
+  const { load } = createTsLoader();
+  const hscc = load("src/lib/hscc/index.ts");
+
+  assert.equal(hscc.sanitizeHsccUrl("javascript:alert(1)"), "");
+  assert.equal(hscc.sanitizeHsccUrl("data:text/html,<script>1</script>"), "");
+  assert.equal(hscc.sanitizeHsccUrl("vbscript:msgbox(1)"), "");
+  assert.equal(hscc.sanitizeHsccUrl("//evil.example/phish"), "");
+  assert.equal(hscc.sanitizeHsccUrl("/dang-ky"), "/dang-ky");
+  assert.equal(hscc.sanitizeHsccUrl("#schedule"), "#schedule");
+  assert.equal(hscc.sanitizeHsccUrl("https://hoithao.example.vn/ky-yeu.pdf"), "https://hoithao.example.vn/ky-yeu.pdf");
+
+  assert.equal(hscc.sanitizeHsccImageUrl("data:image/svg+xml,<svg onload=1>"), "");
+  assert.equal(hscc.sanitizeHsccImageUrl("//cdn.evil.com/x.png"), "");
+  assert.equal(hscc.sanitizeHsccImageUrl("/hscc/images/invite-bg.jpg"), "/hscc/images/invite-bg.jpg");
+
+  const dirty = {
+    themePreset: "royal-navy",
+    colors: {
+      primary: "red; background:url(javascript:alert(1))",
+      accentCrimson: "#AA11BB",
+    },
+    navbar: {
+      proceedingsUrl: "javascript:alert(1)",
+      leftLogoUrl: "data:text/html,evil",
+    },
+    hero: {
+      startDate: "2026-09-20",
+      endDate: "2026-09-10", // earlier than startDate -> must clamp
+      imageUrl: "javascript:void(0)",
+    },
+    registration: {
+      mode: "external_url",
+      externalUrl: "javascript:alert(2)",
+    },
+    sponsors: {
+      items: Array.from({ length: 55 }, (_, i) => ({
+        id: "dup",
+        name: `Sponsor ${i + 1}`,
+        logoUrl: i === 0 ? "javascript:alert(3)" : "https://cdn.example.vn/logo.png",
+        websiteUrl: i === 0 ? "vbscript:evil" : "https://example.vn",
+      })),
+    },
+  };
+
+  const clean = hscc.sanitizeHsccConfig(dirty, { name: "Hội thảo Test" });
+  assert.equal(clean.themePreset, "royal-navy");
+  assert.equal(clean.colors.primary, hscc.HSCC_THEME_PRESETS["royal-navy"].colors.primary);
+  assert.equal(clean.colors.accentCrimson, "#aa11bb");
+  assert.equal(clean.navbar.proceedingsUrl, "");
+  assert.equal(clean.navbar.leftLogoUrl, "");
+  assert.equal(clean.hero.endDate, "2026-09-20");
+  assert.equal(clean.registration.externalUrl, "");
+  assert.equal(clean.sponsors.items.length, hscc.MAX_HSCC_SPONSORS);
+  assert.equal(clean.sponsors.items[0].logoUrl, "");
+  assert.equal(clean.sponsors.items[0].websiteUrl, undefined);
+  assert.equal(new Set(clean.sponsors.items.map((s) => s.id)).size, hscc.MAX_HSCC_SPONSORS);
+
+  assert.equal(hscc.validateHsccConfigSize(clean).ok, true);
+  assert.equal(hscc.slugifySpeakerName("PGS.TS.BS. Đặng Minh Đức"), "pgs-ts-bs-dang-minh-duc");
+});
+
+// ─── 2. Program Ranking, Overview Multi-Track Grouping & Search Helpers ──────
+
+test("program.ts ranks sessions faithfully, groups parallel overview tracks, and normalizes Vietnamese search", () => {
+  const { load } = createTsLoader();
+  const hscc = load("src/lib/hscc/index.ts");
+
+  assert.equal(hscc.normalizeSearchText("Đặng Thị Ánh Tuyết — Hồi sức"), "dang thi anh tuyet — hoi suc");
+
+  const ranked = [
+    { label: "Phiên E-Poster", hall: "Phiên E-Poster" },
+    { label: "Hội trường 2", hall: "Hội trường 2" },
+    { label: "Phiên 2A: Hô hấp", hall: "Hội trường 1" },
+    { label: "Phiên 1B: Cấp cứu", hall: "Hội trường 2" },
+    { label: "Phiên 1A: ICU", hall: "Hội trường 1" },
+    { label: "Phiên toàn thể", hall: "Phiên toàn thể" },
+    { label: "Lễ Khai mạc", hall: "Hội trường lớn" },
+    { label: "Tiền hội nghị", hall: "Tiền hội nghị" },
+  ].sort((a, b) => hscc.programRank(a) - hscc.programRank(b));
+
+  assert.deepEqual(
+    ranked.map((r) => r.label),
+    [
+      "Tiền hội nghị",
+      "Lễ Khai mạc",
+      "Phiên toàn thể",
+      "Phiên 1A: ICU",
+      "Phiên 1B: Cấp cứu",
+      "Phiên 2A: Hô hấp",
+      "Hội trường 2",
+      "Phiên E-Poster",
+    ],
+  );
+
+  const overview = hscc.groupOverviewByDateAndSlot([
+    { id: "o1", eventId: "e1", title: "Khai mạc", time: "08:00 - 08:30", sessionDate: "2026-08-22", hallName: hscc.OVERVIEW_HALL_NAME, speakerId: null, groupId: null, posterSession: null, sortOrder: 1 },
+    { id: "o2", eventId: "e1", title: "Phiên 1A (Hội trường 1)", time: "10:30 - 12:00", sessionDate: "2026-08-22", hallName: hscc.OVERVIEW_HALL_NAME, speakerId: null, groupId: null, posterSession: null, sortOrder: 2 },
+    { id: "o3", eventId: "e1", title: "Phiên 1B (Hội trường 2)", time: "10:30 - 12:00", sessionDate: "2026-08-22", hallName: hscc.OVERVIEW_HALL_NAME, speakerId: null, groupId: null, posterSession: null, sortOrder: 3 },
+    { id: "d1", eventId: "e1", title: "Ignored detail talk", time: "10:30 - 11:00", sessionDate: "2026-08-22", hallName: "Hội trường 1", speakerId: null, groupId: null, posterSession: null, sortOrder: 1 },
+  ]);
+  assert.equal(overview.length, 1);
+  assert.equal(overview[0].groups.length, 2);
+  assert.equal(overview[0].groups[1].time, "10:30 - 12:00");
+  assert.equal(overview[0].groups[1].sessions.length, 2);
+
+  const sp1 = { id: "sp-1", eventId: "e1", slug: "bs-a", name: "BS. A", title: "Trưởng khoa", hospital: "BV Trung ương", avatarUrl: "", bio: "", showOnLanding: true, sortOrder: 1 };
+  const grp1 = { id: "g-1", eventId: "e1", name: "Phiên 1A", sessionDate: "2026-08-22", hallName: "Hội trường 1", time: "10:30 - 12:00", chairIds: ["sp-1"], sortOrder: 1 };
+  const s1 = { id: "s-1", eventId: "e1", title: "Bài báo cáo 1", time: "10:30 - 11:00", sessionDate: "2026-08-22", hallName: "Hội trường 1", speakerId: "sp-1", groupId: "g-1", posterSession: null, sortOrder: 1 };
+  const tabs = hscc.buildProgramTabs([s1], [grp1], new Map([[sp1.id, sp1]]));
+  assert.equal(tabs.length, 1);
+  assert.equal(tabs[0].chairs[0].name, "BS. A");
+  assert.equal(tabs[0].sessions[0].speaker.name, "BS. A");
+
+  const rolesMap = hscc.buildSpeakerRolesMap([sp1], [s1], [grp1]);
+  assert.equal(rolesMap.get("sp-1").isReporter, true);
+  assert.equal(rolesMap.get("sp-1").chairedGroups.length, 1);
+  assert.ok(hscc.formatVietnamDateHeading("2026-08-22").includes("22/08/2026"));
+});
+
+// ─── 3. Custom-Domain Sub-Path Rewrites in src/proxy.ts ──────────────────────
+
+test("src/proxy.ts rewrites /dang-ky and /speaker/:id on custom domains while blocking unknown sub-paths", async () => {
+  const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  process.env.NEXT_PUBLIC_SITE_URL = "https://app.isolution.vn";
+
+  const { NextResponse, makeNextRequest } = createNextServerMock();
+  const { load } = createTsLoader({
+    "next/server": { NextResponse },
+    "@/lib/server/event-domain-cache": {
+      async resolvePublishedEventDomain(host) {
+        return host === "hoithao.hscc.vn" ? { eventId: "evt-hscc", slug: "hscc-2026" } : null;
+      },
+    },
+  });
+
+  try {
+    const { proxy, config } = load("src/proxy.ts");
+
+    // Verify Next.js proxy matcher skips /hscc/* static assets and .otf fonts on custom domains
+    const matcherPattern = config.matcher[0];
+    assert.ok(matcherPattern.includes("hscc/"), "proxy matcher must exclude hscc/ assets");
+    assert.ok(matcherPattern.includes("otf"), "proxy matcher must exclude .otf fonts");
+    const matcherRe = new RegExp(`^${matcherPattern}$`);
+    assert.equal(matcherRe.test("/hscc/fonts/SamsungInterFace-ExtraBold.otf"), false);
+    assert.equal(matcherRe.test("/hscc/images/invite-bg.jpg"), false);
+    assert.equal(matcherRe.test("/custom.otf"), false);
+    assert.equal(matcherRe.test("/dang-ky"), true);
+    assert.equal(matcherRe.test("/speaker/pgs-ts-bs-nguyen-minh-tuan"), true);
+
+    const dangKyRes = await proxy(
+      makeNextRequest("https://hoithao.hscc.vn/dang-ky?ref=zalo", { headers: { host: "hoithao.hscc.vn" } }),
+    );
+    assert.equal(dangKyRes._kind, "rewrite");
+    assert.equal(dangKyRes._target, "https://hoithao.hscc.vn/e/hscc-2026/dang-ky?ref=zalo");
+    assert.equal(dangKyRes._requestHeaders.get("x-event-custom-domain"), "hoithao.hscc.vn");
+    assert.equal(dangKyRes._requestHeaders.get("x-event-slug"), "hscc-2026");
+
+    const speakerRes = await proxy(
+      makeNextRequest("https://hoithao.hscc.vn/speaker/pgs-ts-bs-nguyen-minh-tuan", {
+        headers: { host: "hoithao.hscc.vn" },
+      }),
+    );
+    assert.equal(speakerRes._kind, "rewrite");
+    assert.equal(
+      speakerRes._target,
+      "https://hoithao.hscc.vn/e/hscc-2026/speaker/pgs-ts-bs-nguyen-minh-tuan",
+    );
+    assert.equal(speakerRes._requestHeaders.get("x-event-slug"), "hscc-2026");
+
+    // Nested, malformed, or unknown sub-paths still rewrite cleanly to domain-not-found
+    for (const badPath of ["/unknown", "/speaker/a/b", "/speaker/bad%20chars", "/dang-ky/extra"]) {
+      const badRes = await proxy(
+        makeNextRequest(`https://hoithao.hscc.vn${badPath}`, { headers: { host: "hoithao.hscc.vn" } }),
+      );
+      assert.equal(badRes._kind, "rewrite", `Expected rewrite for ${badPath}`);
+      assert.ok(badRes._target.endsWith("/e/domain-not-found"), `Expected 404 rewrite for ${badPath}`);
+    }
+
+    // Path traversal /speaker/../admin normalizes to /admin and redirects safely to primary host
+    const traversalRes = await proxy(
+      makeNextRequest("https://hoithao.hscc.vn/speaker/../admin", { headers: { host: "hoithao.hscc.vn" } }),
+    );
+    assert.equal(traversalRes._kind, "redirect");
+    assert.equal(traversalRes._target, "https://app.isolution.vn/admin");
+
+    // Existing /register and /admin isolation preserved
+    const regShortcut = await proxy(
+      makeNextRequest("https://hoithao.hscc.vn/register", { headers: { host: "hoithao.hscc.vn" } }),
+    );
+    assert.equal(regShortcut._kind, "redirect");
+    assert.equal(regShortcut._target, "https://hoithao.hscc.vn/#dang-ky");
+
+    const adminRedirect = await proxy(
+      makeNextRequest("https://hoithao.hscc.vn/admin/events", { headers: { host: "hoithao.hscc.vn" } }),
+    );
+    assert.equal(adminRedirect._kind, "redirect");
+    assert.equal(adminRedirect._target, "https://app.isolution.vn/admin/events");
+  } finally {
+    if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+    else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl;
+  }
+});
+
+// ─── 4. Portal APIs: Draft/Publish, Seed, Speakers, Groups, Sessions, CSV ────
+
+test("Portal APIs enforce draft/published isolation, 409 STALE_REVISION, idempotent seed, 409 SPEAKER_IN_USE, cross-event guards, smart auto-create, and formula-safe CSV", async () => {
+  const prevSite = process.env.NEXT_PUBLIC_SITE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.NEXT_PUBLIC_SITE_URL = "https://app.isolution.vn";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "unit-test-service-secret";
+
+  const EVENT_A = "11111111-1111-4111-8111-111111111111";
+  const EVENT_B = "22222222-2222-4222-8222-222222222222";
+  const SURVEY_A = "33333333-3333-4333-8333-333333333333";
+  const Q_NAME = "44444444-4444-4444-8444-444444444401";
+  const Q_UNIT = "44444444-4444-4444-8444-444444444402";
+  const SP_OTHER = "55555555-5555-4555-8555-555555555555";
+
+  const mockService = createPortalMockService({
+    events: [
+      {
+        id: EVENT_A,
+        name: "Hội nghị HSCC Demo 2026",
+        description: "Mô tả mẫu",
+        event_date: "2026-08-21",
+        event_end_date: "2026-08-22",
+        venue_name: "Indochine Palace",
+        slug: "hscc-demo-2026",
+        custom_domain: null,
+        portal_mode: "hscc",
+        landing_enabled: true,
+        landing_status: "draft",
+        hscc_config: {},
+        hscc_published_config: null,
+        primary_survey_id: SURVEY_A,
+        form_ids: [SURVEY_A],
+        landing_published_at: null,
+        landing_updated_at: "2026-01-01T00:00:00.000Z",
+      },
+      {
+        id: EVENT_B,
+        name: "Sự kiện Khác",
+        slug: "su-kien-khac",
+        portal_mode: "hscc",
+        landing_enabled: true,
+        landing_status: "draft",
+        hscc_config: {},
+        hscc_published_config: null,
+        form_ids: [],
+      },
+    ],
+    event_speakers: [
+      {
+        id: SP_OTHER,
+        event_id: EVENT_B,
+        slug: "dien-gia-khac",
+        name: "Diễn giả sự kiện B",
+        title: "BS",
+        hospital: "BV B",
+        avatar_url: "",
+        bio: "",
+        show_on_landing: true,
+        sort_order: 1,
+      },
+    ],
+    surveys: [
+      {
+        id: SURVEY_A,
+        title: "Form đăng ký HSCC Demo",
+        form_type: "registration",
+        is_closed: false,
+        payment_config: { enabled: true, amount: 500000 },
+        checkin_theme: null,
+      },
+    ],
+    survey_questions: [
+      { id: Q_NAME, survey_id: SURVEY_A, position: 0, type: "text", text: "Họ và tên", options: null, required: true, is_hall_selector: false },
+      { id: Q_UNIT, survey_id: SURVEY_A, position: 1, type: "text", text: "Đơn vị công tác", options: null, required: false, is_hall_selector: false },
+    ],
+    survey_responses: [
+      {
+        id: "77777777-7777-4777-8777-777777777701",
+        survey_id: SURVEY_A,
+        answers: { [Q_NAME]: "=CMD|' /C calc'!A0", [Q_UNIT]: "+BV Trung ương" },
+        email: "formula@test.vn",
+        submitted_at: "2026-05-01T09:00:00Z",
+        checked_in: true,
+        checked_in_at: "2026-05-01T10:00:00Z",
+        payment_status: "paid",
+        payment_amount: 500000,
+      },
+    ],
+  });
+
+  const { NextResponse, makeNextRequest } = createNextServerMock();
+  const revalidated = [];
+  let currentAuth = { userId: "u-admin", email: "admin@isolution.vn", role: "admin" };
+
+  const { load } = createTsLoader({
+    "next/server": { NextResponse },
+    "next/cache": { revalidatePath: (p) => revalidated.push(p) },
+    "@/lib/server/admin-api": {
+      async authorizeAdminApi(_req, writable) {
+        if (writable && currentAuth.role === "viewer") {
+          return { error: "Tài khoản chỉ có quyền xem.", status: 403 };
+        }
+        return { ...currentAuth, service: mockService };
+      },
+    },
+  });
+
+  try {
+    const portalRoute = load("src/app/api/admin/events/[id]/portal/route.ts");
+    const seedRoute = load("src/app/api/admin/events/[id]/portal/seed/route.ts");
+    const speakersRoute = load("src/app/api/admin/events/[id]/portal/speakers/route.ts");
+    const groupsRoute = load("src/app/api/admin/events/[id]/portal/session-groups/route.ts");
+    const sessionsRoute = load("src/app/api/admin/events/[id]/portal/sessions/route.ts");
+    const regsRoute = load("src/app/api/admin/events/[id]/portal/registrations/route.ts");
+
+    const ctxA = { params: Promise.resolve({ id: EVENT_A }) };
+
+    // 1. Viewer GET succeeds; Viewer PATCH blocked 403
+    currentAuth = { userId: "u-view", email: "viewer@isolution.vn", role: "viewer" };
+    const vGet = await portalRoute.GET(makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal`), ctxA);
+    assert.equal(vGet.status, 200);
+    const vPatch = await portalRoute.PATCH(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal`, {
+        method: "PATCH",
+        body: { action: "publish" },
+      }),
+      ctxA,
+    );
+    assert.equal(vPatch.status, 403);
+
+    // 2. Admin publishes HSCC portal -> sets hscc_published_config & revalidates /e/hscc-demo-2026 + /dang-ky
+    currentAuth = { userId: "u-admin", email: "admin@isolution.vn", role: "admin" };
+    const initialGet = await (await portalRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal`),
+      ctxA,
+    )).json();
+    assert.equal(initialGet.ok, true);
+    assert.equal(initialGet.stats.totalRegistrations, 1);
+    assert.equal(initialGet.stats.revenue, 500000);
+
+    const pubRes = await portalRoute.PATCH(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal`, {
+        method: "PATCH",
+        body: { action: "publish", config: initialGet.draftConfig },
+      }),
+      ctxA,
+    );
+    const pubJson = await pubRes.json();
+    assert.equal(pubRes.status, 200);
+    assert.equal(pubJson.event.landing_status, "published");
+    assert.equal(pubJson.hasUnpublishedChanges, false);
+    assert.ok(revalidated.includes("/e/hscc-demo-2026"));
+    assert.ok(revalidated.includes("/e/hscc-demo-2026/dang-ky"));
+
+    const liveEyebrow = pubJson.publishedConfig.hero.eyebrow;
+
+    // 3. Draft edit keeps publishedConfig isolated
+    const editedCfg = {
+      ...pubJson.draftConfig,
+      hero: { ...pubJson.draftConfig.hero, eyebrow: "Bản nháp đang sửa" },
+    };
+    const draftRes = await portalRoute.PATCH(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal`, {
+        method: "PATCH",
+        body: {
+          action: "save_draft",
+          config: editedCfg,
+          expected_updated_at: pubJson.event.landing_updated_at,
+        },
+      }),
+      ctxA,
+    );
+    const draftJson = await draftRes.json();
+    assert.equal(draftRes.status, 200);
+    assert.equal(draftJson.hasUnpublishedChanges, true);
+    assert.equal(draftJson.draftConfig.hero.eyebrow, "Bản nháp đang sửa");
+    assert.equal(draftJson.publishedConfig.hero.eyebrow, liveEyebrow);
+
+    // 4. Stale expected_updated_at returns 409 STALE_REVISION
+    const staleRes = await portalRoute.PATCH(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal`, {
+        method: "PATCH",
+        body: { action: "save_draft", config: editedCfg, expected_updated_at: "2020-01-01T00:00:00.000Z" },
+      }),
+      ctxA,
+    );
+    assert.equal(staleRes.status, 409);
+    assert.equal((await staleRes.json()).code, "STALE_REVISION");
+
+    // 5. Idempotent sample seed
+    const seed1 = await (await seedRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/seed`, { method: "POST", body: {} }),
+      ctxA,
+    )).json();
+    assert.equal(seed1.ok, true);
+    assert.equal(seed1.seeded, true);
+    assert.equal(seed1.speakersCount, 6);
+    assert.equal(seed1.groupsCount, 4);
+
+    const seed2 = await (await seedRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/seed`, { method: "POST", body: {} }),
+      ctxA,
+    )).json();
+    assert.equal(seed2.ok, true);
+    assert.equal(seed2.seeded, false);
+
+    // 6. Cross-event chair_ids rejected 400 on session-groups
+    const crossChairRes = await groupsRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/session-groups`, {
+        method: "POST",
+        body: { name: "Phiên Test", hallName: "Hội trường 1", sessionDate: "2026-08-22", chairIds: [SP_OTHER] },
+      }),
+      ctxA,
+    );
+    assert.equal(crossChairRes.status, 400);
+
+    // 7. Smart auto-create speaker & group in POST /sessions
+    const smartRes = await sessionsRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/sessions`, {
+        method: "POST",
+        body: {
+          title: "Bài báo cáo tự tạo diễn giả & phiên",
+          time: "14:00 - 14:30",
+          sessionDate: "2026-08-22",
+          hallName: "Hội trường 3",
+          newSpeakerName: "BS. Tự Tạo Mới",
+          newGroupName: "Phiên 3A: Tự Tạo",
+        },
+      }),
+      ctxA,
+    );
+    const smartJson = await smartRes.json();
+    assert.equal(smartRes.status, 200);
+    assert.ok(smartJson.createdSpeaker?.id);
+    assert.ok(smartJson.createdGroup?.id);
+    assert.equal(smartJson.session.speakerId, smartJson.createdSpeaker.id);
+    assert.equal(smartJson.session.groupId, smartJson.createdGroup.id);
+
+    // 8. Deleting a speaker still assigned to a talk returns 409 SPEAKER_IN_USE
+    const delInUse = await speakersRoute.DELETE(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/speakers?id=${smartJson.createdSpeaker.id}`, {
+        method: "DELETE",
+      }),
+      ctxA,
+    );
+    assert.equal(delInUse.status, 409);
+    assert.equal((await delInUse.json()).code, "SPEAKER_IN_USE");
+
+    // Unlink talk then delete speaker cleanly
+    await sessionsRoute.DELETE(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/sessions?id=${smartJson.session.id}`, {
+        method: "DELETE",
+      }),
+      ctxA,
+    );
+    const delOk = await speakersRoute.DELETE(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/speakers?id=${smartJson.createdSpeaker.id}`, {
+        method: "DELETE",
+      }),
+      ctxA,
+    );
+    assert.equal(delOk.status, 200);
+
+    // 9. Registrations CSV export includes UTF-8 BOM & neutralizes formula injection
+    const csvRes = await regsRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/registrations?format=csv`),
+      ctxA,
+    );
+    assert.equal(csvRes.status, 200);
+    assert.ok(csvRes.headers.get("content-type").includes("text/csv"));
+    const csvText = await csvRes.text();
+    assert.equal(csvText.charCodeAt(0), 0xfeff, "CSV must begin with UTF-8 BOM");
+    assert.ok(csvText.includes(`"'=CMD|' /C calc'!A0"`), "Leading '=' formula must be neutralized with quote");
+    assert.ok(csvText.includes(`"'+BV Trung ương"`), "Leading '+' formula must be neutralized with quote");
+  } finally {
+    if (prevSite === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+    else process.env.NEXT_PUBLIC_SITE_URL = prevSite;
+    if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
+});

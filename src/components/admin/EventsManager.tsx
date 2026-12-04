@@ -15,15 +15,17 @@ import {
   ExternalLink,
   Globe,
   Layers,
-  LayoutTemplate,
+  LayoutDashboard,
   Loader2,
   MapPin,
+  Palette,
   Plus,
   QrCode,
   RefreshCw,
   Save,
   Search,
   Settings2,
+  Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
@@ -37,7 +39,10 @@ import {
   listEventsResult,
   type EventRecord,
 } from "@/lib/events";
-import { LANDING_PRESET_LIST, type LandingPresetId } from "@/lib/landing";
+import {
+  HSCC_THEME_PRESET_LIST,
+  type HsccThemePresetId,
+} from "@/lib/hscc";
 import { PageHeader } from "./PageHeader";
 
 type Draft = {
@@ -167,13 +172,14 @@ export function EventsManager() {
   const [eventQuery, setEventQuery] = useState("");
   const [formSearchByEvent, setFormSearchByEvent] = useState<Record<string, string>>({});
 
-  // Create form state
+  // Create form state (HSCC conference micro-site + per-event Dashboard)
   const [newName, setNewName] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newDate, setNewDate] = useState("");
   const [newEndDate, setNewEndDate] = useState("");
   const [newVenue, setNewVenue] = useState("");
-  const [newPreset, setNewPreset] = useState<LandingPresetId>("medical-cme");
+  const [newPreset, setNewPreset] = useState<HsccThemePresetId>("botanical-green");
+  const [seedHsccSample, setSeedHsccSample] = useState(true);
   const [autoCreateForm, setAutoCreateForm] = useState(true);
   const [enablePayment, setEnablePayment] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState("500000");
@@ -243,7 +249,9 @@ export function EventsManager() {
     setDrafts((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
   };
 
-  const getPublicUrl = (event: Pick<EventRecord, "custom_domain" | "slug" | "landing_url">) => {
+  const getPublicUrl = (
+    event: Pick<EventRecord, "custom_domain" | "slug" | "landing_url">,
+  ) => {
     if (event.custom_domain) return `https://${event.custom_domain}`;
     const path = event.landing_url || (event.slug ? `/e/${event.slug}` : null);
     if (!path) return null;
@@ -257,7 +265,7 @@ export function EventsManager() {
     const ok = await copyTextSafe(url);
     if (ok) {
       setCopiedId(id);
-      toast.success("Đã sao chép đường dẫn Landing Page");
+      toast.success("Đã sao chép đường dẫn website sự kiện");
       window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800);
     } else {
       toast.error("Không sao chép được. Hãy copy thủ công từ thanh địa chỉ.");
@@ -285,7 +293,9 @@ export function EventsManager() {
       event_end_date: newEndDate || null,
       venue_name: newVenue.trim() || null,
       form_ids: [],
-      template_preset: newPreset,
+      portal_mode: "hscc",
+      hscc_theme_preset: newPreset,
+      seed_hscc_sample: seedHsccSample,
       auto_create_form: autoCreateForm,
       enable_payment: autoCreateForm && enablePayment,
       payment_amount: autoCreateForm && enablePayment ? parsedFee : undefined,
@@ -313,7 +323,7 @@ export function EventsManager() {
     setNewVenue("");
     setEnablePayment(false);
     setPublishImmediately(false);
-    toast.success(`Đã tạo sự kiện “${name}” và khởi tạo Landing Page.`);
+    toast.success(`Đã tạo sự kiện “${name}” và khởi tạo Website Hội nghị.`);
     await load();
   };
 
@@ -351,7 +361,8 @@ export function EventsManager() {
     if (!canManageForms) return;
     const confirmed = await confirm({
       title: `Xóa sự kiện “${eventRow.name}”?`,
-      description: "Landing Page của sự kiện sẽ bị xóa. Các form đăng ký và dữ liệu khách vẫn được giữ nguyên.",
+      description:
+        "Website hội nghị và dữ liệu diễn giả/lịch trình của sự kiện sẽ bị xóa. Các form đăng ký và dữ liệu khách vẫn được giữ nguyên.",
       destructive: true,
       confirmText: "Xóa sự kiện",
     });
@@ -377,11 +388,19 @@ export function EventsManager() {
     patchDraft(eventId, { form_ids: [...set] });
   };
 
+  const createdPublicUrl = createdBanner
+    ? getPublicUrl({
+        custom_domain: null,
+        slug: createdBanner.slug,
+        landing_url: createdBanner.landingUrl,
+      })
+    : null;
+
   return (
     <div className="max-w-6xl px-4 py-8 sm:px-8 sm:py-10">
       <PageHeader
-        title="Sự kiện & Landing Page"
-        subtitle="Mỗi sự kiện tự động khởi tạo một Landing Page kéo thả theo module, tích hợp sẵn Form Đăng ký, PayOS và tên miền riêng."
+        title="Sự kiện & Website Hội nghị"
+        subtitle="Mỗi sự kiện tự động khởi tạo một Website Hội nghị chuẩn HSCC cùng Dashboard quản trị riêng: chỉnh sửa Element trực tiếp, diễn giả, lịch trình khoa học, Form Đăng ký, PayOS và tên miền riêng."
         action={
           <button
             type="button"
@@ -415,48 +434,82 @@ export function EventsManager() {
       ) : null}
 
       {createdBanner ? (
-        <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-sky-300 bg-sky-50 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="text-sm font-bold text-slate-900">
-              Đã tạo sự kiện “{createdBanner.name}” & tự động khởi tạo Landing Page!
+        <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-emerald-300 bg-emerald-50/80 p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <Sparkles size={16} className="text-emerald-600" />
+                Đã tạo sự kiện “{createdBanner.name}” & khởi tạo Website Hội nghị!
+              </div>
+              <p className="mt-1 text-xs text-slate-600">
+                Trạng thái:{" "}
+                <strong>
+                  {createdBanner.landingStatus === "published"
+                    ? "Đang xuất bản công khai"
+                    : "Bản nháp (mở Dashboard Sự kiện để xem thử & xuất bản)"}
+                </strong>
+                {createdBanner.landingUrl ? ` · Đường dẫn: ${createdBanner.landingUrl}` : ""}
+              </p>
             </div>
-            <p className="mt-1 text-xs text-slate-600">
-              Trạng thái: {createdBanner.landingStatus === "published" ? "Đang xuất bản" : "Bản nháp (cần mở trình thiết kế để xem & xuất bản)"}.
-              {createdBanner.landingUrl ? ` Đường dẫn: ${createdBanner.landingUrl}` : ""}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href={`/admin/events/${createdBanner.id}/landing`}
-              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-on-brand hover:bg-sky-700"
-            >
-              <LayoutTemplate size={15} />
-              Mở trình thiết kế Landing Page
-              <ArrowRight size={15} />
-            </Link>
-            {createdBanner.primarySurveyId ? (
+            <div className="flex flex-wrap items-center gap-2">
               <Link
-                href={`/admin/forms/${createdBanner.primarySurveyId}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-sky-50"
+                href={`/admin/events/${createdBanner.id}/portal`}
+                className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-on-brand hover:bg-sky-700"
               >
-                <ClipboardList size={15} />
-                Sửa Form đăng ký
+                <LayoutDashboard size={15} />
+                Mở Dashboard Sự kiện
+                <ArrowRight size={15} />
               </Link>
-            ) : null}
+              <Link
+                href={`/admin/events/${createdBanner.id}/portal/design`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-sky-700 hover:bg-sky-50"
+              >
+                <Palette size={15} />
+                Chỉnh sửa Element
+              </Link>
+            </div>
           </div>
+
+          {createdPublicUrl ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2">
+              <Globe size={14} className="shrink-0 text-slate-400" />
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-700">
+                {createdPublicUrl}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyUrl(`banner-${createdBanner.id}`, createdPublicUrl)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-700"
+              >
+                {copiedId === `banner-${createdBanner.id}` ? <Check size={13} /> : <Copy size={13} />}
+                {copiedId === `banner-${createdBanner.id}` ? "Đã chép" : "Chép URL"}
+              </button>
+              {createdBanner.landingStatus === "published" ? (
+                <a
+                  href={createdPublicUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-700"
+                >
+                  <ExternalLink size={13} />
+                  Mở trang Live
+                </a>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
-      {/* Create New Event Card */}
+      {/* Create New Event Card (HSCC Micro-site Base) */}
       {canManageForms ? (
         <section className="glass relative mb-8 overflow-hidden rounded-2xl p-5 sm:p-6">
-          <div className="mb-4 flex items-center justify-between gap-2">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
               <Plus size={18} className="text-sky-600" />
-              Tạo sự kiện & Landing Page mới
+              Tạo sự kiện & Website Hội nghị mới
             </h2>
-            <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700">
-              Tự động sinh Landing Page
+            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+              Nền mẫu HSCC · Kèm Dashboard riêng
             </span>
           </div>
 
@@ -468,12 +521,14 @@ export function EventsManager() {
               <input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="VD: Hội nghị Khoa học Da liễu Thường niên 2026"
+                placeholder="VD: Hội nghị Khoa học Hồi sức Cấp cứu Thường niên 2026"
                 className="admin-field w-full rounded-xl px-3.5 py-2.5 text-sm admin-placeholder"
               />
             </label>
             <label>
-              <span className="mb-1.5 block text-xs font-semibold text-slate-600">Ngày bắt đầu</span>
+              <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+                Ngày bắt đầu
+              </span>
               <input
                 type="date"
                 value={newDate}
@@ -482,7 +537,9 @@ export function EventsManager() {
               />
             </label>
             <label>
-              <span className="mb-1.5 block text-xs font-semibold text-slate-600">Ngày kết thúc (tùy chọn)</span>
+              <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+                Ngày kết thúc (tùy chọn)
+              </span>
               <input
                 type="date"
                 value={newEndDate}
@@ -491,7 +548,9 @@ export function EventsManager() {
               />
             </label>
             <label className="sm:col-span-2">
-              <span className="mb-1.5 block text-xs font-semibold text-slate-600">Địa điểm tổ chức</span>
+              <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+                Địa điểm tổ chức
+              </span>
               <input
                 value={newVenue}
                 onChange={(e) => setNewVenue(e.target.value)}
@@ -500,46 +559,51 @@ export function EventsManager() {
               />
             </label>
             <label className="sm:col-span-2">
-              <span className="mb-1.5 block text-xs font-semibold text-slate-600">Mô tả ngắn (hiển thị Hero & SEO)</span>
+              <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+                Mô tả ngắn (hiển thị Hero & chia sẻ Zalo/SEO)
+              </span>
               <input
                 value={newDescription}
                 onChange={(e) => setNewDescription(e.target.value)}
-                placeholder="VD: Cập nhật phác đồ mới, cấp 4 tiết CME & Gala kết nối"
+                placeholder="VD: Cập nhật phác đồ lâm sàng mới, cấp chứng chỉ CME & báo cáo E-Poster"
                 className="admin-field w-full rounded-xl px-3.5 py-2.5 text-sm admin-placeholder"
               />
             </label>
           </div>
 
-          {/* Preset Picker */}
+          {/* HSCC Color Palette Picker (4 Clean Swatches) */}
           <div className="mt-4">
             <span className="mb-2 block text-xs font-semibold text-slate-600">
-              Chọn mẫu giao diện Landing Page khởi tạo
+              Chọn bảng màu Website Hội nghị HSCC (có thể đổi bất cứ lúc nào)
             </span>
-            <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-              {LANDING_PRESET_LIST.map((preset) => {
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {HSCC_THEME_PRESET_LIST.map((preset) => {
                 const active = newPreset === preset.id;
                 return (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => setNewPreset(preset.id)}
+                    aria-pressed={active}
                     className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition-all ${
                       active
                         ? "border-sky-500 bg-sky-50 ring-2 ring-sky-500/20"
                         : "border-slate-200 bg-white hover:border-sky-300"
                     }`}
                   >
-                    <div className="flex items-center gap-1">
-                      {preset.previewSwatches.slice(0, 3).map((hex, i) => (
+                    <div className="flex items-center gap-1.5">
+                      {preset.swatches.map((hex, i) => (
                         <span
                           key={i}
-                          className="h-3.5 w-3.5 rounded-full border border-slate-300/70"
+                          className="h-4 w-4 rounded-full border border-slate-300/80 shadow-2xs"
                           style={{ backgroundColor: hex }}
                         />
                       ))}
                     </div>
                     <span className="text-xs font-bold text-slate-900">{preset.name}</span>
-                    <span className="line-clamp-1 text-[11px] text-slate-500">{preset.tagline}</span>
+                    <span className="line-clamp-2 text-[11px] leading-snug text-slate-500">
+                      {preset.tagline}
+                    </span>
                   </button>
                 );
               })}
@@ -552,11 +616,21 @@ export function EventsManager() {
               <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
                 <input
                   type="checkbox"
+                  checked={seedHsccSample}
+                  onChange={(e) => setSeedHsccSample(e.target.checked)}
+                  className="h-4 w-4 accent-sky-600"
+                />
+                Nạp sẵn diễn giả & lịch trình mẫu HSCC
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                <input
+                  type="checkbox"
                   checked={autoCreateForm}
                   onChange={(e) => setAutoCreateForm(e.target.checked)}
                   className="h-4 w-4 accent-sky-600"
                 />
-                Tự động tạo Form Đăng ký cho sự kiện
+                Tự động tạo Form Đăng ký + PayOS
               </label>
 
               {autoCreateForm ? (
@@ -567,7 +641,7 @@ export function EventsManager() {
                     onChange={(e) => setEnablePayment(e.target.checked)}
                     className="h-4 w-4 accent-sky-600"
                   />
-                  Bật thanh toán PayOS
+                  Thu phí PayOS
                 </label>
               ) : null}
 
@@ -592,7 +666,7 @@ export function EventsManager() {
                   onChange={(e) => setPublishImmediately(e.target.checked)}
                   className="h-4 w-4 accent-sky-600"
                 />
-                Xuất bản Landing Page ngay
+                Xuất bản ngay
               </label>
             </div>
 
@@ -616,7 +690,10 @@ export function EventsManager() {
             Danh sách sự kiện ({filteredEvents.length}/{events.length})
           </div>
           <div className="relative w-full sm:w-72">
-            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
             <input
               value={eventQuery}
               onChange={(e) => setEventQuery(e.target.value)}
@@ -639,7 +716,7 @@ export function EventsManager() {
           <Layers size={38} className="mx-auto mb-3 text-slate-400" />
           <h3 className="mb-1 text-base font-semibold text-slate-900">Chưa có sự kiện nào</h3>
           <p className="mx-auto max-w-md text-sm text-slate-500">
-            Tạo sự kiện đầu tiên ở khung phía trên để hệ thống tự động dựng Landing Page hội nghị và gắn form đăng ký + thanh toán.
+            Tạo sự kiện đầu tiên ở khung phía trên để hệ thống tự động dựng Website Hội nghị chuẩn HSCC cùng Dashboard quản trị riêng và Form Đăng ký + PayOS.
           </p>
         </div>
       ) : filteredEvents.length === 0 && !loadError ? (
@@ -673,7 +750,8 @@ export function EventsManager() {
               null;
             const mainSurvey = mainSurveyId ? formById.get(mainSurveyId) : null;
             const publicUrl = getPublicUrl(eventRow);
-            const isPublished = eventRow.landing_status === "published" && eventRow.landing_enabled !== false;
+            const isPublished =
+              eventRow.landing_status === "published" && eventRow.landing_enabled !== false;
             const isExpanded = expandedId === eventRow.id;
             const formSearch = (formSearchByEvent[eventRow.id] ?? "").trim().toLowerCase();
             const visibleForms = formSearch
@@ -773,14 +851,22 @@ export function EventsManager() {
                     </div>
                   ) : null}
 
-                  {/* Primary Action Bar */}
+                  {/* Primary Action Bar — HSCC Per-Event Dashboard Hub */}
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     <Link
-                      href={`/admin/events/${eventRow.id}/landing`}
+                      href={`/admin/events/${eventRow.id}/portal`}
                       className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-on-brand hover:bg-sky-700"
                     >
-                      <LayoutTemplate size={15} />
-                      Thiết kế Landing Page
+                      <LayoutDashboard size={15} />
+                      Mở Dashboard Sự kiện
+                    </Link>
+
+                    <Link
+                      href={`/admin/events/${eventRow.id}/portal/design`}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs font-semibold text-sky-800 hover:border-sky-300 hover:bg-sky-100"
+                    >
+                      <Palette size={14} />
+                      Chỉnh sửa Element
                     </Link>
 
                     {mainSurveyId ? (
@@ -790,7 +876,7 @@ export function EventsManager() {
                           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-700"
                         >
                           <ClipboardList size={14} />
-                          Form đăng ký
+                          Form
                         </Link>
                         <Link
                           href={`/attendees/${mainSurveyId}`}
@@ -837,10 +923,12 @@ export function EventsManager() {
 
                 {/* Expandable Event Settings Drawer */}
                 {isExpanded ? (
-                  <div className="border-t border-sky-100 bg-slate-50/70 p-5 space-y-4">
+                  <div className="space-y-4 border-t border-sky-100 bg-slate-50/70 p-5">
                     <div className="grid gap-3 sm:grid-cols-2">
                       <label className="sm:col-span-2">
-                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">Tên sự kiện</span>
+                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">
+                          Tên sự kiện
+                        </span>
                         <input
                           value={draft.name}
                           onChange={(e) => patchDraft(eventRow.id, { name: e.target.value })}
@@ -849,7 +937,9 @@ export function EventsManager() {
                         />
                       </label>
                       <label>
-                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">Ngày bắt đầu</span>
+                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">
+                          Ngày bắt đầu
+                        </span>
                         <input
                           type="date"
                           value={draft.event_date}
@@ -859,17 +949,23 @@ export function EventsManager() {
                         />
                       </label>
                       <label>
-                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">Ngày kết thúc</span>
+                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">
+                          Ngày kết thúc
+                        </span>
                         <input
                           type="date"
                           value={draft.event_end_date}
-                          onChange={(e) => patchDraft(eventRow.id, { event_end_date: e.target.value })}
+                          onChange={(e) =>
+                            patchDraft(eventRow.id, { event_end_date: e.target.value })
+                          }
                           disabled={!canManageForms}
                           className="admin-field w-full rounded-xl px-3 py-2 text-sm disabled:opacity-60"
                         />
                       </label>
                       <label className="sm:col-span-2">
-                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">Địa điểm tổ chức</span>
+                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">
+                          Địa điểm tổ chức
+                        </span>
                         <input
                           value={draft.venue_name}
                           onChange={(e) => patchDraft(eventRow.id, { venue_name: e.target.value })}
@@ -878,11 +974,15 @@ export function EventsManager() {
                         />
                       </label>
                       <label className="sm:col-span-2">
-                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">Mô tả ngắn</span>
+                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">
+                          Mô tả ngắn
+                        </span>
                         <textarea
                           rows={2}
                           value={draft.description}
-                          onChange={(e) => patchDraft(eventRow.id, { description: e.target.value })}
+                          onChange={(e) =>
+                            patchDraft(eventRow.id, { description: e.target.value })
+                          }
                           disabled={!canManageForms}
                           className="admin-field w-full rounded-xl px-3 py-2 text-sm disabled:opacity-60"
                         />
@@ -892,11 +992,13 @@ export function EventsManager() {
                     {/* Primary Survey Selector */}
                     <label className="block">
                       <span className="mb-1 block text-[11px] font-semibold text-slate-500">
-                        Form Đăng ký & PayOS chính (nhúng trên Landing Page)
+                        Form Đăng ký & PayOS chính (nhúng trên Website Hội nghị)
                       </span>
                       <select
                         value={draft.primary_survey_id}
-                        onChange={(e) => patchDraft(eventRow.id, { primary_survey_id: e.target.value })}
+                        onChange={(e) =>
+                          patchDraft(eventRow.id, { primary_survey_id: e.target.value })
+                        }
                         disabled={!canManageForms}
                         className="admin-field admin-dark-select w-full rounded-xl px-3 py-2 text-sm disabled:opacity-60"
                       >
@@ -912,7 +1014,9 @@ export function EventsManager() {
                     {/* Sender Settings */}
                     <div className="grid gap-3 sm:grid-cols-3">
                       <label>
-                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">Tên người gửi email</span>
+                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">
+                          Tên người gửi email
+                        </span>
                         <input
                           value={draft.from_name}
                           onChange={(e) => patchDraft(eventRow.id, { from_name: e.target.value })}
@@ -922,7 +1026,9 @@ export function EventsManager() {
                         />
                       </label>
                       <label>
-                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">Email người gửi</span>
+                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">
+                          Email người gửi
+                        </span>
                         <input
                           value={draft.from_email}
                           onChange={(e) => patchDraft(eventRow.id, { from_email: e.target.value })}
@@ -932,7 +1038,9 @@ export function EventsManager() {
                         />
                       </label>
                       <label>
-                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">Reply-to</span>
+                        <span className="mb-1 block text-[11px] font-semibold text-slate-500">
+                          Reply-to
+                        </span>
                         <input
                           value={draft.reply_to}
                           onChange={(e) => patchDraft(eventRow.id, { reply_to: e.target.value })}
