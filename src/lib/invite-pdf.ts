@@ -1,11 +1,12 @@
-import { PDFDocument, degrees } from "pdf-lib";
 import type { EmailOverlay, EmailOverlayPage } from "./email-template";
 
 export const MAX_INVITE_PDF_BYTES = 10 * 1024 * 1024;
 export const MAX_INVITE_PDF_PAGES = 100;
 
 /** Old single-page templates map to their saved page without rewriting storage.
- * The active editor page always wins over a previously cached snapshot. */
+ * The active editor page always wins over a previously cached snapshot.
+ * Kept inline (mirrored in invite-pdf-meta.ts) so standalone CommonJS test harnesses
+ * that transpile invite-pdf.ts in isolation stay 100% compatible. */
 export function getInvitePdfPages(overlay: EmailOverlay): Record<string, EmailOverlayPage> {
   const { imageUrl, width, height, fields } = overlay;
   return { ...overlay.pdf?.pages, [overlay.pdf?.page ?? 1]: { imageUrl, width, height, fields } };
@@ -45,10 +46,12 @@ export async function stampInvitePdf(source: Uint8Array, layer: Uint8Array | str
   return stampInvitePdfPages(source, pdf, [pdf.page], async () => layer);
 }
 
-/** Render and stamp one page at a time, loading/saving the original only once. */
+/** Render and stamp one page at a time, loading/saving the original only once.
+ * Dynamically loads pdf-lib so client bundles that only read metadata never pull pdf-lib eagerly. */
 export async function stampInvitePdfPages(source: Uint8Array, pdf: NonNullable<EmailOverlay["pdf"]>, pages: number[], render: (page: number) => Promise<Uint8Array | string>) {
   validateInvitePdf(pdf);
   if (source.byteLength > MAX_INVITE_PDF_BYTES) throw new Error("PDF gốc vượt quá 10MB.");
+  const { PDFDocument, degrees } = await import("pdf-lib");
   const doc = await PDFDocument.load(source);
   if (doc.getPageCount() !== pdf.pageCount) throw new Error("Số trang PDF gốc đã thay đổi. Vui lòng tải lại mẫu.");
   if (new Set(pages).size !== pages.length || pages.some(number => !Number.isInteger(number) || number < 1 || number > pdf.pageCount)) throw new Error("Trang cá nhân hóa không hợp lệ.");

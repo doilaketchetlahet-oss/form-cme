@@ -6,6 +6,7 @@ import type { EmailAttachment, EmailOverlay, OverlayField } from "@/lib/email-te
 import { overlayFontFile, resolveOverlayFont } from "@/lib/overlay-fonts";
 import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
 import { resolveCustomFontFile } from "@/lib/server/custom-fonts";
+import { fetchSafeAssetBuffer } from "@/lib/server/safe-fetch";
 
 function tokenKey(token: string) {
   return token.replace(/^\{\{|\}\}$/g, "").trim();
@@ -138,9 +139,13 @@ export async function composeInviteImage(
     if (!Number.isInteger(overlay.width) || !Number.isInteger(overlay.height) || overlay.width < 1 || overlay.height < 1 || overlay.width * overlay.height > 16_000_000) throw new Error("Kích thước thiệp không hợp lệ.");
     image = sharp({ create: { width: overlay.width, height: overlay.height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
   } else {
-    const response = await fetch(overlay.imageUrl, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
-    if (!response?.ok) throw new Error("Không tải được ảnh thiệp.");
-    image = sharp(Buffer.from(await response.arrayBuffer()), { failOn: "none" }).rotate();
+    const buffer = await fetchSafeAssetBuffer(overlay.imageUrl, {
+      maxBytes: 15 * 1024 * 1024,
+      timeoutMs: 15_000,
+      label: "ảnh thiệp",
+      fetchErrorMessage: "Không tải được ảnh thiệp.",
+    });
+    image = sharp(buffer, { failOn: "none" }).rotate();
   }
   const meta = await image.metadata();
   const width = Math.max(1, meta.width || overlay.width || 1200);
@@ -220,10 +225,13 @@ export async function fetchFileAttachments(list: EmailAttachment[]): Promise<Res
   const result: ResendAttachment[] = [];
   let total = 0;
   for (const attachment of list) {
-    const response = await fetch(attachment.url, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
-    if (!response?.ok) throw new Error(`Không tải được tệp đính kèm “${attachment.name}”. Kiểm tra lại tệp trong mẫu thư.`);
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.length > MAX_FILE_BYTES) throw new Error(`Tệp đính kèm “${attachment.name}” vượt quá 10MB.`);
+    const buffer = await fetchSafeAssetBuffer(attachment.url, {
+      maxBytes: MAX_FILE_BYTES,
+      timeoutMs: 15_000,
+      label: `tệp đính kèm “${attachment.name}”`,
+      sizeErrorMessage: `Tệp đính kèm “${attachment.name}” vượt quá 10MB.`,
+      fetchErrorMessage: `Không tải được tệp đính kèm “${attachment.name}”. Kiểm tra lại tệp trong mẫu thư.`,
+    });
     total += buffer.length;
     if (total > MAX_TOTAL_BYTES) throw new Error("Tổng dung lượng tệp đính kèm vượt quá 20MB.");
     result.push({

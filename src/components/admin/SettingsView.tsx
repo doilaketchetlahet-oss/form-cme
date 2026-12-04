@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
-import { Lock, LogOut, Mail, ShieldCheck, User } from "lucide-react";
+import { Lock, LogOut, Mail, ShieldCheck, Type, User } from "lucide-react";
 import { getAdminRoleLabel, useAdminAccess } from "@/components/auth/AdminAccessProvider";
 import { signOut, useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
@@ -46,47 +46,52 @@ export function SettingsView() {
     <div className="px-4 py-8 sm:px-8 sm:py-10 max-w-3xl">
       <PageHeader title="Cài đặt" subtitle="Thông tin tài khoản và phiên đăng nhập." />
 
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-2xl p-6 mb-4">
+      <div className="glass rounded-2xl p-6 mb-4 animate-in fade-in slide-in-from-bottom-2 duration-200">
         <h2 className="text-sm font-semibold text-slate-900 mb-2 flex items-center gap-2">
           <Mail size={14} /> Tài khoản SMTP
         </h2>
         <p className="mb-3 text-sm text-slate-600">
           Lưu hộp thư của từng khách (ví dụ Microsoft 365) để form gửi bằng chính tài khoản đó.
         </p>
-        <a href="/admin/settings/smtp" className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-white px-4 py-2.5 text-sm font-semibold text-sky-700 hover:bg-sky-50">
+        <Link
+          href="/admin/settings/smtp"
+          className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-white px-4 py-2.5 text-sm font-semibold text-sky-700 hover:bg-sky-50"
+        >
           Quản lý tài khoản SMTP
-        </a>
-      </motion.div>
+        </Link>
+      </div>
 
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-2xl p-6 mb-4">
+      <div className="glass rounded-2xl p-6 mb-4 animate-in fade-in slide-in-from-bottom-2 duration-200">
         <h2 className="text-sm font-semibold text-slate-900 mb-2 flex items-center gap-2">
-          <Mail size={14} /> Font thiệp mời
+          <Type size={14} /> Font thiệp mời
         </h2>
         <p className="mb-3 text-sm text-slate-600">
           Tải font thương hiệu (TTF/OTF) để dùng cho tên và QR trên thiệp PNG/PDF.
         </p>
-        <a href="/admin/settings/fonts" className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-white px-4 py-2.5 text-sm font-semibold text-sky-700 hover:bg-sky-50">
+        <Link
+          href="/admin/settings/fonts"
+          className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-white px-4 py-2.5 text-sm font-semibold text-sky-700 hover:bg-sky-50"
+        >
           Quản lý font
-        </a>
-      </motion.div>
+        </Link>
+      </div>
 
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-2xl p-6 mb-4">
+      <div className="glass rounded-2xl p-6 mb-4 animate-in fade-in slide-in-from-bottom-2 duration-200">
         <h2 className="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
           <User size={14} /> Thông tin tài khoản
         </h2>
         <div className="grid gap-3">
           <Field label="Email" icon={Mail} value={user?.email ?? ""} />
-          <Field label="Vai trò" icon={ShieldCheck} value={getAdminRoleLabel(access.role, access.setupRequired)} />
+          <Field
+            label="Vai trò"
+            icon={ShieldCheck}
+            value={getAdminRoleLabel(access.role, access.setupRequired)}
+          />
           <Field label="ID người dùng" icon={User} value={user?.id ?? ""} mono />
         </div>
-      </motion.div>
+      </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.04 }}
-        className="glass rounded-2xl p-6 mb-4"
-      >
+      <div className="glass rounded-2xl p-6 mb-4 animate-in fade-in slide-in-from-bottom-2 duration-200">
         <h2 className="text-sm font-semibold text-slate-900 mb-4 flex items-center gap-2">
           <Lock size={14} /> Đổi mật khẩu
         </h2>
@@ -99,35 +104,40 @@ export function SettingsView() {
             className="admin-field w-full rounded-xl px-4 py-3 text-sm admin-placeholder focus:outline-none transition-colors"
           />
           {message && (
-            <div className={`text-sm px-3 py-2 rounded-lg ${
-              message.type === "success"
-                ? "bg-sky-50 border border-sky-200 text-sky-700"
-                : "bg-red-50 border border-red-200 text-red-600"
-            }`}>
+            <div
+              className={`text-sm px-3 py-2 rounded-lg ${
+                message.type === "success"
+                  ? "bg-sky-50 border border-sky-200 text-sky-700"
+                  : "bg-red-50 border border-red-200 text-red-600"
+              }`}
+            >
               {message.text}
             </div>
           )}
-          <motion.button
+          <button
+            type="button"
             onClick={handleChangePassword}
             disabled={updating || newPassword.length < 6}
-            className="self-start px-5 py-2.5 rounded-xl text-sm font-semibold text-on-brand bg-sky-600 hover:bg-sky-500 disabled:opacity-50"
-            whileTap={{ scale: 0.98 }}
+            className="self-start px-5 py-2.5 rounded-xl text-sm font-semibold text-on-brand bg-sky-600 hover:bg-sky-500 disabled:opacity-50 transition-transform active:scale-[0.98]"
           >
             {updating ? "Đang cập nhật..." : "Cập nhật mật khẩu"}
-          </motion.button>
+          </button>
         </div>
-      </motion.div>
+      </div>
 
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }} className="glass rounded-2xl p-6">
+      <div className="glass rounded-2xl p-6 animate-in fade-in slide-in-from-bottom-2 duration-200">
         <h2 className="text-sm font-semibold text-slate-900 mb-1">Phiên đăng nhập</h2>
-        <p className="text-xs text-slate-500 mb-4">Đăng xuất khỏi tài khoản này trên thiết bị hiện tại.</p>
+        <p className="text-xs text-slate-500 mb-4">
+          Đăng xuất khỏi tài khoản này trên thiết bị hiện tại.
+        </p>
         <button
+          type="button"
           onClick={handleSignOut}
           className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium text-red-600 bg-red-50 border border-red-200 hover:bg-red-100 transition-colors"
         >
           <LogOut size={14} /> Đăng xuất
         </button>
-      </motion.div>
+      </div>
     </div>
   );
 }

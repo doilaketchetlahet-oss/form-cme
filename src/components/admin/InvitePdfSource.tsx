@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { FileText, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { EmailOverlay } from "@/lib/email-template";
-import { getInvitePdfPages, MAX_INVITE_PDF_BYTES, MAX_INVITE_PDF_PAGES } from "@/lib/invite-pdf";
+import { getInvitePdfPages, MAX_INVITE_PDF_BYTES, MAX_INVITE_PDF_PAGES } from "@/lib/invite-pdf-meta";
 
 type Props = { overlay: EmailOverlay | null; disabled: boolean; onBusy: (busy: boolean) => void; onChange: (overlay: EmailOverlay) => void };
 

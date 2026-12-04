@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { authorizeAdminApi } from "@/lib/server/admin-api";
 import type { RegistrationFormSave } from "@/lib/forms";
 import type { SurveyQuestionUpsert } from "@/lib/surveys";
 import { normalizeSessionConfig, sessionQuestionChanged, validateSessionConfig } from "@/lib/checkin-sessions";
@@ -13,50 +14,17 @@ type RouteContext = {
 };
 
 export async function POST(request: Request, context: RouteContext) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.json({ ok: false, error: "Thiếu cấu hình Supabase public URL hoặc anon key." }, { status: 500 });
+  const auth = await authorizeAdminApi(request, true);
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   }
 
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-  if (!token) {
-    return NextResponse.json({ ok: false, error: "Bạn cần đăng nhập lại trước khi lưu form." }, { status: 401 });
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-    auth: { persistSession: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
-
-  const { data: userData, error: userError } = await supabase.auth.getUser(token);
-  const email = userData.user?.email?.trim().toLowerCase();
-
-  if (userError || !email) {
-    return NextResponse.json({ ok: false, error: "Không xác thực được tài khoản hiện tại." }, { status: 401 });
-  }
-
+  const supabase = auth.service;
   const { id: surveyId } = await context.params;
   const payload = (await request.json().catch(() => null)) as RegistrationFormSave | null;
   const validationError = validatePayload(payload);
   if (validationError) {
     return NextResponse.json({ ok: false, error: validationError }, { status: 400 });
-  }
-
-  const { data: member, error: memberError } = await supabase
-    .from("admin_members")
-    .select("role, active")
-    .ilike("email", email)
-    .eq("active", true)
-    .maybeSingle();
-
-  if (memberError) {
-    return NextResponse.json({ ok: false, error: memberError.message }, { status: 500 });
-  }
-
-  if (member?.role !== "owner" && member?.role !== "admin") {
-    return NextResponse.json({ ok: false, error: "Bạn không có quyền chỉnh sửa form." }, { status: 403 });
   }
 
   const { data: survey, error: loadError } = await supabase
@@ -77,11 +45,10 @@ export async function POST(request: Request, context: RouteContext) {
     if (payload!.form_type !== "feedback" || payload!.payment_config?.enabled || payload!.vip_checkin_enabled) {
       return NextResponse.json({ ok: false, error: "Form đang gắn vòng quay nhận quà: giữ loại khảo sát, không bật thanh toán hoặc khuôn mặt." }, { status: 400 });
     }
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!serviceKey) return NextResponse.json({ ok: false, error: "Thiếu cấu hình server để kiểm tra form quay quà." }, { status: 503 });
-    const service = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const campaign = await service.from("prize_campaigns").select("phone_question_id").eq("id", survey.prize_campaign_id).maybeSingle();
-    if (campaign.error || !campaign.data) return NextResponse.json({ ok: false, error: "Không kiểm tra được chương trình quay quà. Vui lòng thử lại." }, { status: 503 });
+    const campaign = await supabase.from("prize_campaigns").select("phone_question_id").eq("id", survey.prize_campaign_id).maybeSingle();
+    if (campaign.error || !campaign.data) {
+      return NextResponse.json({ ok: false, error: "Không kiểm tra được chương trình quay quà. Vui lòng thử lại." }, { status: 503 });
+    }
     const invalid = prizeFormError(payload!.questions as SurveyQuestion[], campaign.data.phone_question_id);
     if (invalid) return NextResponse.json({ ok: false, error: invalid }, { status: 400 });
   }
@@ -93,20 +60,21 @@ export async function POST(request: Request, context: RouteContext) {
     if (sessionQuestionChanged(oldConfig, (oldQuestions ?? []) as SurveyQuestion[], payload!.questions)) {
       const { count, error } = await supabase.from("survey_responses").select("id", { count: "exact", head: true }).eq("survey_id", surveyId);
       if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-      if (count) return NextResponse.json({ ok: false, error: "Đã có người đăng ký. Giữ nguyên câu hỏi và thứ tự lựa chọn quyền tham dự để tránh đổi quyền của khách cũ." }, { status: 400 });
+      if (count) {
+        return NextResponse.json({ ok: false, error: "Đã có người đăng ký. Giữ nguyên câu hỏi và thứ tự lựa chọn quyền tham dự để tránh đổi quyền của khách cũ." }, { status: 400 });
+      }
     }
   }
 
   if (normalizeSessionConfig(payload!.checkin_theme?.sessionConfig)?.sessions.some((session) => session.checkHall)) {
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!serviceKey) return NextResponse.json({ ok: false, error: "Thiếu cấu hình Supabase server để bật kiểm tra hội trường theo buổi." }, { status: 503 });
-    const service = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     // Probe with an invalid action: proves the overload exists without reading or writing a guest.
-    const { data, error } = await service.rpc("record_session_checkin", {
+    const { data, error } = await supabase.rpc("record_session_checkin", {
       p_survey_id: surveyId, p_response_id: "00000000-0000-0000-0000-000000000000",
       p_session_key: "migration-probe", p_action: "migration-probe", p_method: "qr", p_hall: null,
     });
-    if (error || data?.code !== "bad_request") return NextResponse.json({ ok: false, error: "Cần cập nhật database bằng supabase/checkin-sessions.sql trước khi bật kiểm tra hội trường theo buổi. Các buổi hiện tại vẫn dùng cấu hình đã lưu." }, { status: 503 });
+    if (error || data?.code !== "bad_request") {
+      return NextResponse.json({ ok: false, error: "Cần cập nhật database bằng supabase/checkin-sessions.sql trước khi bật kiểm tra hội trường theo buổi. Các buổi hiện tại vẫn dùng cấu hình đã lưu." }, { status: 503 });
+    }
   }
 
   const surveyUpdate = {
@@ -242,15 +210,11 @@ async function upsertSurveyQuestionsViaSupabase(
   const existingIds = new Set((existing ?? []).map((row) => row.id as string));
   const incomingIds = new Set(questions.filter((q) => q.id).map((q) => q.id as string));
   const toDelete = [...existingIds].filter((id) => !incomingIds.has(id));
-
-  if (toDelete.length > 0) {
-    const { error } = await supabase.from("survey_questions").delete().eq("survey_id", surveyId).in("id", toDelete);
-    if (error) return { ok: false, error: error.message };
-  }
-
   const toUpdate = questions.filter((q) => !!q.id && existingIds.has(q.id));
   const toInsert = questions.filter((q) => !q.id || !existingIds.has(q.id as string));
 
+  // Upsert & insert BEFORE deleting removed questions so a mid-save failure
+  // never permanently deletes existing questions.
   if (toUpdate.length > 0) {
     const updatePayload = toUpdate.map((q) => ({
       id: q.id!,
@@ -282,6 +246,11 @@ async function upsertSurveyQuestionsViaSupabase(
       is_hall_selector: q.is_hall_selector ?? false,
     }));
     const { error } = await supabase.from("survey_questions").insert(insertPayload);
+    if (error) return { ok: false, error: error.message };
+  }
+
+  if (toDelete.length > 0) {
+    const { error } = await supabase.from("survey_questions").delete().eq("survey_id", surveyId).in("id", toDelete);
     if (error) return { ok: false, error: error.message };
   }
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { authorizeAdminApi } from "@/lib/server/admin-api";
 import { getRequestSiteUrl } from "@/lib/site-url";
 import { buildQrImagePath } from "@/lib/qr-style";
 import { fillMergeTokens, parseEmailTemplate, sampleMergeValues } from "@/lib/email-template";
@@ -10,35 +10,9 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 export async function POST(request: NextRequest) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.json({ ok: false, error: "Thiếu cấu hình Supabase." }, { status: 500 });
-  }
-
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-  if (!token) {
-    return NextResponse.json({ ok: false, error: "Bạn cần đăng nhập." }, { status: 401 });
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
-  const { data: userData, error: userError } = await supabase.auth.getUser(token);
-  const email = userData.user?.email?.trim().toLowerCase();
-  if (userError || !email) {
-    return NextResponse.json({ ok: false, error: "Không xác thực được tài khoản hiện tại." }, { status: 401 });
-  }
-
-  const { data: member } = await supabase
-    .from("admin_members")
-    .select("role, active")
-    .ilike("email", email)
-    .eq("active", true)
-    .maybeSingle();
-
-  if (member?.role !== "owner" && member?.role !== "admin") {
-    return NextResponse.json({ ok: false, error: "Bạn không có quyền xem trước template." }, { status: 403 });
+  const auth = await authorizeAdminApi(request, true);
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   }
 
   const payload = await request.json().catch(() => null) as {

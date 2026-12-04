@@ -52,9 +52,13 @@ const EVENT_COLUMNS: Record<string, string> = {
 
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
-  const secret = process.env.RESEND_WEBHOOK_SECRET;
+  const secret = process.env.RESEND_WEBHOOK_SECRET?.trim();
 
-  if (secret && !verifySvix(secret, request.headers, rawBody)) {
+  if (!secret) {
+    if (process.env.NODE_ENV === "production" || process.env.VERCEL) {
+      return NextResponse.json({ ok: false, error: "Webhook secret is not configured" }, { status: 503 });
+    }
+  } else if (!verifySvix(secret, request.headers, rawBody)) {
     return NextResponse.json({ ok: false, error: "Invalid signature" }, { status: 401 });
   }
 

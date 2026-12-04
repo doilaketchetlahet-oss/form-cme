@@ -17,11 +17,13 @@ const template = load('src/lib/email-template.ts');
 const vector = load('src/lib/invite-pdf-vector.ts', { './invite-pdf': core });
 const fontCatalog = load('src/lib/overlay-fonts.ts');
 const loadFont = async (id, bold) => readFileSync(fontCatalog.overlayFontFile(id, bold, 'public/fonts'));
+const safeFetch = load('src/lib/server/safe-fetch.ts');
 function serverRenderer(source) {
   return load('src/lib/server/email-pdf.ts', {
     '@/lib/invite-pdf-vector': vector,
     './invite-fonts': { loadInviteFont: loadFont },
     './invite-pdf-source': { fetchInvitePdf: async () => source },
+    './safe-fetch': safeFetch,
   });
 }
 const pdf = { url: 'https://storage.example.test/storage/v1/object/public/survey-uploads/original.pdf', page: 2, pageCount: 3, name: 'invite.pdf' };
@@ -76,6 +78,7 @@ test('real server renderer produces transparent name/QR layer without fetching a
     '@/lib/overlay-fonts': fonts,
     '@/lib/server/supabase-admin': { createSupabaseAdmin: () => null },
     '@/lib/server/custom-fonts': {},
+    '@/lib/server/safe-fetch': safeFetch,
   });
   const overlay = { imageUrl: 'https://never-fetch.example.test/image', width: 940, height: 520, fields: [
     { id: 'name', kind: 'text', token: '{{name}}', x: 10, y: 10, w: 60, h: 15, fontSize: 30 },
@@ -97,14 +100,19 @@ test('server email PDF preserves empty pages; legacy image background gains embe
   assert.equal(output.getPageCount(), 3);
   const before = await PDFDocument.load(source);
   for (let i = 0; i < 3; i++) assert.deepEqual(streams(before, before.getPage(i)), streams(output, output.getPage(i)));
-  const oldFetch = global.fetch;
+  const oldFetch = global.fetch, oldUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://storage.example.test';
   global.fetch = async () => new Response(await layer());
   try {
     const legacy = { ...overlay, pdf: undefined, fields: [{ id: 'name', kind: 'text', token: '{{name}}', x: 10, y: 10, w: 80, h: 15 }] };
     const result = await PDFDocument.load(await server.composeInvitePdf(legacy, { name: 'Nguyễn Văn An' }, ''));
     assert.equal(result.getPageCount(), 1);
     assert.ok(result.getPage(0).node.Resources().lookup(PDFName.of('Font')).keys().length);
-  } finally { global.fetch = oldFetch; }
+    await assert.rejects(server.composeInvitePdf({ ...legacy, imageUrl: 'https://evil.example.test/bg.jpg' }, { name: 'An' }, ''), /cho phép/);
+  } finally {
+    global.fetch = oldFetch;
+    if (oldUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = oldUrl;
+  }
 });
 
 test('legacy page stays on its original page; active edits/deletion override cached fields', () => {
@@ -198,13 +206,14 @@ test('original PDF fetch is storage-scoped, bounded and fails closed', async () 
 });
 
 test('save API checks auth, keeps original metadata and rejects invalid page/storage before writing', async () => {
-  const oldUrl = process.env.NEXT_PUBLIC_SUPABASE_URL, oldKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://storage.example.test'; process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'test-only';
+  const oldUrl = process.env.NEXT_PUBLIC_SUPABASE_URL, oldKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, oldServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://storage.example.test'; process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'test-only'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-only';
   let role = 'owner', written = null;
   const client = { auth: { getUser: async () => ({ data: { user: { email: 'owner@example.test' } } }) }, from(table) {
-    const q = { select: () => q, ilike: () => q, eq: () => q, maybeSingle: async () => ({ data: { role, active: true } }), update: patch => { written = patch; return q; }, then: done => Promise.resolve({ error: null }).then(done) }; return q;
+    const q = { select: () => q, ilike: () => q, eq: () => q, maybeSingle: async () => ({ data: { role, active: true } }), update: patch => { written = patch; return q; }, then: done => Promise.resolve({ data: [{ id: 'survey' }], error: null }).then(done) }; return q;
   } };
-  const route = load('src/app/api/admin/forms/[id]/pdf/route.ts', { 'next/server': { NextResponse: { json: (value, options) => Response.json(value, options) } }, '@supabase/supabase-js': { createClient: () => client }, '@/lib/invite-pdf': core });
+  const adminApi = load('src/lib/server/admin-api.ts', { '@supabase/supabase-js': { createClient: () => client } });
+  const route = load('src/app/api/admin/forms/[id]/pdf/route.ts', { 'next/server': { NextResponse: { json: (value, options) => Response.json(value, options) } }, '@/lib/server/admin-api': adminApi, '@/lib/invite-pdf': core });
   const overlay = { imageUrl: 'https://storage.example.test/preview.jpg', width: 470, height: 260, fields: [], pdf };
   const post = (value, auth = true) => route.POST(new Request('https://example.test/api', { method: 'POST', headers: { 'content-type': 'application/json', ...(auth ? { authorization: 'Bearer test-only' } : {}) }, body: JSON.stringify({ pdf_template: value, pdf_attach_email: true }) }), { params: Promise.resolve({ id: 'survey' }) });
   try {
@@ -214,5 +223,9 @@ test('save API checks auth, keeps original metadata and rejects invalid page/sto
     assert.equal(written, null);
     assert.equal((await post(overlay)).status, 200); assert.deepEqual(written.pdf_template, overlay);
     assert.equal((await post({ ...overlay, pdf: undefined })).status, 200);
-  } finally { if (oldUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = oldUrl; if (oldKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY; else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = oldKey; }
+  } finally {
+    if (oldUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = oldUrl;
+    if (oldKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY; else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = oldKey;
+    if (oldServiceKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = oldServiceKey;
+  }
 });

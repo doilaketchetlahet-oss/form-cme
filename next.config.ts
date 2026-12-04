@@ -7,6 +7,13 @@ const nextConfig: NextConfig = {
   // Optimize images
   images: {
     formats: ["image/avif", "image/webp"],
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "*.supabase.co",
+        pathname: "/storage/v1/object/public/**",
+      },
+    ],
   },
 
   // Keep sharp native binaries external to the server bundle
@@ -14,8 +21,9 @@ const nextConfig: NextConfig = {
 
   // sharp loads its linux binaries via dynamic require, which file tracing
   // cannot follow. Include them (and the overlay fonts) in the lambdas that
-  // compose invitation images.
+  // compose invitation images or optimize uploaded event landing assets.
   outputFileTracingIncludes: {
+    "/api/admin/events/[id]/landing/assets": ["./node_modules/@img/**"],
     "/api/admin/prize-draw/asset": ["./node_modules/@img/**"],
     "/api/qr": ["./node_modules/@img/**", "./public/logo_qr.png"],
     "/api/send-checkin-email": ["./node_modules/@img/**", "./public/fonts/**", "./public/logo_qr.png"],

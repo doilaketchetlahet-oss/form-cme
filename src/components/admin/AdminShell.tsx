@@ -73,7 +73,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(href + "/");
 
+  const isLandingStudio = /^\/admin\/events\/[^/]+\/landing(?:\/|$)/.test(pathname);
+
   const initials = user?.email?.slice(0, 2).toUpperCase() ?? "--";
+
+  if (isLandingStudio) {
+    return (
+      <div className="min-h-dvh w-full bg-slate-50">
+        {children}
+        <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-dvh flex">
@@ -123,21 +134,33 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </AnimatePresence>
 
       <div className="flex-1 lg:ml-64 flex flex-col min-w-0">
-        <header className="lg:hidden sticky top-0 z-20 glass border-b px-4 py-3 flex items-center justify-between">
+        <header className="lg:hidden sticky top-0 z-20 glass border-b px-4 py-3 flex items-center justify-between gap-2">
           <button
+            type="button"
+            aria-label="Mở menu điều hướng"
             onClick={() => setMobileOpen(true)}
             className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-sky-50"
           >
             <Menu size={20} />
           </button>
-          <Link href="/admin" className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: BRAND_GRADIENT }}>
+          <Link href="/admin" className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style={{ background: BRAND_GRADIENT }}>
               <QrCode size={14} className="text-on-brand" />
             </div>
-            <span className="text-sm font-semibold text-slate-900">I-solution Manager</span>
+            <span className="truncate text-sm font-semibold text-slate-900">I-solution Manager</span>
           </Link>
-          <div className="w-10 h-10 rounded-full flex items-center justify-center bg-sky-100 text-xs font-bold text-sky-700">
-            {initials}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              aria-label="Tìm kiếm nhanh"
+              onClick={() => setCommandOpen(true)}
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 hover:text-sky-700 hover:bg-sky-50"
+            >
+              <Search size={18} />
+            </button>
+            <div className="w-9 h-9 rounded-full flex items-center justify-center bg-sky-100 text-xs font-bold text-sky-700">
+              {initials}
+            </div>
           </div>
         </header>
 

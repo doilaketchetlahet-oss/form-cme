@@ -1,24 +1,48 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import {
-  AlertTriangle, ArrowRight, BarChart3, CheckCircle2, ClipboardList, CreditCard,
-  QrCode, ShieldCheck, Trophy, UserCheck, Users,
+  AlertTriangle,
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
+  ClipboardList,
+  CreditCard,
+  ExternalLink,
+  Globe,
+  LayoutTemplate,
+  QrCode,
+  RefreshCw,
+  ShieldCheck,
+  Trophy,
+  UserCheck,
+  Users,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useAdminAccess } from "@/components/auth/AdminAccessProvider";
 import { supabase } from "@/lib/supabase";
-import { loadDashboardData, type DashboardData } from "@/lib/dashboard";
-import { listEvents, type EventRecord } from "@/lib/events";
+import {
+  createEmptyDashboardData,
+  loadDashboardData,
+  type DashboardData,
+} from "@/lib/dashboard";
+import { listEventsResult, type EventRecord } from "@/lib/events";
 import { PageHeader } from "./PageHeader";
 
-const EMPTY: DashboardData = { forms: [], responses: [], logs: [], pins: {} };
+const DashboardCharts = dynamic(
+  () => import("./DashboardCharts").then((m) => m.DashboardCharts),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-44 w-full rounded-xl bg-slate-100/80 animate-pulse" />
+    ),
+  },
+);
 
-function isSameDay(a: Date, b: Date) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-}
+const REALTIME_DEBOUNCE_MS = 2000;
+const POLL_INTERVAL_MS = 20000;
 
 function timeAgo(iso: string) {
   const diff = Date.now() - new Date(iso).getTime();
@@ -47,31 +71,60 @@ function methodLabel(method: string) {
 export function FormsDashboard() {
   const { user } = useAuth();
   const { canManageForms } = useAdminAccess();
-  const [data, setData] = useState<DashboardData>(EMPTY);
+  const [data, setData] = useState<DashboardData>(() => createEmptyDashboardData());
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<EventRecord[]>([]);
+  const [eventsError, setEventsError] = useState<string | null>(null);
   const [selectedEventId, setSelectedEventId] = useState("all");
+  const refreshBusyRef = useRef(false);
 
   const selectedEvent = useMemo(
     () => events.find((event) => event.id === selectedEventId) ?? null,
     [events, selectedEventId],
   );
 
-  const refresh = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    const next = await loadDashboardData(selectedEvent ? selectedEvent.form_ids : undefined);
-    setData(next);
-    setLoading(false);
-  }, [selectedEvent]);
+  const loadEventsList = useCallback(async () => {
+    const result = await listEventsResult();
+    if (result.ok) {
+      setEvents(result.events);
+      setEventsError(null);
+    } else {
+      setEventsError(result.error ?? "Không tải được danh sách sự kiện.");
+    }
+  }, []);
+
+  const refresh = useCallback(
+    async (silent = false) => {
+      if (silent && refreshBusyRef.current) return;
+      refreshBusyRef.current = true;
+      if (!silent) setLoading(true);
+      try {
+        const next = await loadDashboardData(selectedEvent ? selectedEvent.form_ids : undefined);
+        setData(next);
+      } finally {
+        refreshBusyRef.current = false;
+        setLoading(false);
+      }
+    },
+    [selectedEvent],
+  );
 
   useEffect(() => {
     let active = true;
     const run = async () => {
-      const eventList = await listEvents();
-      if (active) setEvents(eventList);
+      const result = await listEventsResult();
+      if (!active) return;
+      if (result.ok) {
+        setEvents(result.events);
+        setEventsError(null);
+      } else {
+        setEventsError(result.error ?? "Không tải được danh sách sự kiện.");
+      }
     };
     void run();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -80,67 +133,74 @@ export function FormsDashboard() {
       await Promise.resolve();
       if (!active) return;
       if (!user?.id) {
-        setData(EMPTY);
+        setData(createEmptyDashboardData());
         setLoading(false);
         return;
       }
       await refresh();
     };
     void run();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [user?.id, refresh]);
 
   useEffect(() => {
     if (!user?.id) return;
+    let debounceTimer: number | null = null;
+
+    const scheduleRefresh = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        if (typeof document === "undefined" || !document.hidden) {
+          void refresh(true);
+        }
+      }, REALTIME_DEBOUNCE_MS);
+    };
+
     const channel = supabase
       .channel("dashboard-checkins")
-      .on("postgres_changes", { event: "*", schema: "public", table: "checkin_logs" }, () => { void refresh(true); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "checkin_logs" }, scheduleRefresh)
       .subscribe();
-    const interval = window.setInterval(() => { void refresh(true); }, 20000);
+
+    const interval = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      void refresh(true);
+    }, POLL_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void refresh(true);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     return () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       supabase.removeChannel(channel);
       window.clearInterval(interval);
     };
   }, [user?.id, refresh]);
 
   const metrics = useMemo(() => {
-    const responses = data.responses;
-    const totalResponses = responses.length;
-    const totalCheckins = responses.filter((row) => row.checked_in).length;
-    const today = new Date();
-    const checkinToday = responses.filter((row) => row.checked_in_at && isSameDay(new Date(row.checked_in_at), today)).length;
-    const rate = totalResponses > 0 ? Math.round((totalCheckins / totalResponses) * 100) : 0;
-    const vipForms = data.forms.filter((form) => form.vipCheckinEnabled).length;
-    const revenue = responses
-      .filter((row) => row.payment_status === "paid")
-      .reduce((sum, row) => sum + (Number(row.payment_amount) || 0), 0);
-    const pendingPayments = responses.filter((row) => row.payment_status === "pending").length;
-    const emailFailed = responses.filter((row) => row.email_status === "failed").length;
-
-    const days = Array.from({ length: 7 }, (_, index) => {
-      const day = new Date();
-      day.setHours(0, 0, 0, 0);
-      day.setDate(day.getDate() - (6 - index));
-      return day;
-    });
-    const chart = days.map((day) => ({
-      label: `${day.getDate()}/${day.getMonth() + 1}`,
-      value: responses.filter((row) => isSameDay(new Date(row.submitted_at), day)).length,
-    }));
-
-    const missingPin = data.forms.filter((form) => form.formType === "registration" && !data.pins[form.id]);
-
+    const missingPin = data.forms.filter(
+      (form) => form.formType === "registration" && !data.hasPin[form.id] && !data.pins[form.id],
+    );
     return {
-      forms: data.forms.length,
-      totalResponses,
-      totalCheckins,
-      checkinToday,
-      rate,
-      vipForms,
-      revenue,
-      pendingPayments,
-      emailFailed,
-      chart,
+      forms: data.totals.formCount,
+      totalResponses: data.totals.totalResponses,
+      totalCheckins: data.totals.totalCheckins,
+      checkinToday: data.totals.checkinToday,
+      rate: data.totals.checkinRate,
+      vipForms: data.totals.vipForms,
+      revenue: data.totals.revenue,
+      paidCount: data.totals.paidCount,
+      pendingPayments: data.totals.pendingPayments,
+      emailFailed: data.totals.emailFailed,
+      series7d: data.series7d,
       missingPin,
     };
   }, [data]);
@@ -150,10 +210,15 @@ export function FormsDashboard() {
     [data.forms],
   );
 
-  const activeForm = useMemo(
-    () => data.forms.find((form) => form.formType === "registration") ?? null,
-    [data.forms],
-  );
+  const activeForm = useMemo(() => {
+    if (selectedEvent?.primary_survey_id) {
+      const primary = data.forms.find((form) => form.id === selectedEvent.primary_survey_id);
+      if (primary) return primary;
+    }
+    return data.forms.find((form) => form.formType === "registration") ?? null;
+  }, [data.forms, selectedEvent]);
+
+  const featuredEvent = selectedEvent ?? events[0] ?? null;
 
   const alerts = useMemo(() => {
     const list: { tone: "warning" | "danger" | "info"; text: string; href: string }[] = [];
@@ -165,10 +230,18 @@ export function FormsDashboard() {
       });
     }
     if (metrics.emailFailed > 0) {
-      list.push({ tone: "danger", text: `${metrics.emailFailed} email gửi thất bại cần gửi lại.`, href: "/admin/forms" });
+      list.push({
+        tone: "danger",
+        text: `${metrics.emailFailed} email gửi thất bại cần gửi lại.`,
+        href: "/admin/forms",
+      });
     }
     if (metrics.pendingPayments > 0) {
-      list.push({ tone: "info", text: `${metrics.pendingPayments} đăng ký đang chờ thanh toán.`, href: "/admin/forms" });
+      list.push({
+        tone: "info",
+        text: `${metrics.pendingPayments} đăng ký đang chờ thanh toán.`,
+        href: "/admin/forms",
+      });
     }
     return list;
   }, [metrics]);
@@ -177,7 +250,9 @@ export function FormsDashboard() {
     return (
       <div className="px-4 py-8 sm:px-8 sm:py-10 max-w-6xl">
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-8">
-          {[0, 1, 2, 3, 4].map((item) => <div key={item} className="glass rounded-2xl h-28 animate-pulse" />)}
+          {[0, 1, 2, 3, 4].map((item) => (
+            <div key={item} className="glass rounded-2xl h-28 animate-pulse" />
+          ))}
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="glass rounded-2xl h-72 lg:col-span-2 animate-pulse" />
@@ -191,24 +266,36 @@ export function FormsDashboard() {
     <div className="px-4 py-8 sm:px-8 sm:py-10 max-w-6xl">
       <PageHeader
         title="Tổng quan"
-        subtitle={selectedEvent
-          ? `Đang xem sự kiện: ${selectedEvent.name}${selectedEvent.event_date ? ` · ${selectedEvent.event_date}` : ""}`
-          : "Tình hình đăng ký, check-in và vận hành của toàn bộ form."}
+        subtitle={
+          selectedEvent
+            ? `Đang xem sự kiện: ${selectedEvent.name}${selectedEvent.event_date ? ` · ${selectedEvent.event_date}` : ""}`
+            : "Tình hình đăng ký, check-in, Landing Page và vận hành của toàn bộ form."
+        }
         action={
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={selectedEventId}
               onChange={(event) => setSelectedEventId(event.target.value)}
-              className="admin-dark-select rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm font-semibold text-slate-700 focus:outline-none"
+              className="admin-dark-select rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 focus:outline-none"
             >
               <option value="all">Tất cả sự kiện</option>
               {events.map((event) => (
-                <option key={event.id} value={event.id}>{event.name}</option>
+                <option key={event.id} value={event.id}>
+                  {event.name}
+                </option>
               ))}
             </select>
+            {featuredEvent && (
+              <Link
+                href={`/admin/events/${featuredEvent.id}/landing`}
+                className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm font-semibold text-sky-700 hover:bg-sky-100"
+              >
+                <LayoutTemplate size={15} /> Landing Page
+              </Link>
+            )}
             <Link
               href="/admin/events"
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-white/10"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Sự kiện <ArrowRight size={15} />
             </Link>
@@ -216,51 +303,105 @@ export function FormsDashboard() {
         }
       />
 
+      {eventsError && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+          <span>{eventsError}</span>
+          <button
+            type="button"
+            onClick={() => void loadEventsList()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+          >
+            <RefreshCw size={12} /> Thử lại
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
-        <StatCard icon={Users} label="Tổng đăng ký" value={metrics.totalResponses.toLocaleString("vi-VN")} hint={`${metrics.forms} form`} color="#06b6d4" />
-        <StatCard icon={UserCheck} label="Check-in hôm nay" value={metrics.checkinToday.toLocaleString("vi-VN")} hint={`Tổng ${metrics.totalCheckins.toLocaleString("vi-VN")}`} color="#6366f1" />
-        <StatCard icon={BarChart3} label="Tỉ lệ check-in" value={`${metrics.rate}%`} hint={`${metrics.totalCheckins}/${metrics.totalResponses}`} color="#0ea5e9" />
-        <StatCard icon={ShieldCheck} label="VIP / Face" value={metrics.vipForms.toLocaleString("vi-VN")} hint="form bật face check-in" color="#f59e0b" />
-        <StatCard icon={CreditCard} label="Đã thu" value={`${metrics.revenue.toLocaleString("vi-VN")}đ`} hint={metrics.pendingPayments > 0 ? `${metrics.pendingPayments} chờ thanh toán` : "PayOS"} color="#10b981" />
+        <StatCard
+          icon={Users}
+          label="Tổng đăng ký"
+          value={metrics.totalResponses.toLocaleString("vi-VN")}
+          hint={`${metrics.forms} form`}
+          color="#06b6d4"
+        />
+        <StatCard
+          icon={UserCheck}
+          label="Check-in hôm nay"
+          value={metrics.checkinToday.toLocaleString("vi-VN")}
+          hint={`Tổng ${metrics.totalCheckins.toLocaleString("vi-VN")}`}
+          color="#6366f1"
+        />
+        <StatCard
+          icon={BarChart3}
+          label="Tỉ lệ check-in"
+          value={`${metrics.rate}%`}
+          hint={`${metrics.totalCheckins.toLocaleString("vi-VN")}/${metrics.totalResponses.toLocaleString("vi-VN")}`}
+          color="#0ea5e9"
+        />
+        <StatCard
+          icon={ShieldCheck}
+          label="VIP / Face"
+          value={metrics.vipForms.toLocaleString("vi-VN")}
+          hint="form bật face check-in"
+          color="#f59e0b"
+        />
+        <StatCard
+          icon={CreditCard}
+          label="Đã thu"
+          value={`${metrics.revenue.toLocaleString("vi-VN")}đ`}
+          hint={
+            metrics.pendingPayments > 0
+              ? `${metrics.pendingPayments} chờ thanh toán`
+              : metrics.paidCount > 0
+                ? `${metrics.paidCount} đơn PayOS`
+                : "PayOS"
+          }
+          color="#10b981"
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3 mb-4">
         <section className="glass relative overflow-hidden rounded-2xl p-5 lg:col-span-2">
-          <div className="absolute inset-x-0 top-0 h-1" style={{ background: "linear-gradient(90deg, #0ea5e9, #06b6d4, #0ea5e900)" }} />
-          <div className="mb-4 flex items-center gap-2">
-            <SectionIcon icon={BarChart3} color="#0ea5e9" />
-            <h2 className="text-base font-semibold text-slate-900">Đăng ký 7 ngày gần nhất</h2>
+          <div
+            className="absolute inset-x-0 top-0 h-1"
+            style={{ background: "linear-gradient(90deg, #0ea5e9, #06b6d4, #0ea5e900)" }}
+          />
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <SectionIcon icon={BarChart3} color="#0ea5e9" />
+              <h2 className="text-base font-semibold text-slate-900">
+                Đăng ký &amp; check-in 7 ngày gần nhất
+              </h2>
+            </div>
+            <div className="flex items-center gap-3 text-xs text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-sky-500" /> Đăng ký
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" /> Check-in
+              </span>
+            </div>
           </div>
-          <div className="h-44 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={metrics.chart} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="dashReg" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0ea5e9" stopOpacity={0.45} />
-                    <stop offset="100%" stopColor="#0ea5e9" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false} />
-                <YAxis allowDecimals={false} width={28} tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false} />
-                <Tooltip formatter={(value) => [`${value} đăng ký`, ""]} labelFormatter={(label) => `Ngày ${label}`} />
-                <Area type="monotone" dataKey="value" stroke="#0ea5e9" strokeWidth={2} fill="url(#dashReg)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+          <DashboardCharts data={metrics.series7d} />
         </section>
 
         <section className="glass relative overflow-hidden rounded-2xl p-5">
-          <div className="absolute inset-x-0 top-0 h-1" style={{ background: "linear-gradient(90deg, #6366f1, #6366f100)" }} />
+          <div
+            className="absolute inset-x-0 top-0 h-1"
+            style={{ background: "linear-gradient(90deg, #6366f1, #6366f100)" }}
+          />
           <div className="mb-3 flex items-center gap-2">
             <SectionIcon icon={QrCode} color="#6366f1" />
-            <h2 className="text-base font-semibold text-slate-900">Vận hành tại quầy</h2>
+            <h2 className="text-base font-semibold text-slate-900">Vận hành nhanh</h2>
           </div>
           {activeForm ? (
             <>
               <div className="mb-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
                 <div className="truncate text-sm font-semibold text-slate-800">{activeForm.title}</div>
-                <div className="text-xs text-slate-500">{activeForm.checkinCount}/{activeForm.responseCount} đã check-in</div>
+                <div className="text-xs text-slate-500">
+                  {activeForm.checkinCount.toLocaleString("vi-VN")}/
+                  {activeForm.responseCount.toLocaleString("vi-VN")} đã check-in
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Shortcut href={`/scan/${activeForm.id}`} icon={QrCode} label="Quét QR" />
@@ -269,14 +410,47 @@ export function FormsDashboard() {
                   <Shortcut href={`/face-checkin/${activeForm.id}`} icon={ShieldCheck} label="Face VIP" />
                 )}
                 <Shortcut href={`/admin/forms/${activeForm.id}`} icon={ClipboardList} label="Sửa form" />
+                {featuredEvent ? (
+                  <Shortcut
+                    href={`/admin/events/${featuredEvent.id}/landing`}
+                    icon={LayoutTemplate}
+                    label="Landing Page"
+                  />
+                ) : (
+                  <Shortcut href="/admin/events" icon={Globe} label="Sự kiện" />
+                )}
+                {featuredEvent?.landing_status === "published" && featuredEvent.slug && (
+                  <a
+                    href={`/e/${featuredEvent.slug}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-sm font-semibold text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50"
+                  >
+                    <ExternalLink size={15} className="text-emerald-600" />
+                    Trang live
+                  </a>
+                )}
               </div>
             </>
           ) : (
-            <div className="rounded-xl border border-dashed border-slate-200 px-3 py-8 text-center text-sm text-slate-500">
+            <div className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-center text-sm text-slate-500">
               Chưa có form đăng ký nào.
-              {canManageForms && (
-                <Link href="/admin/forms" className="mt-2 block text-sky-600 hover:text-sky-500">Tạo form mới</Link>
-              )}
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {canManageForms && (
+                  <Link
+                    href="/admin/forms"
+                    className="rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-100"
+                  >
+                    Tạo form mới
+                  </Link>
+                )}
+                <Link
+                  href="/admin/events"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Tạo sự kiện &amp; Landing Page
+                </Link>
+              </div>
             </div>
           )}
         </section>
@@ -284,7 +458,10 @@ export function FormsDashboard() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="glass relative overflow-hidden rounded-2xl p-5 lg:col-span-2">
-          <div className="absolute inset-x-0 top-0 h-1" style={{ background: "linear-gradient(90deg, #10b981, #10b98100)" }} />
+          <div
+            className="absolute inset-x-0 top-0 h-1"
+            style={{ background: "linear-gradient(90deg, #10b981, #10b98100)" }}
+          />
           <div className="mb-3 flex items-center gap-2">
             <SectionIcon icon={UserCheck} color="#10b981" />
             <h2 className="text-base font-semibold text-slate-900">Hoạt động gần đây</h2>
@@ -292,7 +469,7 @@ export function FormsDashboard() {
           {data.logs.length === 0 ? (
             <p className="py-6 text-center text-sm text-slate-500">Chưa có hoạt động check-in nào.</p>
           ) : (
-            <ul className="divide-y divide-white/10">
+            <ul className="divide-y divide-slate-100">
               {data.logs.map((log) => (
                 <li key={log.id} className="flex items-center gap-3 py-2.5">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
@@ -315,7 +492,10 @@ export function FormsDashboard() {
         </section>
 
         <section className="glass relative overflow-hidden rounded-2xl p-5">
-          <div className="absolute inset-x-0 top-0 h-1" style={{ background: "linear-gradient(90deg, #f59e0b, #f59e0b00)" }} />
+          <div
+            className="absolute inset-x-0 top-0 h-1"
+            style={{ background: "linear-gradient(90deg, #f59e0b, #f59e0b00)" }}
+          />
           <div className="mb-3 flex items-center gap-2">
             <SectionIcon icon={AlertTriangle} color="#f59e0b" />
             <h2 className="text-base font-semibold text-slate-900">Cần chú ý</h2>
@@ -356,24 +536,50 @@ export function FormsDashboard() {
   );
 }
 
-function SectionIcon({ icon: Icon, color }: { icon: React.ComponentType<{ size?: number; className?: string }>; color: string }) {
+function SectionIcon({
+  icon: Icon,
+  color,
+}: {
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  color: string;
+}) {
   return (
-    <div className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: `${color}18`, border: `1px solid ${color}33`, color }}>
+    <div
+      className="flex h-7 w-7 items-center justify-center rounded-lg"
+      style={{ background: `${color}18`, border: `1px solid ${color}33`, color }}
+    >
       <Icon size={14} />
     </div>
   );
 }
 
-function Shortcut({ href, icon: Icon, label }: { href: string; icon: React.ComponentType<{ size?: number; className?: string }>; label: string }) {
+function Shortcut({
+  href,
+  icon: Icon,
+  label,
+}: {
+  href: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  label: string;
+}) {
   return (
-    <Link href={href} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-700">
+    <Link
+      href={href}
+      className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:border-sky-300 hover:text-sky-700"
+    >
       <Icon size={15} className="text-sky-500" />
-      {label}
+      <span className="truncate">{label}</span>
     </Link>
   );
 }
 
-function StatCard({ icon: Icon, label, value, hint, color }: {
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  hint,
+  color,
+}: {
   icon: React.ComponentType<{ size?: number; className?: string }>;
   label: string;
   value: string;
@@ -381,21 +587,25 @@ function StatCard({ icon: Icon, label, value, hint, color }: {
   color: string;
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="glass relative overflow-hidden rounded-2xl p-4"
+    <div
+      className="glass relative overflow-hidden rounded-2xl p-4 animate-in fade-in slide-in-from-bottom-2 duration-200"
       style={{ background: `linear-gradient(135deg, ${color}14, rgba(255,255,255,0.88) 55%)` }}
     >
-      <div className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${color}, ${color}00)` }} />
+      <div
+        className="absolute inset-x-0 top-0 h-1"
+        style={{ background: `linear-gradient(90deg, ${color}, ${color}00)` }}
+      />
       <div className="mb-2 flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: `${color}22`, border: `1px solid ${color}44`, color }}>
+        <div
+          className="flex h-8 w-8 items-center justify-center rounded-lg"
+          style={{ background: `${color}22`, border: `1px solid ${color}44`, color }}
+        >
           <Icon size={15} />
         </div>
         <span className="text-[11px] uppercase tracking-widest text-slate-500">{label}</span>
       </div>
       <div className="text-2xl font-bold tabular-nums text-slate-900">{value}</div>
       {hint && <div className="mt-0.5 text-[11px] text-slate-400">{hint}</div>}
-    </motion.div>
+    </div>
   );
 }

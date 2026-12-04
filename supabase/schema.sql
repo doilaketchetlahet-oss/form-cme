@@ -410,12 +410,37 @@ create policy "admins write email templates" on email_templates
   with check (can_manage_forms());
 
 -- Events group multiple forms belonging to the same real-world event
+-- and power auto-generated customizable Event Landing Pages.
 create table if not exists events (
   id uuid primary key default gen_random_uuid(),
   owner_email text,
   name text not null,
+  description text,
   event_date date,
+  event_end_date date,
+  venue_name text,
   form_ids jsonb not null default '[]'::jsonb,
+  primary_survey_id uuid references surveys(id) on delete set null,
+  slug text check (
+    slug is null or (
+      slug = lower(slug)
+      and char_length(slug) between 3 and 80
+      and slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+    )
+  ),
+  custom_domain text check (
+    custom_domain is null or (
+      custom_domain = lower(custom_domain)
+      and char_length(custom_domain) <= 253
+      and custom_domain ~ '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$'
+    )
+  ),
+  landing_enabled boolean not null default true,
+  landing_status text not null default 'draft' check (landing_status in ('draft', 'published')),
+  landing_config jsonb not null default '{}'::jsonb check (jsonb_typeof(landing_config) = 'object'),
+  landing_published_config jsonb check (landing_published_config is null or jsonb_typeof(landing_published_config) = 'object'),
+  landing_published_at timestamptz,
+  landing_updated_at timestamptz,
   from_name text,
   from_email text,
   reply_to text,
@@ -425,19 +450,61 @@ create table if not exists events (
 
 create index if not exists idx_events_updated
   on events (updated_at desc);
+create unique index if not exists uq_events_slug
+  on events (slug)
+  where slug is not null;
+create unique index if not exists uq_events_custom_domain
+  on events (custom_domain)
+  where custom_domain is not null;
+create index if not exists idx_events_published_domain
+  on events (custom_domain)
+  include (slug, id)
+  where custom_domain is not null and landing_enabled = true and landing_status = 'published';
+create index if not exists idx_events_primary_survey_id
+  on events (primary_survey_id)
+  where primary_survey_id is not null;
 
 alter table events enable row level security;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on public.events from anon;
+  end if;
+end $$;
 
 drop policy if exists "admin members read events" on events;
 create policy "admin members read events" on events
   for select to authenticated
-  using (is_admin_member());
+  using ((select is_admin_member()));
 
 drop policy if exists "admins write events" on events;
 create policy "admins write events" on events
   for all to authenticated
-  using (can_manage_forms())
-  with check (can_manage_forms());
+  using ((select can_manage_forms()))
+  with check ((select can_manage_forms()));
+
+-- Server-managed public-read bucket for Event Landing Page images and PDF brochures.
+do $$
+begin
+  if to_regclass('storage.buckets') is not null then
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values (
+      'event-landing-assets',
+      'event-landing-assets',
+      true,
+      10485760,
+      array['image/webp', 'image/png', 'image/jpeg', 'image/gif', 'application/pdf']
+    )
+    on conflict (id) do nothing;
+  end if;
+  if to_regclass('storage.objects') is not null then
+    drop policy if exists "public read event landing assets" on storage.objects;
+    create policy "public read event landing assets" on storage.objects
+      for select
+      using (bucket_id = 'event-landing-assets');
+  end if;
+end $$;
 
 -- Booth allocation tool. Client access is intentionally denied by RLS;
 -- authenticated admin APIs use the server-only service role.

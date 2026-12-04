@@ -2,7 +2,6 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { motion } from "framer-motion";
 import { Lock, LogOut } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { signOut } from "@/hooks/useAuth";
@@ -76,8 +75,17 @@ export function AdminAccessProvider({ user, children }: { user: User; children: 
         }
 
         if (!data?.active) {
-          const status = await fetch("/api/admin/permissions/status").then((response) => response.json()).catch(() => null);
-          if (status?.setupRequired) {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const token = sessionData.session?.access_token;
+          const status = token
+            ? await fetch("/api/admin/permissions/status", {
+                headers: { Authorization: `Bearer ${token}` },
+              })
+                .then(async (response) => (response.ok ? response.json() : null))
+                .catch(() => null)
+            : null;
+          if (!active) return;
+          if (status?.ok === true && status?.setupRequired === true) {
             setAccess({
               email,
               role: "owner",
@@ -118,11 +126,10 @@ export function AdminAccessProvider({ user, children }: { user: User; children: 
   if (loading) {
     return (
       <div className="min-h-dvh flex items-center justify-center">
-        <motion.div
-          className="w-2 h-2 rounded-full"
+        <div
+          className="w-2.5 h-2.5 rounded-full animate-pulse"
           style={{ background: "#0ea5e9" }}
-          animate={{ scale: [1, 1.5, 1], opacity: [0.5, 1, 0.5] }}
-          transition={{ duration: 1, repeat: Infinity }}
+          aria-label="Đang kiểm tra quyền..."
         />
       </div>
     );

@@ -793,6 +793,86 @@ also checks all four image unlocks and replay at every viewport.
 Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
 `/play` player runtime mentioned below.
 
+## Event Landing Page Builder & Custom Subdomain (`hoithao.*`)
+
+- Every created Event (`POST /api/admin/events`) automatically generates a unique
+  Vietnamese-safe ASCII `slug` and a default modular `landing_config` (v1) using
+  one of 5 WCAG-AA curated presets (`medical-cme`, `executive-summit`,
+  `gala-awards`, `tech-workshop`, `minimal-editorial`), with optional one-click
+  Registration + PayOS form creation (`POST /api/admin/events/[id]/create-form`).
+- Routes:
+  - `/admin/events`: Event Hub with status/domain badges, preset picker, live URL
+    copy, and direct links into the Builder Studio, forms, attendees, and QR scan.
+  - `/admin/events/[id]/landing`: full-viewport 3-pane drag-and-drop Landing
+    Studio (`AdminShell` sidebar collapses automatically) with 15 modular blocks
+    (`hero`, `countdown`, `highlights`, `about`, `agenda`, `speakers`, `tickets`,
+    `registration`, `venue`, `sponsors`, `gallery`, `faq`, `cta_banner`, `footer`,
+    `custom_block`), `@dnd-kit` sortable layers + single-pointer Up/Down controls,
+    live `@container` responsive canvas (Desktop / Tablet 768px / Mobile 390px),
+    50-step Undo/Redo, 1.2s serialized autosave with optimistic `expected_updated_at`
+    checks, asset uploads (`POST /api/admin/events/[id]/landing/assets` via `sharp`
+    into `event-landing-assets`, no SVG), and DNS/Vercel domain verification
+    (`POST /api/admin/events/[id]/landing/verify-domain`).
+  - `/e/[slug]` & `/e/domain-not-found`: public Server Component renderer using
+    `loadPublicEventLanding` (strict `service_role` column allowlist — `anon` has
+    no table access on `public.events`). Draft edits save to `landing_config`
+    without altering live `landing_published_config`; unpublished drafts are only
+    viewable with a 2-hour HMAC-SHA256 `?preview=` token (`noindex, nofollow`).
+- Custom domain/subdomain routing (`src/proxy.ts` — Next.js 16 Proxy):
+  - Bypasses primary/Vercel/localhost hosts with zero DB calls (`*.localhost`
+    supported for dev/Playwright tests).
+  - Rewrites custom domains (e.g. `hoithao.philao.vn`) `/` → `/e/[slug]` and
+    `/register` → `/#dang-ky`; passes through `/api/*`, `/payment/*`, `/checkin/*`,
+    `/s/*`, `/e/*`; redirects `/admin*`, `/login`, `/signup`, `/scan/*`,
+    `/face-checkin/*`, `/attendees/*` to canonical platform host; rewrites
+    unmatched/unpublished hosts to `/e/domain-not-found`.
+- Embedded Registration & PayOS Checkout:
+  - `PublicSurveyView` supports `mode="embedded"` with RSC-preloaded safe survey
+    data (`checkin_pin`/`smtp_account_id`/`email_*`/`pdf_template` redacted),
+    ticket-tier prefill from `TicketsBlock`, and optional server-validated
+    `PaymentConfig.pricingMode = "by_choice"` tiered/0-VND pricing.
+  - `POST /api/payos/create-payment` enforces closed forms, hides paid duplicate
+    `responseId`, preserves existing guest answers, and verifies custom domains
+    before building `returnUrl`/`cancelUrl`. `POST /api/payos/webhook` verifies
+    paid amount, guards idempotent transitions, and invokes `sendCheckinEmail()`
+    directly in-process. `GET /api/payos/status` reconciles pending orders cleanly
+    for `/payment/success` & `/payment/cancel`.
+- Migration: run `supabase/event-landing.sql` or `node scripts/setup-event-landing.cjs`
+  (supports `EVENT_LANDING_DB_POOLER_HOST` on IPv4-only networks; `--dry-run`
+  supported). Fresh installs include the same DDL in `supabase/schema.sql`.
+- Regression:
+  - Unit/route suite: `node --test scripts/test-event-landing.cjs` (10 tests,
+    mocked DB/PayOS, zero network/writes).
+  - Browser E2E UI suite: start built app on port 3110 and run
+    `node scripts/test-event-landing-ui.cjs` (optional `PLAYWRIGHT_CHANNEL=msedge`,
+    `SCREENSHOT_DIR`; all auth/DB/PayOS APIs mocked).
+
+## Whole-Site Security & Performance Hardening
+
+- Database security migration: `supabase/security-hardening.sql` /
+  `node scripts/setup-security-hardening.cjs` (restricts `survey-uploads` DELETE
+  to `can_manage_forms()`, revokes legacy `checkin_session`/`uncheckin_session`
+  RPCs from non-service roles, replaces public DELETE on `survey_responses` with
+  admin-only delete, and installs `trg_guard_survey_response_sensitive_columns`
+  blocking non-service/non-admin tampering on `payment_*`/`checked_in*`/
+  `session_checkins`).
+- Auth & endpoint hardening: consolidated admin APIs onto `authorizeAdminApi`,
+  closed `permissions/status` unauthenticated owner bypass, validated `?next=`
+  redirects in `AuthForm`, blocked unpaid anonymous QR email triggers in
+  `/api/send-checkin-email`, fail-closed `RESEND_WEBHOOK_SECRET` in production,
+  added SSRF-safe `src/lib/server/safe-fetch.ts` for email overlay/PDF fetches,
+  and sandboxed email preview iframes.
+- Performance & UX:
+  - `GET /api/admin/dashboard/summary` aggregates paginated dashboard/form counts
+    and 7-day series server-side (eliminating 1,000-row PostgREST truncation).
+  - `GET /api/public/checkin-pass/[id]` powers `/checkin/[id]` with guest name,
+    assigned hall, session status badges, canonical QR URL, and PayOS retry CTA.
+  - Root font stack switched to Vietnamese-ready `Be Vietnam Pro` with dynamic
+    `metadataBase`; legacy `globals.css` `!important` overrides scoped with
+    `:where(:not([data-lp-root]):not([data-lp-root] *))` for full Landing Page
+    theme isolation; `/` converted to a Server Component; heavy Recharts/pdf-lib/
+    eKYC modules lazy-loaded; `eslint.config.mjs` ignores `.agents/**`.
+
 ## Avoid
 
 - Adding `/host`, `/q`, `/r`, replay, host, item, poll, slide, or badge code

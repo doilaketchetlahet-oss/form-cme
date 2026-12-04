@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { authorizeAdminApi } from "@/lib/server/admin-api";
 import { getRequestSiteUrl } from "@/lib/site-url";
 import { buildQrImagePath } from "@/lib/qr-style";
 import { fillMergeTokens, hasOverlayImage, parseEmailTemplate, sampleMergeValues } from "@/lib/email-template";
 import { renderCheckinEmailHtml } from "@/lib/server/email-react";
 import { composeInviteImage, fetchFileAttachments, overlayEmailPayload, type ResendAttachment } from "@/lib/email-overlay";
-import { sendEmail } from "@/lib/server/email-provider";
-import { resolveProvider } from "@/lib/server/email-provider";
-import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
+import { resolveProvider, sendEmail } from "@/lib/server/email-provider";
 import { loadSmtpAccountById } from "@/lib/server/smtp-accounts";
 import type { SmtpAccount } from "@/lib/mail-merge";
 import { composeInvitePdf, sanitizePdfName } from "@/lib/server/email-pdf";
@@ -21,38 +19,9 @@ type RouteContext = {
 };
 
 export async function POST(request: NextRequest, context: RouteContext) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.json({ ok: false, error: "Thiếu cấu hình Supabase." }, { status: 500 });
-  }
-
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-  if (!token) {
-    return NextResponse.json({ ok: false, error: "Bạn cần đăng nhập lại." }, { status: 401 });
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-    auth: { persistSession: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
-
-  const { data: userData, error: userError } = await supabase.auth.getUser(token);
-  const email = userData.user?.email?.trim().toLowerCase();
-  if (userError || !email) {
-    return NextResponse.json({ ok: false, error: "Không xác thực được tài khoản hiện tại." }, { status: 401 });
-  }
-
-  const { data: member } = await supabase
-    .from("admin_members")
-    .select("role, active")
-    .ilike("email", email)
-    .eq("active", true)
-    .maybeSingle();
-
-  if (member?.role !== "owner" && member?.role !== "admin") {
-    return NextResponse.json({ ok: false, error: "Bạn không có quyền gửi thử thư mời." }, { status: 403 });
+  const auth = await authorizeAdminApi(request, true);
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   }
 
   const { id: surveyId } = await context.params;
@@ -76,12 +45,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ ok: false, error: "Kênh gửi email không hợp lệ." }, { status: 400 });
   }
 
-  const to = payload?.to?.trim().toLowerCase() || email;
+  const to = payload?.to?.trim().toLowerCase() || auth.email;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
     return NextResponse.json({ ok: false, error: "Email nhận thử không hợp lệ." }, { status: 400 });
   }
 
-  const { data: survey } = await supabase
+  const { data: survey } = await auth.service
     .from("surveys")
     .select("title, email_subject, email_body, checkin_theme, email_provider, pdf_template, pdf_attach_email, smtp_account_id")
     .eq("id", surveyId)
@@ -119,7 +88,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
   }
   if (template.attachments && template.attachments.length > 0) {
-    attachments.push(...await fetchFileAttachments(template.attachments));
+    try {
+      attachments.push(...await fetchFileAttachments(template.attachments));
+    } catch (error) {
+      return NextResponse.json({
+        ok: false,
+        error: error instanceof Error ? error.message : "Không tải được tệp đính kèm trong mẫu thư.",
+      }, { status: 400 });
+    }
   }
   const pdfTemplate = survey.pdf_template as EmailOverlay | null;
   if (survey.pdf_attach_email) {
@@ -150,21 +126,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const requestedAccountId = payload?.smtp_account_id || null;
   let smtpAccountId = requestedAccountId ?? (survey as { smtp_account_id?: string | null }).smtp_account_id ?? null;
   if (smtpAccountId && resolveProvider(providerOverride) === "smtp") {
-    // Bảng smtp_accounts không mở cho trình duyệt: kiểm tra quyền bằng service role.
-    const admin = createSupabaseAdmin();
-    const { data: allowed } = admin
-      ? await admin
-          .from("smtp_accounts")
-          .select("id")
-          .eq("id", smtpAccountId)
-          .eq("owner_email", email)
-          .maybeSingle()
-      : { data: null };
+    const { data: allowed } = await auth.service
+      .from("smtp_accounts")
+      .select("id")
+      .eq("id", smtpAccountId)
+      .eq("owner_email", auth.email)
+      .maybeSingle();
     if (!allowed) smtpAccountId = null;
   }
   if (smtpAccountId && resolveProvider(providerOverride) === "smtp") {
-    const admin = createSupabaseAdmin();
-    smtpAccount = admin ? await loadSmtpAccountById(admin, smtpAccountId) : null;
+    smtpAccount = await loadSmtpAccountById(auth.service, smtpAccountId);
     if (!smtpAccount) {
       return NextResponse.json({ ok: false, error: "Không mở được tài khoản SMTP của form. Nhập lại mật khẩu trong Cài đặt → Tài khoản SMTP." }, { status: 400 });
     }

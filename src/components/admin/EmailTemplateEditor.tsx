@@ -5,6 +5,7 @@ import {
   Link2, Loader2, Minus, QrCode, Square, Trash2, Type, Upload,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { buildQrImagePath } from "@/lib/qr-style";
 import { ThemeImageUpload } from "./ThemeImageUpload";
 import {
   compileEmailHtml,
@@ -45,20 +46,29 @@ const BLOCK_OPTIONS: { type: EmailBlockType; label: string; icon: React.ReactNod
 
 async function compress(file: File, maxWidth = 1200): Promise<Blob> {
   return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const canvas = document.createElement("canvas");
-      let { width, height } = img;
-      if (width > maxWidth) {
-        height = (height * maxWidth) / width;
-        width = maxWidth;
+      try {
+        const canvas = document.createElement("canvas");
+        let { width, height } = img;
+        if (width > maxWidth) {
+          height = (height * maxWidth) / width;
+          width = maxWidth;
+        }
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext("2d")!.drawImage(img, 0, 0, width, height);
+        canvas.toBlob((blob) => resolve(blob ?? file), "image/jpeg", 0.84);
+      } finally {
+        URL.revokeObjectURL(objectUrl);
       }
-      canvas.width = width;
-      canvas.height = height;
-      canvas.getContext("2d")!.drawImage(img, 0, 0, width, height);
-      canvas.toBlob((blob) => resolve(blob ?? file), "image/jpeg", 0.84);
     };
-    img.src = URL.createObjectURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+    img.src = objectUrl;
   });
 }
 
@@ -71,10 +81,10 @@ export function EmailTemplateEditor({
   onBodyChange,
   showSubject = true,
 }: Props) {
-  const parsed = useMemo(() => parseEmailTemplate(body), []);
-  const [blocks, setBlocks] = useState<EmailBlock[]>(() => parsed.blocks);
-  const [theme, setTheme] = useState<EmailTheme>(() => normalizeEmailTheme(parsed.theme));
-  const [focusId, setFocusId] = useState<string | null>(parsed.blocks[0]?.id ?? null);
+  const [initialTemplate] = useState(() => parseEmailTemplate(body));
+  const [blocks, setBlocks] = useState<EmailBlock[]>(() => initialTemplate.blocks);
+  const [theme, setTheme] = useState<EmailTheme>(() => normalizeEmailTheme(initialTemplate.theme));
+  const [focusId, setFocusId] = useState<string | null>(() => initialTemplate.blocks[0]?.id ?? null);
   const initialized = useRef(false);
 
   const commit = (nextBlocks: EmailBlock[], nextTheme = theme) => {
@@ -97,13 +107,14 @@ export function EmailTemplateEditor({
   }, [body, blocks, theme, onBodyChange]);
 
   const mergeFields = useMemo(() => listMergeFields(questions), [questions]);
-  const previewHtml = useMemo(() => {
+  const previewSrcDoc = useMemo(() => {
     const values = sampleMergeValues(surveyTitle || "Sự kiện");
-    const qrPreview = "https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=preview";
+    const qrPreview = buildQrImagePath("https://example.com/checkin/preview", 220, null, "png");
     values.qr_image = qrPreview;
     const serialized = serializeEmailTemplate({ ...parseEmailTemplate(body), blocks, theme });
-    return compileEmailHtml(serialized, values, qrPreview);
-  }, [blocks, theme, surveyTitle]);
+    const html = compileEmailHtml(serialized, values, qrPreview);
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;background:#ffffff">${html}</body></html>`;
+  }, [body, blocks, theme, surveyTitle]);
 
   const updateBlock = (id: string, patch: Partial<EmailBlock>) => {
     commit(blocks.map((block) => block.id === id ? { ...block, ...patch } : block));
@@ -263,7 +274,12 @@ export function EmailTemplateEditor({
               {fillMergeTokens(subject || "Mã check-in: {{survey_title}}", sampleMergeValues(surveyTitle))}
             </div>
           </div>
-          <div className="max-h-[760px] overflow-auto" dangerouslySetInnerHTML={{ __html: previewHtml }} />
+          <iframe
+            title="Xem trước email"
+            sandbox=""
+            srcDoc={previewSrcDoc}
+            className="h-[620px] w-full bg-white"
+          />
         </div>
       </div>
     </div>

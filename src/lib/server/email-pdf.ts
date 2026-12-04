@@ -3,6 +3,7 @@ import type { EmailOverlay } from "@/lib/email-template";
 import { renderVectorInvitePdf } from "@/lib/invite-pdf-vector";
 import { loadInviteFont } from "./invite-fonts";
 import { fetchInvitePdf } from "./invite-pdf-source";
+import { fetchSafeAssetBuffer } from "./safe-fetch";
 
 export function sanitizePdfName(name: string) {
   const cleaned = name
@@ -27,9 +28,13 @@ export async function composeInvitePdf(
     const source = await fetchInvitePdf(overlay.pdf.url);
     return Buffer.from(await renderVectorInvitePdf(overlay, values, checkinUrl, loadInviteFont, { original: source }));
   }
-  const response = await fetch(overlay.imageUrl);
-  if (!response.ok) throw new Error("Không tải được ảnh thiệp.");
+  const imageBuffer = await fetchSafeAssetBuffer(overlay.imageUrl, {
+    maxBytes: 15 * 1024 * 1024,
+    timeoutMs: 15_000,
+    label: "ảnh thiệp",
+    fetchErrorMessage: "Không tải được ảnh thiệp.",
+  });
   // Only the background remains raster; text and QR are always vectors.
-  const background = await sharp(Buffer.from(await response.arrayBuffer())).rotate().toColourspace("srgb").png().toBuffer();
+  const background = await sharp(imageBuffer).rotate().toColourspace("srgb").png().toBuffer();
   return Buffer.from(await renderVectorInvitePdf(overlay, values, checkinUrl, loadInviteFont, { background }));
 }

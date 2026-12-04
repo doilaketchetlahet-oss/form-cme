@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 export type AdminApiRole = "owner" | "admin" | "viewer";
 
 export type AdminApiAuth = {
+  userId: string;
   email: string;
   role: AdminApiRole;
   service: SupabaseClient;
@@ -37,6 +38,7 @@ export async function authorizeAdminApi(
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
   const { data: userData, error: userError } = await authClient.auth.getUser(token);
+  const userId = userData.user?.id?.trim() || "";
   const email = userData.user?.email?.trim().toLowerCase();
   if (userError || !email) {
     return { error: "Phiên đăng nhập không hợp lệ.", status: 401 };
@@ -62,5 +64,5 @@ export async function authorizeAdminApi(
     return { error: "Tài khoản chỉ có quyền xem.", status: 403 };
   }
 
-  return { email, role, service };
+  return { userId, email, role, service };
 }

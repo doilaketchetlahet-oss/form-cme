@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { useConfirm } from "@/lib/ui/confirm";
@@ -21,6 +22,7 @@ import {
 import { PageHeader } from "./PageHeader";
 
 export function FormsList() {
+  const router = useRouter();
   const { user } = useAuth();
   const { canManageForms } = useAdminAccess();
   const confirm = useConfirm();
@@ -103,7 +105,11 @@ export function FormsList() {
       formType,
     );
     setCreating(null);
-    if (id) window.location.href = `/admin/forms/${id}`;
+    if (id) {
+      router.push(`/admin/forms/${id}`);
+      return;
+    }
+    toast.error("Tạo form thất bại. Vui lòng thử lại.");
   };
 
   const handleDuplicate = async (form: RegistrationFormSummary) => {
@@ -129,8 +135,35 @@ export function FormsList() {
     }
   };
 
-  const copyLink = (id: string) => {
-    navigator.clipboard.writeText(`${window.location.origin}/s/${id}`);
+  const copyLink = async (id: string) => {
+    const url = `${window.location.origin}/s/${id}`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        throw new Error("clipboard unavailable");
+      }
+      toast.success("Đã sao chép link form.");
+    } catch {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = url;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        const copied = document.execCommand("copy");
+        textarea.remove();
+        if (copied) {
+          toast.success("Đã sao chép link form.");
+        } else {
+          toast.error("Không sao chép được link. Vui lòng thử lại.");
+        }
+      } catch {
+        toast.error("Không sao chép được link. Vui lòng thử lại.");
+      }
+    }
   };
 
   return (

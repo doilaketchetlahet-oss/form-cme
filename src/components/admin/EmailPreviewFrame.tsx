@@ -93,7 +93,7 @@ export function EmailPreviewFrame({ subject, body, surveyTitle, className }: Pro
             <Loader2 size={16} className="animate-spin" /> Đang tạo bản xem trước…
           </div>
         ) : (
-          <iframe title="Email preview" srcDoc={srcDoc} className="h-[620px] w-full bg-white" />
+          <iframe title="Email preview" sandbox="" srcDoc={srcDoc} className="h-[620px] w-full bg-white" />
         )}
       </div>
     </div>

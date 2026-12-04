@@ -56,17 +56,35 @@ export async function POST(req: NextRequest) {
 
   const isAdmin = await isAdminRequest(req);
 
-  const { data: row } = await admin
+  let { data: row, error: rowError } = await admin
     .from("survey_responses")
-    .select("id, email, submitted_at, email_last_attempt_at")
+    .select("id, email, submitted_at, email_last_attempt_at, payment_status")
     .eq("id", responseId)
     .maybeSingle();
+
+  if (rowError && (rowError.message ?? "").toLowerCase().includes("payment_status")) {
+    const fallback = await admin
+      .from("survey_responses")
+      .select("id, email, submitted_at, email_last_attempt_at")
+      .eq("id", responseId)
+      .maybeSingle();
+    row = fallback.data ? { ...fallback.data, payment_status: null } : null;
+    rowError = fallback.error;
+  }
+
+  if (rowError) {
+    return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  }
 
   if (!row) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
   if (!isAdmin) {
+    const paymentStatus = (row as { payment_status?: string | null }).payment_status;
+    if (paymentStatus && paymentStatus !== "paid" && paymentStatus !== "not_required") {
+      return NextResponse.json({ error: "payment_required" }, { status: 403 });
+    }
     const submitted = row.submitted_at ? Date.parse(row.submitted_at as string) : 0;
     if (!submitted || Date.now() - submitted > ANON_MAX_AGE_MS) {
       return NextResponse.json({ error: "expired" }, { status: 403 });
@@ -85,6 +103,7 @@ export async function POST(req: NextRequest) {
       responseId,
       checkinUrl: `${origin}/checkin/${responseId}`,
       origin,
+      allowUnpaid: isAdmin,
       ...(isAdmin && mode === "reminder" ? { mode: "reminder" as const } : {}),
       // Only a verified admin may redirect the email to another address.
       ...(isAdmin && to?.trim() ? { to: to.trim() } : {}),

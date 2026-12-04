@@ -12,10 +12,20 @@ interface Props { mode: "login" | "signup"; }
 
 const BRAND_GRADIENT = "linear-gradient(135deg, #0ea5e9, #06b6d4)";
 
+function sanitizeNextUrl(raw: string | null): string {
+  const value = (raw ?? "").trim();
+  if (!value) return "/admin";
+  // Allow only relative same-origin paths (block //evil.com, /\evil.com, control chars).
+  if (!/^\/(?!\/|\\)/.test(value) || /[\u0000-\u001f\u007f]/.test(value)) {
+    return "/admin";
+  }
+  return value;
+}
+
 export function AuthForm({ mode }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get("next") || "/admin";
+  const nextUrl = sanitizeNextUrl(searchParams.get("next"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);

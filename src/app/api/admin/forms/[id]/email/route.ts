@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
+import { authorizeAdminApi } from "@/lib/server/admin-api";
 
 export const runtime = "nodejs";
 
@@ -9,41 +8,9 @@ type RouteContext = {
 };
 
 export async function POST(request: Request, context: RouteContext) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.json({ ok: false, error: "Thiếu cấu hình Supabase." }, { status: 500 });
-  }
-
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-  if (!token) {
-    return NextResponse.json({ ok: false, error: "Bạn cần đăng nhập lại trước khi lưu thư." }, { status: 401 });
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-    auth: { persistSession: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
-
-  const { data: userData, error: userError } = await supabase.auth.getUser(token);
-  const email = userData.user?.email?.trim().toLowerCase();
-  if (userError || !email) {
-    return NextResponse.json({ ok: false, error: "Không xác thực được tài khoản hiện tại." }, { status: 401 });
-  }
-
-  const { data: member, error: memberError } = await supabase
-    .from("admin_members")
-    .select("role, active")
-    .ilike("email", email)
-    .eq("active", true)
-    .maybeSingle();
-
-  if (memberError) {
-    return NextResponse.json({ ok: false, error: memberError.message }, { status: 500 });
-  }
-  if (member?.role !== "owner" && member?.role !== "admin") {
-    return NextResponse.json({ ok: false, error: "Bạn không có quyền chỉnh sửa thư mời." }, { status: 403 });
+  const auth = await authorizeAdminApi(request, true);
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   }
 
   const { id: surveyId } = await context.params;
@@ -62,19 +29,15 @@ export async function POST(request: Request, context: RouteContext) {
     : null;
 
   // Tài khoản SMTP mới chọn phải tồn tại và thuộc đúng người đang lưu.
-  // Bảng smtp_accounts không mở cho trình duyệt nên phải kiểm tra bằng service role.
   // Giữ nguyên tài khoản form đang dùng (do quản trị viên khác chọn) thì được phép,
   // để người cùng quản lý form vẫn sửa được nội dung thư.
   let smtpAccountId: string | null = null;
   if (provider === "smtp" && payload.smtp_account_id) {
-    const admin = createSupabaseAdmin();
-    const { data: current } = await supabase.from("surveys").select("smtp_account_id").eq("id", surveyId).maybeSingle();
+    const { data: current } = await auth.service.from("surveys").select("smtp_account_id").eq("id", surveyId).maybeSingle();
     const unchanged = (current as { smtp_account_id?: string | null } | null)?.smtp_account_id === payload.smtp_account_id;
-    const { data: account } = admin
-      ? await (unchanged
-          ? admin.from("smtp_accounts").select("id").eq("id", payload.smtp_account_id).maybeSingle()
-          : admin.from("smtp_accounts").select("id").eq("id", payload.smtp_account_id).eq("owner_email", email).maybeSingle())
-      : { data: null };
+    const { data: account } = await (unchanged
+      ? auth.service.from("smtp_accounts").select("id").eq("id", payload.smtp_account_id).maybeSingle()
+      : auth.service.from("smtp_accounts").select("id").eq("id", payload.smtp_account_id).eq("owner_email", auth.email).maybeSingle());
     if (!account) {
       return NextResponse.json({ ok: false, error: "Tài khoản SMTP không tồn tại hoặc bạn không có quyền dùng." }, { status: 400 });
     }
@@ -86,7 +49,7 @@ export async function POST(request: Request, context: RouteContext) {
     email_body: payload.email_body?.trim() || null,
   };
 
-  const { data: updated, error } = await supabase
+  const { data: updated, error } = await auth.service
     .from("surveys")
     .update({ ...baseUpdate, email_provider: provider, smtp_account_id: smtpAccountId })
     .eq("id", surveyId)
@@ -95,7 +58,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (error) {
     const message = (error.message ?? "").toLowerCase();
     if (message.includes("email_provider") || message.includes("smtp_account_id")) {
-      const { error: fallbackError } = await supabase
+      const { error: fallbackError } = await auth.service
         .from("surveys")
         .update({ ...baseUpdate, email_provider: provider })
         .eq("id", surveyId);

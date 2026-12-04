@@ -146,7 +146,31 @@ function isMissingColumn(error: { code?: string; message?: string } | null | und
   );
 }
 
+async function fetchFormsSummaryFromApi(): Promise<RegistrationFormSummary[] | null> {
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) return null;
+
+    const response = await fetch("/api/admin/dashboard/summary?mode=forms", {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+    const payload = (await response.json().catch(() => null)) as {
+      ok?: boolean;
+      forms?: RegistrationFormSummary[];
+    } | null;
+    if (!response.ok || !payload?.ok || !Array.isArray(payload.forms)) return null;
+    return payload.forms;
+  } catch {
+    return null;
+  }
+}
+
 export async function listRegistrationForms(): Promise<RegistrationFormSummary[]> {
+  const fromApi = await fetchFormsSummaryFromApi();
+  if (fromApi) return fromApi;
+
   const { data: containers, error } = await supabase
     .from("quizzes")
     .select("id, title, created_at, updated_at")
@@ -184,34 +208,67 @@ export async function listRegistrationForms(): Promise<RegistrationFormSummary[]
   if (!surveys || surveys.length === 0) return [];
 
   const surveyIds = surveys.map((survey) => survey.id);
-  const [{ data: responses }, { data: questions }] = await Promise.all([
-    supabase
+  const sessionConfigBySurvey = new Map(
+    surveys.map((survey) => [survey.id, normalizeSessionConfig(survey.checkin_theme?.sessionConfig)]),
+  );
+
+  // Paginated O(N) fallback so we never truncate at PostgREST's 1,000-row cap.
+  const responseCounts = new Map<string, number>();
+  const checkinCounts = new Map<string, number>();
+  let afterResp: string | undefined;
+  while (true) {
+    let query = supabase
       .from("survey_responses")
-      .select("survey_id, checked_in, session_checkins")
-      .in("survey_id", surveyIds),
-    supabase
+      .select("id, survey_id, checked_in, checked_in_at, session_checkins")
+      .in("survey_id", surveyIds)
+      .order("id", { ascending: true })
+      .limit(500);
+    if (afterResp) query = query.gt("id", afterResp);
+    const { data: batch, error: respError } = await query;
+    if (respError || !batch || batch.length === 0) break;
+    for (const row of batch) {
+      responseCounts.set(row.survey_id, (responseCounts.get(row.survey_id) ?? 0) + 1);
+      if (arrivalSummary(row, sessionConfigBySurvey.get(row.survey_id) ?? null).checked_in) {
+        checkinCounts.set(row.survey_id, (checkinCounts.get(row.survey_id) ?? 0) + 1);
+      }
+    }
+    if (batch.length < 500) break;
+    afterResp = batch[batch.length - 1].id;
+  }
+
+  const questionCounts = new Map<string, number>();
+  let afterQuestion: string | undefined;
+  while (true) {
+    let query = supabase
       .from("survey_questions")
-      .select("survey_id")
-      .in("survey_id", surveyIds),
-  ]);
+      .select("id, survey_id")
+      .in("survey_id", surveyIds)
+      .order("id", { ascending: true })
+      .limit(500);
+    if (afterQuestion) query = query.gt("id", afterQuestion);
+    const { data: batch, error: qError } = await query;
+    if (qError || !batch || batch.length === 0) break;
+    for (const row of batch) {
+      questionCounts.set(row.survey_id, (questionCounts.get(row.survey_id) ?? 0) + 1);
+    }
+    if (batch.length < 500) break;
+    afterQuestion = batch[batch.length - 1].id;
+  }
 
   const containerById = new Map(containers.map((item) => [item.id, item]));
 
-  return surveys.map((survey) => {
-    const responseRows = (responses ?? []).filter((row) => row.survey_id === survey.id);
-    return {
-      id: survey.id,
-      containerId: survey.quiz_id,
-      title: survey.title || containerById.get(survey.quiz_id)?.title || "Form đăng ký",
-      formType: normalizeFormType((survey as { form_type?: unknown }).form_type),
-      createdAt: survey.created_at,
-      responseCount: responseRows.length,
-      checkinCount: responseRows.filter((row) => arrivalSummary(row, normalizeSessionConfig(survey.checkin_theme?.sessionConfig)).checked_in).length,
-      questionCount: (questions ?? []).filter((row) => row.survey_id === survey.id).length,
-      vipCheckinEnabled: !!survey.vip_checkin_enabled,
-      accentColor: survey.accent_color ?? null,
-    };
-  });
+  return surveys.map((survey) => ({
+    id: survey.id,
+    containerId: survey.quiz_id,
+    title: survey.title || containerById.get(survey.quiz_id)?.title || "Form đăng ký",
+    formType: normalizeFormType((survey as { form_type?: unknown }).form_type),
+    createdAt: survey.created_at,
+    responseCount: responseCounts.get(survey.id) ?? 0,
+    checkinCount: checkinCounts.get(survey.id) ?? 0,
+    questionCount: questionCounts.get(survey.id) ?? 0,
+    vipCheckinEnabled: !!survey.vip_checkin_enabled,
+    accentColor: survey.accent_color ?? null,
+  }));
 }
 
 export async function createRegistrationForm(

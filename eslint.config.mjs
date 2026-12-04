@@ -18,6 +18,8 @@ const eslintConfig = defineConfig([
     "studio/**",
     // Standalone Node scripts (CommonJS by design).
     "scripts/**",
+    // Local agent skill scripts (not part of the Next.js app bundle).
+    ".agents/**",
   ]),
 ]);
 

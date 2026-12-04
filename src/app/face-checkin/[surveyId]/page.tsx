@@ -45,9 +45,29 @@ function VIPFaceCheckinInner({ surveyId, hall, session }: { surveyId: string; ha
       const configured = normalizeSessionConfig(data?.checkin_theme?.sessionConfig)?.sessions.find((item) => item.id === session);
       if (active && configured) { setDisplay({ name: configured.name, hall: configured.hall }); setConfigured(configured); }
     });
-    void supabase.from("survey_responses").select("hall").eq("survey_id", surveyId).then(({ data }) => {
-      if (active) setHalls([...new Set((data ?? []).map((r) => r.hall as string).filter(Boolean))].sort());
-    });
+    void (async () => {
+      const hallSet = new Set<string>();
+      let after: string | undefined;
+      while (active) {
+        let query = supabase
+          .from("survey_responses")
+          .select("id, hall")
+          .eq("survey_id", surveyId)
+          .order("id", { ascending: true })
+          .limit(500);
+        if (after) query = query.gt("id", after);
+        const { data, error } = await query;
+        if (error || !data || data.length === 0) break;
+        for (const row of data) {
+          if (typeof row.hall === "string" && row.hall.trim()) {
+            hallSet.add(row.hall.trim());
+          }
+        }
+        if (data.length < 500) break;
+        after = data[data.length - 1].id;
+      }
+      if (active) setHalls([...hallSet].sort((a, b) => a.localeCompare(b, "vi")));
+    })();
     return () => { active = false; };
   }, [surveyId, session]);
   const handleManualConfirm = async (responseId: string) => {

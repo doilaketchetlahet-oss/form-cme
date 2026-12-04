@@ -1,28 +1,30 @@
 "use client";
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { AdminAccessProvider } from "./AdminAccessProvider";
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (!loading && !user) {
-      router.replace("/login");
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      const target = pathname && pathname.startsWith("/") ? `${pathname}${search}` : "/admin";
+      const suffix = target && target !== "/admin" ? `?next=${encodeURIComponent(target)}` : "";
+      router.replace(`/login${suffix}`);
     }
-  }, [user, loading, router]);
+  }, [user, loading, router, pathname]);
 
   if (loading) {
     return (
       <div className="min-h-dvh flex items-center justify-center">
-        <motion.div
-          className="w-2 h-2 rounded-full"
-          style={{ background: "#6366f1" }}
-          animate={{ scale: [1, 1.5, 1], opacity: [0.5, 1, 0.5] }}
-          transition={{ duration: 1, repeat: Infinity }}
+        <div
+          className="w-2.5 h-2.5 rounded-full animate-pulse"
+          style={{ background: "#0ea5e9" }}
+          aria-label="Đang tải..."
         />
       </div>
     );

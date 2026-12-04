@@ -4,13 +4,31 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CreditCard, RotateCcw, XCircle } from "lucide-react";
-import { supabase } from "@/lib/supabase";
 
-type PaymentCancelRow = {
-  survey_id: string;
-  payment_checkout_url: string | null;
-  surveys?: { title?: string } | null;
+type PaymentCancelData = {
+  ok: boolean;
+  surveyId?: string;
+  surveyTitle?: string;
+  checkoutUrl?: string | null;
+  eventSlug?: string | null;
+  eventName?: string | null;
 };
+
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function isCustomDomainBrowser(): boolean {
+  if (typeof window === "undefined") return false;
+  const host = window.location.hostname.toLowerCase();
+  const configured = (process.env.NEXT_PUBLIC_SITE_URL || "").trim();
+  if (configured) {
+    try {
+      const configuredHost = new URL(configured).hostname.toLowerCase();
+      if (host === configuredHost || host === `www.${configuredHost}`) return false;
+    } catch { /* ignore */ }
+  }
+  if (host === "localhost" || host === "127.0.0.1" || host.endsWith(".vercel.app")) return false;
+  return true;
+}
 
 export default function PaymentCancelPage() {
   return (
@@ -23,22 +41,40 @@ export default function PaymentCancelPage() {
 function PaymentCancelContent() {
   const searchParams = useSearchParams();
   const responseId = searchParams.get("responseId") ?? "";
-  const [row, setRow] = useState<PaymentCancelRow | null>(null);
+  const queryEventSlug = searchParams.get("event")?.trim() ?? "";
+  const [row, setRow] = useState<PaymentCancelData | null>(null);
 
   useEffect(() => {
     if (!responseId) return;
+    let active = true;
     const timer = window.setTimeout(() => {
       void (async () => {
-      const { data } = await supabase
-        .from("survey_responses")
-        .select("survey_id, payment_checkout_url, surveys(title)")
-        .eq("id", responseId)
-        .single();
-      setRow((data as PaymentCancelRow | null) ?? null);
+        try {
+          const res = await fetch(`/api/payos/status?responseId=${encodeURIComponent(responseId)}`, {
+            cache: "no-store",
+          });
+          const data = (await res.json().catch(() => null)) as PaymentCancelData | null;
+          if (active && res.ok && data?.ok) {
+            setRow(data);
+          }
+        } catch { /* ignore */ }
       })();
     }, 0);
-    return () => window.clearTimeout(timer);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [responseId]);
+
+  const resolvedSlug = (SLUG_RE.test(queryEventSlug) ? queryEventSlug : null) || row?.eventSlug || null;
+  const backHref = isCustomDomainBrowser()
+    ? "/#dang-ky"
+    : resolvedSlug
+      ? `/e/${resolvedSlug}#dang-ky`
+      : row?.surveyId
+        ? `/s/${row.surveyId}`
+        : "/";
+  const backLabel = resolvedSlug || isCustomDomainBrowser() ? "Quay lại trang sự kiện" : "Quay lại form";
 
   return (
     <main className="min-h-dvh bg-slate-50 px-4 py-10">
@@ -52,26 +88,24 @@ function PaymentCancelContent() {
             Đăng ký của bạn đang ở trạng thái chờ thanh toán. QR check-in chỉ được cấp sau khi thanh toán thành công.
           </p>
 
-          {row?.payment_checkout_url && (
+          {row?.checkoutUrl && (
             <a
-              href={row.payment_checkout_url}
+              href={row.checkoutUrl}
               className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-700 px-4 py-3 text-sm font-semibold text-on-brand hover:bg-cyan-800"
             >
               <CreditCard size={16} /> Thanh toán lại
             </a>
           )}
 
-          {row?.survey_id && (
-            <Link
-              href={`/s/${row.survey_id}`}
-              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <RotateCcw size={16} /> Quay lại form
-            </Link>
-          )}
+          <Link
+            href={backHref}
+            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <RotateCcw size={16} /> {backLabel}
+          </Link>
 
           <div className="mt-6 border-t border-slate-100 pt-4 text-xs text-slate-500">
-            {row?.surveys?.title || "Form đăng ký"}
+            {row?.eventName || row?.surveyTitle || "Form đăng ký"}
           </div>
         </section>
       </div>

@@ -1,16 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
+import { createClient } from "@supabase/supabase-js";
 import { createPayOSClient } from "@/lib/server/payos";
-import { getRequestSiteUrl } from "@/lib/site-url";
+import { sendCheckinEmail } from "@/lib/server/checkin-email";
+import { getCanonicalSiteUrl } from "@/lib/site-url";
 
 export const runtime = "nodejs";
 
-type SurveyRow = {
-  title: string;
-  email_subject: string | null;
-  email_body: string | null;
-  checkin_theme: { qr?: unknown } | null;
-};
+function createStrictServiceClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return null;
+  return createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
 
 export async function GET() {
   return NextResponse.json({ ok: true, endpoint: "payos-webhook" });
@@ -19,7 +22,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const payload = await req.json().catch(() => null);
   const payos = createPayOSClient();
-  const supabase = createSupabaseAdmin();
+  const supabase = createStrictServiceClient();
 
   if (!payos || !supabase) {
     return NextResponse.json({ ok: false, error: "Server payment config missing" }, { status: 500 });
@@ -28,16 +31,42 @@ export async function POST(req: NextRequest) {
   try {
     const data = await payos.webhooks.verify(payload);
     const isPaid = payload?.success === true && data.code === "00";
-    const nextStatus = isPaid ? "paid" : "failed";
+
+    // Look up existing order first to validate expected amount and support PayOS webhook verification pings.
+    const { data: existing, error: lookupError } = await supabase
+      .from("survey_responses")
+      .select("id, survey_id, email, payment_status, payment_amount")
+      .eq("payment_order_code", data.orderCode)
+      .maybeSingle();
+
+    if (lookupError) {
+      return NextResponse.json({ ok: false, error: lookupError.message }, { status: 500 });
+    }
+    if (!existing) {
+      // PayOS sends synthetic test order codes (e.g. 123) when registering webhook URLs.
+      return NextResponse.json({ ok: true, ignored: "order_not_found" });
+    }
+
+    if (existing.payment_status === "paid") {
+      return NextResponse.json({ ok: true, alreadyPaid: true });
+    }
+
+    const expectedAmount = Number(existing.payment_amount ?? 0);
+    const paidAmount = Number(data.amount ?? 0);
+    const amountMismatch = isPaid && expectedAmount > 0 && (!Number.isFinite(paidAmount) || paidAmount < expectedAmount);
+
+    const nextStatus = isPaid && !amountMismatch ? "paid" : "failed";
     const now = new Date().toISOString();
     const baseUpdate = {
       payment_status: nextStatus,
       payment_link_id: data.paymentLinkId,
       payment_reference: data.reference,
       payment_raw: payload,
-      paid_at: isPaid ? now : null,
+      paid_at: nextStatus === "paid" ? now : null,
+      payment_error: amountMismatch ? `Số tiền nhận (${paidAmount}) thấp hơn mức phí (${expectedAmount}).` : null,
     };
 
+    // Atomic guard `.neq("payment_status", "paid")` guarantees only ONE transition sends the QR email.
     let updateResult = await supabase
       .from("survey_responses")
       .update({
@@ -47,86 +76,48 @@ export async function POST(req: NextRequest) {
         payment_payer_account: data.counterAccountNumber ?? null,
         payment_transaction_datetime: data.transactionDateTime ?? null,
       })
-      .eq("payment_order_code", data.orderCode)
-      .select("id, survey_id, answers, email, payment_status")
+      .eq("id", existing.id)
+      .neq("payment_status", "paid")
+      .select("id, survey_id, email, payment_status")
       .maybeSingle();
 
     if (updateResult.error && isMissingPaymentPayerColumn(updateResult.error)) {
       updateResult = await supabase
         .from("survey_responses")
         .update(baseUpdate)
-        .eq("payment_order_code", data.orderCode)
-        .select("id, survey_id, answers, email, payment_status")
+        .eq("id", existing.id)
+        .neq("payment_status", "paid")
+        .select("id, survey_id, email, payment_status")
         .maybeSingle();
     }
 
     const { data: updated, error } = updateResult;
-
     if (error) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     }
 
-    if (isPaid && updated?.id && updated.email) {
-      const { data: survey } = await supabase
-        .from("surveys")
-        .select("title, email_subject, email_body, checkin_theme")
-        .eq("id", updated.survey_id)
-        .single();
-
-      await sendCheckinEmailFromWebhook(req, {
+    // Call sendCheckinEmail directly in-process: avoids 15-min anon expiry, avoids
+    // custom-domain/deployment-protection self-HTTP failures, and uses authoritative
+    // DB name, event sender, QR branding, and PDF invitation attachments.
+    if (nextStatus === "paid" && updated?.id && updated.email) {
+      const origin = getCanonicalSiteUrl(req.nextUrl.origin);
+      const emailResult = await sendCheckinEmail({
         responseId: updated.id,
-        email: updated.email,
-        name: findName(updated.answers as Record<string, unknown>),
-        survey: survey as SurveyRow | null,
+        checkinUrl: `${origin}/checkin/${updated.id}`,
+        origin,
       });
+      if (!emailResult.ok) {
+        console.error("PayOS webhook email send failed:", emailResult.error);
+      }
     }
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, status: nextStatus });
   } catch (error) {
     return NextResponse.json({
       ok: false,
       error: error instanceof Error ? error.message : "Invalid PayOS webhook",
     }, { status: 400 });
   }
-}
-
-async function sendCheckinEmailFromWebhook(
-  req: NextRequest,
-  input: {
-    responseId: string;
-    email: string;
-    name: string;
-    survey: SurveyRow | null;
-  },
-) {
-  const origin = getRequestSiteUrl(req.nextUrl.origin);
-  const res = await fetch(`${origin}/api/send-checkin-email`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      to: input.email,
-      name: input.name,
-      checkinUrl: `${origin}/checkin/${input.responseId}`,
-      surveyTitle: input.survey?.title || "",
-      customSubject: input.survey?.email_subject || "",
-      customBody: input.survey?.email_body || "",
-      responseId: input.responseId,
-      qrStyle: input.survey?.checkin_theme?.qr ?? null,
-    }),
-  });
-
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    console.error("PayOS webhook email send failed:", detail);
-  }
-}
-
-function findName(answers: Record<string, unknown>) {
-  return Object.values(answers).find((value) => {
-    if (typeof value !== "string") return false;
-    const text = value.trim();
-    return text.length > 1 && text.length < 80 && !text.includes("@") && !/^\d+$/.test(text) && !/^https?:/i.test(text);
-  }) as string || "";
 }
 
 function isMissingPaymentPayerColumn(error: { code?: string; message?: string }) {

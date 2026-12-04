@@ -1,9 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSupabaseAdmin } from "@/lib/server/supabase-admin";
-import { createOrderCode, createPayOSClient, createPayOSDescription, normalizePaymentConfig } from "@/lib/server/payos";
-import { getRequestSiteUrl } from "@/lib/site-url";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  createOrderCode,
+  createPayOSClient,
+  createPayOSDescription,
+  isPayOSCheckoutExpired,
+  normalizePaymentConfig,
+  resolvePaymentCharge,
+} from "@/lib/server/payos";
+import { resolveSafeRequestOrigin } from "@/lib/server/event-origin";
+import { getCanonicalSiteUrl } from "@/lib/site-url";
+import { sendCheckinEmail } from "@/lib/server/checkin-email";
 
 export const runtime = "nodejs";
+
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 type Body = {
   surveyId?: string;
@@ -11,7 +22,17 @@ type Body = {
   email?: string | null;
   name?: string | null;
   hall?: string | null;
+  eventSlug?: string | null;
 };
+
+function createStrictServiceClient(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return null;
+  return createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
 
 export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as Body | null;
@@ -20,24 +41,22 @@ export async function POST(req: NextRequest) {
   const email = body?.email?.trim().toLowerCase() || null;
   const name = body?.name?.trim() || "";
   const hall = body?.hall?.trim() || null;
+  const requestedEventSlug = typeof body?.eventSlug === "string" && SLUG_RE.test(body.eventSlug.trim())
+    ? body.eventSlug.trim()
+    : null;
 
-  if (!surveyId || !answers || typeof answers !== "object") {
+  if (!surveyId || !answers || typeof answers !== "object" || Array.isArray(answers)) {
     return NextResponse.json({ ok: false, error: "Dữ liệu thanh toán không hợp lệ." }, { status: 400 });
   }
 
-  const supabase = createSupabaseAdmin();
+  const supabase = createStrictServiceClient();
   if (!supabase) {
     return NextResponse.json({ ok: false, error: "Thiếu cấu hình Supabase server." }, { status: 500 });
   }
 
-  const payos = createPayOSClient();
-  if (!payos) {
-    return NextResponse.json({ ok: false, error: "Thiếu cấu hình PayOS. Vui lòng thêm PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY." }, { status: 500 });
-  }
-
   const { data: survey, error: surveyError } = await supabase
     .from("surveys")
-    .select("id, title, form_type, payment_config")
+    .select("id, title, form_type, payment_config, is_closed, close_at")
     .eq("id", surveyId)
     .single();
 
@@ -49,51 +68,147 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Form này không hỗ trợ thanh toán check-in." }, { status: 400 });
   }
 
+  const closedNow = !!survey.is_closed
+    || (!!survey.close_at && Date.parse(String(survey.close_at)) <= Date.now());
+  if (closedNow) {
+    return NextResponse.json({ ok: false, error: "Form đã đóng, không nhận thêm đăng ký mới." }, { status: 403 });
+  }
+
   const paymentConfig = normalizePaymentConfig(survey.payment_config);
   if (!paymentConfig) {
     return NextResponse.json({ ok: false, error: "Form chưa bật thanh toán." }, { status: 400 });
   }
 
+  const charge = resolvePaymentCharge(paymentConfig, answers);
+  if (!charge.ok) {
+    return NextResponse.json({ ok: false, error: charge.error }, { status: 400 });
+  }
+
+  type ExistingPaymentRow = {
+    id: string;
+    answers: Record<string, unknown> | null;
+    payment_status: string | null;
+    payment_amount: number | null;
+    payment_checkout_url: string | null;
+    payment_raw: Record<string, unknown> | null;
+    submitted_at: string | null;
+  };
+
   let responseId: string | null = null;
+  let existingRow: ExistingPaymentRow | null = null;
+
   if (email) {
     const { data: existing } = await supabase
       .from("survey_responses")
-      .select("id, payment_status, payment_checkout_url")
+      .select("id, answers, payment_status, payment_amount, payment_checkout_url, payment_raw, submitted_at")
       .eq("survey_id", surveyId)
       .ilike("email", email)
       .order("submitted_at", { ascending: true })
       .limit(1);
 
-    const row = existing?.[0];
-    if (row?.payment_status === "paid" || row?.payment_status === "not_required") {
-      return NextResponse.json({ ok: true, duplicate: true, alreadyPaid: true, responseId: row.id });
-    }
+    const row = (existing?.[0] ?? null) as ExistingPaymentRow | null;
+    if (row) {
+      // Never expose an existing registration's responseId/QR on duplicate email.
+      if (row.payment_status === "paid" || row.payment_status === "not_required") {
+        return NextResponse.json({ ok: true, duplicate: true, alreadyPaid: true });
+      }
 
-    if (row?.payment_status === "pending" && row.payment_checkout_url) {
-      return NextResponse.json({
-        ok: true,
-        duplicate: true,
-        paymentRequired: true,
-        responseId: row.id,
-        checkoutUrl: row.payment_checkout_url,
-      });
-    }
+      // Compute charge from the ORIGINAL stored answers so an unauthenticated caller
+      // cannot overwrite another guest's answers or downgrade their ticket tier.
+      const existingCharge = resolvePaymentCharge(
+        paymentConfig,
+        (row.answers ?? {}) as Record<string, unknown>,
+      );
+      const effectiveAmount = existingCharge.ok ? existingCharge.amount : (row.payment_amount ?? charge.amount);
 
-    if (row?.id) responseId = row.id;
+      const expired = isPayOSCheckoutExpired(row.payment_raw, row.submitted_at, paymentConfig.expiresInMinutes);
+      const amountMatches = row.payment_amount === effectiveAmount;
+
+      if (row.payment_status === "pending" && row.payment_checkout_url && !expired && amountMatches) {
+        return NextResponse.json({
+          ok: true,
+          duplicate: true,
+          paymentRequired: true,
+          checkoutUrl: row.payment_checkout_url,
+        });
+      }
+
+      existingRow = row;
+      responseId = row.id;
+    }
   }
 
-  if (responseId) {
+  // Handle 0 VND free tier (e.g., VIP/Member complimentary tier on a tiered-pricing form)
+  if (!existingRow && charge.amount === 0) {
+    const { data, error } = await supabase
+      .from("survey_responses")
+      .insert({
+        survey_id: surveyId,
+        answers,
+        ...(email ? { email, email_status: "pending" } : {}),
+        ...(hall ? { hall } : {}),
+        payment_status: "not_required",
+        payment_amount: 0,
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      if (error.code === "23505") {
+        return NextResponse.json({ ok: true, duplicate: true, alreadyPaid: true });
+      }
+      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    }
+    if (!data?.id) {
+      return NextResponse.json({ ok: false, error: "Không tạo được đăng ký." }, { status: 500 });
+    }
+
+    if (email) {
+      const canonicalOrigin = getCanonicalSiteUrl(req.nextUrl.origin);
+      void sendCheckinEmail({
+        responseId: data.id,
+        checkinUrl: `${canonicalOrigin}/checkin/${data.id}`,
+        origin: canonicalOrigin,
+      }).catch((err) => console.error("Free-tier checkin email failed:", err));
+    }
+
+    return NextResponse.json({
+      ok: true,
+      paymentRequired: false,
+      responseId: data.id,
+    });
+  }
+
+  const payos = createPayOSClient();
+  if (!payos) {
+    return NextResponse.json({
+      ok: false,
+      error: "Thiếu cấu hình PayOS. Vui lòng thêm PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY.",
+    }, { status: 500 });
+  }
+
+  // Determine the final charge (using original answers when regenerating for an existing unpaid row)
+  const finalCharge = existingRow
+    ? resolvePaymentCharge(paymentConfig, (existingRow.answers ?? {}) as Record<string, unknown>)
+    : charge;
+  if (!finalCharge.ok || finalCharge.amount <= 0) {
+    return NextResponse.json({
+      ok: false,
+      error: finalCharge.ok ? "Số tiền thanh toán không hợp lệ." : finalCharge.error,
+    }, { status: 400 });
+  }
+
+  if (existingRow && responseId) {
+    // Regenerating an expired/cancelled/failed payment link: NEVER clobber existing answers/email/hall.
     const { error } = await supabase
       .from("survey_responses")
       .update({
-        answers,
-        email,
-        hall,
         payment_status: "pending",
-        payment_amount: paymentConfig.amount,
-        email_status: email ? "pending" : null,
+        payment_amount: finalCharge.amount,
+        payment_error: null,
       })
-      .eq("id", responseId);
+      .eq("id", responseId)
+      .neq("payment_status", "paid");
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   } else {
     const { data, error } = await supabase
@@ -104,13 +219,22 @@ export async function POST(req: NextRequest) {
         ...(email ? { email, email_status: "pending" } : {}),
         ...(hall ? { hall } : {}),
         payment_status: "pending",
-        payment_amount: paymentConfig.amount,
+        payment_amount: finalCharge.amount,
       })
       .select("id")
       .single();
 
-    if (error || !data?.id) {
-      return NextResponse.json({ ok: false, error: error?.message ?? "Không tạo được đăng ký thanh toán." }, { status: 500 });
+    if (error) {
+      if (error.code === "23505") {
+        return NextResponse.json({
+          ok: false,
+          error: "Email này đang có một đăng ký chờ thanh toán. Vui lòng thử lại sau giây lát.",
+        }, { status: 409 });
+      }
+      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    }
+    if (!data?.id) {
+      return NextResponse.json({ ok: false, error: "Không tạo được đăng ký thanh toán." }, { status: 500 });
     }
     responseId = data.id;
   }
@@ -120,15 +244,18 @@ export async function POST(req: NextRequest) {
   }
 
   const orderCode = await createUniqueOrderCode(supabase);
-  const origin = getRequestSiteUrl(req.nextUrl.origin);
-  const returnUrl = `${origin}/payment/success?responseId=${encodeURIComponent(responseId)}`;
-  const cancelUrl = `${origin}/payment/cancel?responseId=${encodeURIComponent(responseId)}`;
+  const safeOrigin = await resolveSafeRequestOrigin(req, req.nextUrl.origin, supabase);
+  const effectiveEventSlug = safeOrigin.eventSlug || requestedEventSlug;
+  const eventParam = effectiveEventSlug ? `&event=${encodeURIComponent(effectiveEventSlug)}` : "";
+
+  const returnUrl = `${safeOrigin.origin}/payment/success?responseId=${encodeURIComponent(responseId)}${eventParam}`;
+  const cancelUrl = `${safeOrigin.origin}/payment/cancel?responseId=${encodeURIComponent(responseId)}${eventParam}`;
   const expiredAt = Math.floor(Date.now() / 1000) + paymentConfig.expiresInMinutes * 60;
 
   try {
     const paymentLink = await payos.paymentRequests.create({
       orderCode,
-      amount: paymentConfig.amount,
+      amount: finalCharge.amount,
       description: createPayOSDescription(orderCode),
       returnUrl,
       cancelUrl,
@@ -137,9 +264,9 @@ export async function POST(req: NextRequest) {
       buyerEmail: email || undefined,
       items: [
         {
-          name: paymentConfig.itemName,
+          name: finalCharge.itemName,
           quantity: 1,
-          price: paymentConfig.amount,
+          price: finalCharge.amount,
         },
       ],
     });
@@ -155,12 +282,14 @@ export async function POST(req: NextRequest) {
         payment_raw: paymentLink,
         paid_at: paymentLink.status === "PAID" ? new Date().toISOString() : null,
       })
-      .eq("id", responseId);
+      .eq("id", responseId)
+      .neq("payment_status", "paid");
 
     return NextResponse.json({
       ok: true,
+      duplicate: !!existingRow,
       paymentRequired: true,
-      responseId,
+      ...(existingRow ? {} : { responseId }),
       orderCode: paymentLink.orderCode,
       checkoutUrl: paymentLink.checkoutUrl,
       expiredAt: paymentLink.expiredAt ?? expiredAt,
@@ -172,7 +301,8 @@ export async function POST(req: NextRequest) {
         payment_status: "failed",
         payment_error: error instanceof Error ? error.message : "PayOS create payment failed",
       })
-      .eq("id", responseId);
+      .eq("id", responseId)
+      .neq("payment_status", "paid");
 
     return NextResponse.json({
       ok: false,
@@ -181,10 +311,10 @@ export async function POST(req: NextRequest) {
   }
 }
 
-async function createUniqueOrderCode(supabase: ReturnType<typeof createSupabaseAdmin>) {
+async function createUniqueOrderCode(supabase: SupabaseClient) {
   for (let i = 0; i < 5; i++) {
     const orderCode = createOrderCode();
-    const { data } = await supabase!
+    const { data } = await supabase
       .from("survey_responses")
       .select("id")
       .eq("payment_order_code", orderCode)

@@ -11,6 +11,11 @@ export interface PaymentConfig {
   itemName?: string;
   description?: string;
   expiresInMinutes?: number;
+  /** Optional choice-based tiered pricing; defaults to "fixed" for full compatibility. */
+  pricingMode?: "fixed" | "by_choice";
+  tierQuestionId?: string | null;
+  tierAmounts?: Record<string, number>;
+  tierNames?: Record<string, string>;
 }
 
 export interface Survey {
@@ -281,7 +286,7 @@ export async function submitSurveyResponse(
   if (error) {
     if (error.code === "23505") {
       console.warn("Survey already submitted by this email");
-      return { ok: true };
+      return { ok: true, duplicate: true };
     }
     console.error("Survey submit failed:", error);
     return { ok: false };

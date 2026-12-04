@@ -1,61 +1,94 @@
-"use client";
-
+import type { Metadata } from "next";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import Script from "next/script";
-import { useEffect, useRef, useState } from "react";
-import { useReducedMotion } from "framer-motion";
 import {
   ArrowDownLeft,
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   BarChart3,
   Check,
-  ChevronRight,
-  ClipboardList,
+  CreditCard,
   Gamepad2,
+  Globe,
   Heart,
+  LayoutTemplate,
   Mail,
-  Menu,
-  Play,
   QrCode,
   ScanFace,
   ScanLine,
-  X,
 } from "lucide-react";
-import { supabase } from "@/lib/supabase";
 import { GAME_MODULES } from "@/lib/game/catalog";
+import {
+  AuthStartButton,
+  HeaderAuthCta,
+  ScrollCraftEffects,
+} from "@/components/home/HeaderAuthCta";
+import { DemoVideoPlayer } from "@/components/home/DemoVideoPlayer";
+import { GameRailControls } from "@/components/home/GameRailControls";
 import styles from "./home.module.css";
-import { GuestJourney } from "@/components/landing/GuestJourney";
 
-type ScrollCraftRuntime = {
-  mount: (root: HTMLElement) => { destroy: () => void };
+const GuestJourney = dynamic(
+  () => import("@/components/landing/GuestJourney").then((m) => m.GuestJourney),
+  {
+    loading: () => (
+      <section
+        id="how"
+        aria-label="Quy trình khách tham dự"
+        style={{ minHeight: 520, background: "#f4f8fa" }}
+      />
+    ),
+  },
+);
+
+export const metadata: Metadata = {
+  title: "I-solution Manager — Landing Page sự kiện, Đăng ký & Check-in CME",
+  description:
+    "Tự động tạo Landing Page sự kiện kéo thả với tên miền phụ riêng, tích hợp biểu mẫu đăng ký & thanh toán PayOS, gửi thiệp mời QR cá nhân hóa và check-in chuyên nghiệp.",
+  openGraph: {
+    title: "I-solution Manager — Nền tảng tổ chức hội thảo & sự kiện trọn gói",
+    description:
+      "Landing Page kéo thả + tên miền riêng, đăng ký & thanh toán PayOS, thiệp mời QR và điểm danh đa buổi theo thời gian thực.",
+    type: "website",
+    locale: "vi_VN",
+  },
 };
 
 const CAPABILITIES = [
   {
-    icon: ClipboardList,
-    title: "Biểu mẫu & CME",
-    text: "Đăng ký, khảo sát và post-test theo nội dung hội thảo.",
+    icon: LayoutTemplate,
+    title: "Landing Page kéo thả tự động",
+    text: "Khởi tạo trang sự kiện chuyên nghiệp ngay khi tạo sự kiện — chỉnh sửa trực quan 15 khối nội dung mà không cần lập trình.",
+    href: "/admin/events",
+  },
+  {
+    icon: Globe,
+    title: "Tên miền phụ riêng (Subdomain)",
+    text: "Xuất bản dưới thương hiệu riêng như hoithao.donvicuaban.vn với SSL tự động, tối ưu chia sẻ Zalo & Facebook.",
+    href: "/admin/events",
+  },
+  {
+    icon: CreditCard,
+    title: "Đăng ký đa hạng vé & PayOS",
+    text: "Nhúng form đăng ký ngay trên Landing Page, hỗ trợ giá theo hạng vé, đối soát PayOS tự động và cấp QR sau thanh toán.",
     href: "/admin/forms",
   },
   {
     icon: ScanFace,
-    title: "Face check-in VIP",
-    text: "Đón khách bằng nhận diện khuôn mặt.",
+    title: "QR & Face check-in VIP",
+    text: "Đón khách nhanh theo từng buổi (Hội thảo, Gala) và hội trường được phân bằng quét QR hoặc nhận diện khuôn mặt.",
     href: "/admin/forms",
   },
   {
     icon: Mail,
-    title: "Email & thiệp mời",
-    text: "Gửi thư cá nhân hóa từ danh sách Excel.",
+    title: "Email & thiệp mời PDF đa trang",
+    text: "Gửi thư cá nhân hóa kèm thiệp PDF vector sắc nét từ danh sách Excel qua hộp thư SMTP riêng hoặc Resend.",
     href: "/admin/tools/mail-merge",
   },
   {
     icon: BarChart3,
-    title: "Báo cáo tham dự",
-    text: "Xem đăng ký, điểm danh theo buổi và xuất Excel.",
+    title: "Báo cáo tham dự tức thì",
+    text: "Theo dõi đăng ký, doanh thu PayOS, tỉ lệ điểm danh từng buổi theo thời gian thực và xuất báo cáo Excel chuẩn in.",
     href: "/admin/forms",
   },
 ];
@@ -72,143 +105,31 @@ const GAME_DESCRIPTIONS: Record<string, string> = {
 };
 
 export default function HomePage() {
-  const rootRef = useRef<HTMLElement>(null);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const galleryRef = useRef<HTMLDivElement>(null);
-  const demoRef = useRef<HTMLVideoElement>(null);
-  const [demoStarted, setDemoStarted] = useState(false);
-  const [signedIn, setSignedIn] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [runtimeReady, setRuntimeReady] = useState(false);
-  const reduceMotion = useReducedMotion();
-  const startHref = signedIn ? "/admin" : "/signup";
-  const startLabel = signedIn ? "Vào dashboard" : "Bắt đầu ngay";
-
-  useEffect(() => {
-    let mounted = true;
-    supabase.auth
-      .getSession()
-      .then(({ data: { session } }) => {
-        if (mounted) setSignedIn(Boolean(session));
-      })
-      .catch(() => undefined);
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const runtime = (window as Window & { ScrollCraft?: ScrollCraftRuntime })
-      .ScrollCraft;
-    if (!runtimeReady || !rootRef.current || !runtime || reduceMotion) return;
-    const instance = runtime.mount(rootRef.current);
-    return () => instance.destroy();
-  }, [runtimeReady, reduceMotion]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-        menuButtonRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [menuOpen]);
-
-  function playDemo() {
-    const video = demoRef.current;
-    if (!video) return;
-    setDemoStarted(true);
-    // Started by the visitor's click, so the clip can play with its sound.
-    void video.play().catch(() => undefined);
-  }
-
-  function moveGallery(direction: number) {
-    const rail = galleryRef.current;
-    if (rail)
-      rail.scrollBy({
-        left: direction * rail.clientWidth * 0.75,
-        behavior: reduceMotion ? "instant" : "smooth",
-      });
-  }
-
   return (
-    <main ref={rootRef} className={styles.home}>
-      <Script
-        src="/landing/scrollcraft.js"
-        strategy="afterInteractive"
-        onReady={() => setRuntimeReady(true)}
-      />
+    <main id="home-root" className={styles.home}>
+      <ScrollCraftEffects rootId="home-root" />
       <a className={styles.skipLink} href="#main-content">
         Đến nội dung chính
       </a>
-      <header className={styles.header}>
-        <div className={`${styles.container} ${styles.headerInner}`}>
-          <Link
-            href="/"
-            className={styles.brand}
-            aria-label="I-solution Manager, trang chủ"
-          >
-            <span className={styles.brandMark}>
-              <QrCode size={22} strokeWidth={1.7} />
-            </span>
-            <span>
-              I-solution <span className={styles.brandSuffix}>Manager</span>
-            </span>
-          </Link>
-          <nav className={styles.desktopNav} aria-label="Điều hướng chính">
-            <a href="#how">Quy trình</a>
-            <a href="#features">Giải pháp</a>
-            <a href="#games">Game tương tác</a>
-          </nav>
-          <div className={styles.headerActions}>
-            <Link href="/login" className={styles.loginLink}>
-              Đăng nhập
-            </Link>
-            <Link
-              href={startHref}
-              className={`${styles.button} ${styles.buttonSmall}`}
-            >
-              {startLabel}
-              <ArrowUpRight size={16} />
-            </Link>
-            <button
-              ref={menuButtonRef}
-              type="button"
-              className={styles.menuButton}
-              aria-expanded={menuOpen}
-              aria-controls="home-mobile-nav"
-              aria-label={menuOpen ? "Đóng menu" : "Mở menu"}
-              onClick={() => setMenuOpen(!menuOpen)}
-            >
-              {menuOpen ? <X size={22} /> : <Menu size={22} />}
-            </button>
-          </div>
-        </div>
-        {menuOpen && (
-          <nav
-            id="home-mobile-nav"
-            className={styles.mobileNav}
-            aria-label="Điều hướng trên điện thoại"
-            onClick={() => setMenuOpen(false)}
-          >
-            <a href="#how">
-              Quy trình <ChevronRight size={17} />
-            </a>
-            <a href="#features">
-              Giải pháp <ChevronRight size={17} />
-            </a>
-            <a href="#games">
-              Game tương tác <ChevronRight size={17} />
-            </a>
-            <Link href="/login">
-              Đăng nhập <ArrowUpRight size={17} />
-            </Link>
-          </nav>
-        )}
-      </header>
+      <HeaderAuthCta>
+        <Link
+          href="/"
+          className={styles.brand}
+          aria-label="I-solution Manager, trang chủ"
+        >
+          <span className={styles.brandMark}>
+            <QrCode size={22} strokeWidth={1.7} />
+          </span>
+          <span>
+            I-solution <span className={styles.brandSuffix}>Manager</span>
+          </span>
+        </Link>
+        <nav className={styles.desktopNav} aria-label="Điều hướng chính">
+          <a href="#how">Quy trình</a>
+          <a href="#features">Giải pháp</a>
+          <a href="#games">Game tương tác</a>
+        </nav>
+      </HeaderAuthCta>
 
       <section
         id="main-content"
@@ -219,7 +140,7 @@ export default function HomePage() {
         <div className={`${styles.container} ${styles.heroInner}`}>
           <div className={styles.heroCopy}>
             <p className={styles.eyebrow}>
-              <span /> Từ lời mời đến lời chào
+              <span /> Từ Landing Page đến lời chào tại quầy
             </p>
             <h1 id="hero-heading">
               Sự kiện chỉn chu.
@@ -227,14 +148,12 @@ export default function HomePage() {
               <span>Từ lần chạm đầu.</span>
             </h1>
             <p className={styles.heroDescription}>
-              Đăng ký, gửi thư mời, check-in và kết nối khách tham dự trong cùng
-              một nền tảng.
+              Tự động tạo Landing Page tên miền riêng, nhúng form đăng ký &amp;
+              thanh toán PayOS, gửi thư mời QR và check-in trọn gói trong một
+              nền tảng.
             </p>
             <div className={styles.heroActions}>
-              <Link href={startHref} className={styles.button}>
-                {startLabel}
-                <ArrowUpRight size={18} />
-              </Link>
+              <AuthStartButton className={styles.button} iconSize={18} />
               <a href="#how" className={styles.textLink}>
                 Khám phá quy trình <ArrowRight size={17} />
               </a>
@@ -305,8 +224,8 @@ export default function HomePage() {
                     <span />
                   </div>
                   <div className={styles.passBottom}>
-                    <span>HỘI THẢO & SỰ KIỆN</span>
-                    <span>Đăng ký · Kết nối</span>
+                    <span>HỘI THẢO &amp; SỰ KIỆN</span>
+                    <span>Landing · Đăng ký · PayOS</span>
                   </div>
                 </div>
               </div>
@@ -322,7 +241,7 @@ export default function HomePage() {
                 </span>
                 <div>
                   <strong>Sẵn sàng đón khách</strong>
-                  <span>QR check-in & nhận diện VIP</span>
+                  <span>QR check-in &amp; nhận diện VIP</span>
                 </div>
                 <ScanLine size={21} />
               </div>
@@ -343,7 +262,7 @@ export default function HomePage() {
           </p>
           <div>
             <span>
-              <ClipboardList size={18} /> Trước sự kiện
+              <LayoutTemplate size={18} /> Landing Page &amp; Đăng ký
             </span>
             <span>
               <ScanLine size={18} /> Tại sự kiện
@@ -373,37 +292,11 @@ export default function HomePage() {
               </h2>
             </div>
             <p>
-              Form đăng ký, thư mời kèm mã QR, check-in tại quầy và báo cáo
-              trực tiếp — trong cùng một nền tảng.
+              Landing Page sự kiện, form đăng ký &amp; PayOS, thư mời kèm mã QR,
+              check-in tại quầy và báo cáo trực tiếp — trong cùng một nền tảng.
             </p>
           </div>
-          <div className={styles.demoFrame} data-sc-in>
-            <video
-              ref={demoRef}
-              className={styles.demoVideo}
-              src="/landing/intro-demo.mp4"
-              poster="/landing/intro-demo-poster.webp"
-              preload="none"
-              playsInline
-              controls={demoStarted}
-              aria-label="Video giới thiệu I-solution Manager, dài 1 phút"
-            />
-            {!demoStarted && (
-              <button
-                type="button"
-                className={styles.demoPlay}
-                onClick={playDemo}
-                aria-label="Phát video giới thiệu dài 1 phút"
-              >
-                <span className={styles.demoPlayInner}>
-                  <span className={styles.demoPlayIcon}>
-                    <Play size={28} fill="currentColor" strokeWidth={0} />
-                  </span>
-                  <span className={styles.demoPlayLabel}>Xem video · 1:00</span>
-                </span>
-              </button>
-            )}
-          </div>
+          <DemoVideoPlayer />
         </div>
       </section>
 
@@ -423,8 +316,8 @@ export default function HomePage() {
               <span>Nhiều việc được gỡ nhẹ.</span>
             </h2>
             <p>
-              Từ hội thảo CME đến sự kiện doanh nghiệp, chọn đúng công cụ cho
-              từng khâu tổ chức.
+              Từ Landing Page sự kiện gắn tên miền riêng đến hội thảo CME có
+              thu phí PayOS, chọn đúng công cụ cho từng khâu tổ chức.
             </p>
           </div>
           <div className={styles.capabilityList}>
@@ -455,10 +348,14 @@ export default function HomePage() {
                 trở thành một phần sự kiện.
               </h3>
               <p>
-                Gửi một lời chúc lên màn LED, cùng đội chơi hợp lực, hay tìm vị
-                trí gian hàng bằng một vòng quay.
+                Tạo trang sự kiện riêng gắn tên miền thương hiệu, gửi lời chúc
+                lên màn LED, cùng đội chơi hợp lực hay bốc thăm gian hàng trực
+                tiếp.
               </p>
               <div className={styles.toolLinks}>
+                <Link href="/admin/events">
+                  Thiết kế Landing Page sự kiện <ArrowUpRight size={16} />
+                </Link>
                 <Link href="/admin/tools/wish-wall">
                   Tường lời chúc <ArrowUpRight size={16} />
                 </Link>
@@ -530,7 +427,7 @@ export default function HomePage() {
             </div>
           </div>
           <div
-            ref={galleryRef}
+            id="home-game-rail"
             className={styles.gameRail}
             aria-label="Game nổi bật"
           >
@@ -562,25 +459,7 @@ export default function HomePage() {
               </Link>
             ))}
           </div>
-          <div className={styles.galleryBottom}>
-            <span>Chơi thử trực tiếp trên trình duyệt</span>
-            <div>
-              <button
-                type="button"
-                aria-label="Xem game trước"
-                onClick={() => moveGallery(-1)}
-              >
-                <ArrowLeft size={19} />
-              </button>
-              <button
-                type="button"
-                aria-label="Xem game tiếp theo"
-                onClick={() => moveGallery(1)}
-              >
-                <ArrowRight size={19} />
-              </button>
-            </div>
-          </div>
+          <GameRailControls railId="home-game-rail" />
         </div>
       </section>
 
@@ -596,17 +475,14 @@ export default function HomePage() {
           </h2>
           <div>
             <p>
-              Tạo biểu mẫu đầu tiên và chuẩn bị
+              Khởi tạo Landing Page, form đăng ký &amp; PayOS
               <br />
-              một trải nghiệm đón khách chỉn chu.
+              và chuẩn bị trải nghiệm đón khách chỉn chu.
             </p>
-            <Link
-              href={startHref}
+            <AuthStartButton
               className={`${styles.button} ${styles.buttonDark}`}
-            >
-              {startLabel}
-              <ArrowUpRight size={19} />
-            </Link>
+              iconSize={19}
+            />
           </div>
         </div>
       </section>
@@ -633,6 +509,7 @@ export default function HomePage() {
           <div>
             <h3>Làm việc</h3>
             <Link href="/admin">Dashboard</Link>
+            <Link href="/admin/events">Sự kiện &amp; Landing Page</Link>
             <Link href="/admin/templates">Mẫu email</Link>
             <Link href="/login">Đăng nhập</Link>
           </div>
@@ -646,7 +523,7 @@ export default function HomePage() {
         </div>
         <div className={`${styles.container} ${styles.footerBottom}`}>
           <span>© 2026 Phi Lao · I-solution Manager</span>
-          <span>Đăng ký. Đón tiếp. Kết nối.</span>
+          <span>Landing Page. Đăng ký. Đón tiếp. Kết nối.</span>
         </div>
       </footer>
     </main>

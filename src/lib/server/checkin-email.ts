@@ -109,6 +109,8 @@ export type SendCheckinEmailInput = {
   origin: string;
   providerOverride?: string | null;
   from?: string | null;
+  /** Verified admin actions may explicitly override payment checks; anonymous callers must never bypass unpaid status. */
+  allowUnpaid?: boolean;
 };
 
 function defaultAddress() {
@@ -194,13 +196,32 @@ export async function sendCheckinEmail(input: SendCheckinEmailInput): Promise<Se
   let smtpAccountId: string | null = null;
 
   if (supabase && responseId) {
-    const { data: response } = await supabase
+    const { data: initialResponse, error: responseError } = await supabase
       .from("survey_responses")
-      .select("id, survey_id, answers, email, hall")
+      .select("id, survey_id, answers, email, hall, payment_status")
       .eq("id", responseId)
       .maybeSingle();
+    let response = initialResponse;
+
+    if (responseError && (responseError.message ?? "").toLowerCase().includes("payment_status")) {
+      const fallback = await supabase
+        .from("survey_responses")
+        .select("id, survey_id, answers, email, hall")
+        .eq("id", responseId)
+        .maybeSingle();
+      response = fallback.data ? { ...fallback.data, payment_status: null } : null;
+    }
 
     if (response) {
+      const paymentStatus = (response as { payment_status?: string | null }).payment_status;
+      if (!input.allowUnpaid && paymentStatus && paymentStatus !== "paid" && paymentStatus !== "not_required") {
+        return {
+          ok: false,
+          messageId: null,
+          provider: resolveProvider(providerOverride),
+          error: "Đăng ký chưa hoàn tất thanh toán.",
+        };
+      }
       resolvedSurveyId = response.survey_id as string;
       resolvedAnswers = (response.answers ?? resolvedAnswers) as Record<string, unknown>;
       resolvedHall = response.hall || resolvedHall;

@@ -1,0 +1,102 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { getConfiguredSiteUrl } from "@/lib/site-url";
+import { resolvePublishedEventDomain } from "@/lib/server/event-domain-cache";
+import { isPrimaryPlatformHost, normalizeHostHeader } from "@/lib/server/event-origin";
+
+const CUSTOM_DOMAIN_PASSTHROUGH_PREFIXES = [
+  "/api/",
+  "/payment/",
+  "/checkin/",
+  "/s/",
+  "/e/",
+  "/_next/",
+];
+
+const CUSTOM_DOMAIN_PASSTHROUGH_EXACT = new Set([
+  "/api",
+  "/payment",
+  "/checkin",
+  "/s",
+  "/e",
+]);
+
+const PLATFORM_REDIRECT_PREFIXES = [
+  "/admin",
+  "/login",
+  "/signup",
+  "/scan",
+  "/face-checkin",
+  "/attendees",
+];
+
+function matchesPrefix(pathname: string, prefixes: string[]) {
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+export async function proxy(request: NextRequest) {
+  const rawHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
+  const host = normalizeHostHeader(rawHost);
+
+  // Primary platform hosts & Vercel preview URLs bypass custom-domain routing with zero DB calls.
+  if (isPrimaryPlatformHost(host)) {
+    return NextResponse.next();
+  }
+
+  const { pathname, search } = request.nextUrl;
+
+  // Let API, PayOS return pages, QR check-in pages, and direct survey/event paths pass through.
+  if (
+    CUSTOM_DOMAIN_PASSTHROUGH_EXACT.has(pathname)
+    || CUSTOM_DOMAIN_PASSTHROUGH_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  ) {
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("x-event-custom-domain", host);
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+
+  // Isolate platform admin/auth/scanner routes away from tenant custom domains.
+  if (matchesPrefix(pathname, PLATFORM_REDIRECT_PREFIXES)) {
+    const primaryUrl = getConfiguredSiteUrl();
+    if (primaryUrl) {
+      return NextResponse.redirect(`${primaryUrl}${pathname}${search}`, 307);
+    }
+    return NextResponse.rewrite(new URL("/e/domain-not-found", request.url));
+  }
+
+  // Resolve custom domain -> published event slug (in-memory TTL cache + PostgREST service query).
+  const bypassCache = request.nextUrl.searchParams.has("preview");
+  const matched = await resolvePublishedEventDomain(host, { bypassCache });
+
+  if (!matched) {
+    return NextResponse.rewrite(new URL("/e/domain-not-found", request.url));
+  }
+
+  // Convenience shortcut: /register on custom domain jumps to the registration section.
+  if (pathname === "/register" || pathname === "/register/") {
+    const target = new URL(`/#dang-ky`, request.url);
+    return NextResponse.redirect(target, 307);
+  }
+
+  // Root of custom domain serves the event landing page transparently.
+  if (pathname === "/" || pathname === "") {
+    const rewriteUrl = request.nextUrl.clone();
+    rewriteUrl.pathname = `/e/${matched.slug}`;
+
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("x-event-custom-domain", host);
+    requestHeaders.set("x-event-slug", matched.slug);
+
+    return NextResponse.rewrite(rewriteUrl, {
+      request: { headers: requestHeaders },
+    });
+  }
+
+  // Unknown sub-paths on a custom domain return a clean event domain 404 (never the platform homepage).
+  return NextResponse.rewrite(new URL("/e/domain-not-found", request.url));
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon\\.ico|icon\\.png|apple-icon\\.png|robots\\.txt|sitemap\\.xml|fonts/|models/|landing/|games/|prize-draw/|.*\\.(?:svg|png|jpg|jpeg|webp|gif|ico|css|js|mjs|woff2?|ttf|mp4|webm|mp3)$).*)",
+  ],
+};

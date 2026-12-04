@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, QrCode, Save, Trash2, Type, Upload } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
@@ -38,9 +38,9 @@ function tokenKey(token: string) {
 }
 
 export function EmailOverlayEditor({ body, surveyTitle, questions, onBodyChange, hideImageUpload = false, onSaveLayout, layoutSaving = false, layoutSaveDisabled = false, layoutStatus, layoutError = false, savedLetters, libraryDisabled = false }: Props) {
-  const parsed = useMemo(() => parseEmailTemplate(body), []);
-  const [overlay, setOverlay] = useState<EmailOverlay | null>(() => parsed.overlay ?? null);
-  const [selectedId, setSelectedId] = useState<string | null>(parsed.overlay?.fields[0]?.id ?? null);
+  const [initialOverlay] = useState<EmailOverlay | null>(() => parseEmailTemplate(body).overlay ?? null);
+  const [overlay, setOverlay] = useState<EmailOverlay | null>(() => initialOverlay);
+  const [selectedId, setSelectedId] = useState<string | null>(() => initialOverlay?.fields[0]?.id ?? null);
   const [uploading, setUploading] = useState(false);
   const [customFonts, setCustomFonts] = useState<ClientCustomFont[]>([]);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -89,16 +89,16 @@ export function EmailOverlayEditor({ body, surveyTitle, questions, onBodyChange,
       ? customFonts.find((font) => font.id === field.fontFamily!.slice(7))?.family ?? "Noto Sans"
       : resolveOverlayFont(field.fontFamily).family;
 
-  const commit = (next: EmailOverlay | null) => {
+  const commit = useCallback((next: EmailOverlay | null) => {
     setOverlay(next);
     overlayRef.current = next;
     onBodyChange(serializeEmailTemplate({
       ...parseEmailTemplate(body),
       overlay: next,
     }));
-  };
+  }, [body, onBodyChange]);
 
-  const updateField = (id: string, patch: Partial<OverlayField>, persist = true) => {
+  const updateField = useCallback((id: string, patch: Partial<OverlayField>, persist = true) => {
     const current = overlayRef.current;
     if (!current) return;
     const next = {
@@ -108,7 +108,7 @@ export function EmailOverlayEditor({ body, surveyTitle, questions, onBodyChange,
     setOverlay(next);
     overlayRef.current = next;
     if (persist) commit(next);
-  };
+  }, [commit]);
 
   useEffect(() => {
     const onPointerMove = (event: PointerEvent) => {
@@ -139,7 +139,7 @@ export function EmailOverlayEditor({ body, surveyTitle, questions, onBodyChange,
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
     };
-  }, [body, onBodyChange]);
+  }, [commit, updateField]);
 
   const addField = (token: string, kind: OverlayField["kind"]) => {
     if (!overlay) return;

@@ -1,15 +1,29 @@
 "use client";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAdminAccess } from "@/components/auth/AdminAccessProvider";
 import { Command } from "cmdk";
-import { Activity, ClipboardList, Dices, Gamepad2, HeartHandshake, LayoutDashboard, Layers, Mail, Send, ShieldCheck, Settings } from "lucide-react";
+import {
+  Activity,
+  ClipboardList,
+  Dices,
+  Gamepad2,
+  HeartHandshake,
+  LayoutDashboard,
+  LayoutTemplate,
+  Layers,
+  Mail,
+  Send,
+  Settings,
+  ShieldCheck,
+} from "lucide-react";
 import { listRegistrationForms, type RegistrationFormSummary } from "@/lib/forms";
 import { listEvents, type EventRecord } from "@/lib/events";
 
 const PAGES = [
   { label: "Tổng quan", href: "/admin", icon: LayoutDashboard },
-  { label: "Sự kiện", href: "/admin/events", icon: Layers },
+  { label: "Sự kiện & Landing Page", href: "/admin/events", icon: Layers },
   { label: "Quản lý form", href: "/admin/forms", icon: ClipboardList },
   { label: "Template thư", href: "/admin/templates", icon: Mail },
   { label: "Chiến dịch email", href: "/admin/campaigns", icon: Send },
@@ -23,7 +37,13 @@ const PAGES = [
   { label: "Cài đặt", href: "/admin/settings", icon: Settings },
 ];
 
-export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (value: boolean) => void }) {
+export function CommandPalette({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (value: boolean) => void;
+}) {
   const router = useRouter();
   const access = useAdminAccess();
   const [forms, setForms] = useState<RegistrationFormSummary[]>([]);
@@ -33,13 +53,16 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   useEffect(() => {
     if (!open || loaded) return;
     let active = true;
+    // listRegistrationForms() now reads the compact ~2KB server summary API (no full response table scan).
     Promise.all([listRegistrationForms(), listEvents()]).then(([formList, eventList]) => {
       if (!active) return;
       setForms(formList);
       setEvents(eventList);
       setLoaded(true);
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [open, loaded]);
 
   const go = (href: string) => {
@@ -57,17 +80,21 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     >
       <Command.Input
         autoFocus
-        placeholder="Tìm trang, form, sự kiện…"
+        placeholder="Tìm trang, form, sự kiện, Landing Page…"
         className="w-full border-b border-slate-100 px-4 py-3.5 text-sm text-slate-800 outline-none placeholder:text-slate-400"
       />
       <Command.List className="max-h-[60vh] overflow-auto p-2">
-        <Command.Empty className="px-3 py-6 text-center text-sm text-slate-500">Không tìm thấy.</Command.Empty>
+        <Command.Empty className="px-3 py-6 text-center text-sm text-slate-500">
+          Không tìm thấy.
+        </Command.Empty>
 
         <Command.Group
           heading="Trang"
           className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-widest [&_[cmdk-group-heading]]:text-slate-400"
         >
-          {PAGES.filter(page => page.href !== "/admin/tools/prize-draw" || access.canAccessPrizeDraw).map((page) => (
+          {PAGES.filter(
+            (page) => page.href !== "/admin/tools/prize-draw" || access.canAccessPrizeDraw,
+          ).map((page) => (
             <Command.Item
               key={page.href}
               value={`${page.label} ${page.href}`}
@@ -79,6 +106,28 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             </Command.Item>
           ))}
         </Command.Group>
+
+        {events.length > 0 && (
+          <Command.Group
+            heading="Landing Page sự kiện"
+            className="mt-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-widest [&_[cmdk-group-heading]]:text-slate-400"
+          >
+            {events.map((event) => (
+              <Command.Item
+                key={`landing-${event.id}`}
+                value={`landing page thiet ke su kien ${event.name} ${event.slug ?? ""} ${event.custom_domain ?? ""}`}
+                onSelect={() => go(`/admin/events/${event.id}/landing`)}
+                className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 aria-selected:bg-sky-50 aria-selected:text-sky-800"
+              >
+                <LayoutTemplate size={15} className="text-sky-600" />
+                <span className="truncate">{event.name}</span>
+                <span className="ml-auto shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                  {event.landing_status === "published" ? "Đã xuất bản" : "Bản nháp"}
+                </span>
+              </Command.Item>
+            ))}
+          </Command.Group>
+        )}
 
         {forms.length > 0 && (
           <Command.Group
@@ -94,7 +143,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               >
                 <ClipboardList size={15} className="text-sky-500" />
                 <span className="truncate">{form.title}</span>
-                <span className="ml-auto shrink-0 text-[11px] text-slate-400">{form.responseCount} đăng ký</span>
+                <span className="ml-auto shrink-0 text-[11px] text-slate-400">
+                  {form.responseCount.toLocaleString("vi-VN")} đăng ký
+                </span>
               </Command.Item>
             ))}
           </Command.Group>
@@ -108,7 +159,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             {events.map((event) => (
               <Command.Item
                 key={event.id}
-                value={`event ${event.name}`}
+                value={`event su kien ${event.name}`}
                 onSelect={() => go("/admin/events")}
                 className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 aria-selected:bg-sky-50 aria-selected:text-sky-800"
               >

@@ -12,6 +12,11 @@ const ts = require("typescript");
 function loadSource(file, mocks = {}) {
   if (file === "src/app/api/admin/forms/[id]/save/route.ts") {
     mocks["@/lib/prize-draw"] = loadSource("src/lib/prize-draw.ts", { "./normalize": loadSource("src/lib/normalize.ts") });
+    if (!Object.hasOwn(mocks, "@/lib/server/admin-api")) {
+      mocks["@/lib/server/admin-api"] = loadSource("src/lib/server/admin-api.ts", {
+        "@supabase/supabase-js": mocks["@supabase/supabase-js"],
+      });
+    }
   }
   const { outputText } = ts.transpileModule(readFileSync(path.join(__dirname, "..", file), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }, fileName: file,
@@ -244,7 +249,7 @@ test('form save refuses enabling hall checks before the new SQL exists, without 
     from(table) {
       const query = { select() { return query; }, eq() { return query; }, ilike() { return query; }, update() { writes++; return query; },
         async single() { return { data: { quiz_id: randomUUID(), checkin_theme: null } }; },
-        async maybeSingle() { return { data: { role: 'admin' } }; },
+        async maybeSingle() { return { data: { role: 'admin', active: true } }; },
         then(resolve) { return Promise.resolve({ data: table === 'survey_questions' ? [question] : [] }).then(resolve); },
       }; return query;
     }
@@ -299,7 +304,7 @@ test("form-save API rejects reordering attendance answers after registrations wi
     from(table) {
       const query = { select() { return query; }, eq() { return query; }, ilike() { return query; }, update() { writes++; return query; },
         async single() { return { data: { quiz_id: randomUUID(), checkin_theme: { sessionConfig: config } }, error: null }; },
-        async maybeSingle() { return { data: { role: "admin" }, error: null }; },
+        async maybeSingle() { return { data: { role: "admin", active: true }, error: null }; },
         then(resolve) { return Promise.resolve({ data: table === "survey_questions" ? [question] : [], count: 1, error: null }).then(resolve); },
       }; return query;
     },
@@ -307,6 +312,7 @@ test("form-save API rejects reordering attendance answers after registrations wi
   const { POST } = loadSource("src/app/api/admin/forms/[id]/save/route.ts", { "@supabase/supabase-js": { createClient: () => service }, "@/lib/checkin-sessions": helpers });
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-only";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "test-only";
   const response = await POST(new Request("https://example.test/save", { method: "POST", headers: { Authorization: "Bearer test-only", "content-type": "application/json" }, body: JSON.stringify({ title: "Event", questions: [{ ...question, options: [...question.options].reverse() }], checkin_theme: { sessionConfig: config } }) }), { params: Promise.resolve({ id: surveyId }) });
   assert.equal(response.status, 400);
   assert.equal(writes, 0);
