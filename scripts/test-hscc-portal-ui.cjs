@@ -1700,6 +1700,320 @@ async function testSuite3DesignEditor(browser) {
     assert.equal(publishPatches[0].config.hero.titleLine1, updatedTitle);
     assert.ok(publishPatches[0].expected_updated_at, 'publish PATCH must include expected_updated_at');
 
+    // 5. Mobile (390px) Preview Toggle inside 1440x900 Desktop PortalDesignEditor
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(150);
+
+    // Clear any active highlight from earlier steps so initial mobile preview is clean,
+    // then switch preview device toggle to Mobile (390px).
+    const previewToggleGroup = page.getByRole('group', { name: 'Chế độ xem trước màn hình' });
+    await previewToggleGroup.getByRole('button', { name: 'Mobile', exact: true }).click();
+    await page.waitForFunction(() => {
+      const site = document.querySelector('[data-hscc-site="true"]');
+      if (!site) return false;
+      const w = site.getBoundingClientRect().width;
+      return w >= 350 && w <= 395;
+    });
+    await page.waitForTimeout(280);
+
+    // 5a. Assert 390px container width, zero horizontal clipping, navbar hiding Kỷ yếu / + Logo phải, zero navbar collisions, crisp cqi hero title
+    const mobileTopAudit = await page.evaluate(() => {
+      const site = document.querySelector('[data-hscc-site="true"]');
+      const scrollBox = site?.parentElement;
+      const frameBox = scrollBox?.parentElement;
+      if (!site || !scrollBox || !frameBox) return { found: false };
+
+      scrollBox.scrollTop = 0;
+
+      const header = site.querySelector('header');
+      const headerRect = header ? header.getBoundingClientRect() : null;
+      const allHeaderEls = header ? [...header.querySelectorAll('a, button, span, div')] : [];
+      const kyYeuEl = allHeaderEls.find(
+        (el) =>
+          (el.tagName === 'A' || el.tagName === 'SPAN') &&
+          (el.textContent || '').trim() === 'Kỷ yếu',
+      );
+      const rightLogoEl = allHeaderEls.find(
+        (el) =>
+          el.matches('[data-hscc-editable="navbar-logos"]') &&
+          (el.textContent || '').trim() === '+ Logo phải',
+      );
+      const orgEl = header?.querySelector('[data-hscc-editable="navbar-org"]') || null;
+
+      const isHidden = (el) => {
+        if (!el) return true;
+        const st = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return st.display === 'none' || st.visibility === 'hidden' || r.width === 0 || r.height === 0;
+      };
+
+      const logoLink = header?.querySelector('a[aria-label="Trang chủ hội nghị"]') || null;
+      const programLink = allHeaderEls.find(
+        (el) => el.tagName === 'A' && (el.textContent || '').trim() === 'Chương trình',
+      );
+      const registerLink = allHeaderEls.find(
+        (el) =>
+          (el.tagName === 'A' || el.tagName === 'SPAN') &&
+          (el.textContent || '').trim() === 'Đăng ký' &&
+          el.closest('nav'),
+      );
+      const menuBtn = header?.querySelector('button[aria-label="Mở menu điều hướng"]') || null;
+
+      const topBarItems = [
+        { name: 'leftLogo', el: logoLink },
+        { name: 'program', el: programLink },
+        { name: 'register', el: registerLink },
+        { name: 'menuBtn', el: menuBtn },
+      ].map(({ name, el }) => {
+        if (!el) return { name, visible: false, rect: null };
+        const r = el.getBoundingClientRect();
+        return {
+          name,
+          visible: !isHidden(el),
+          rect: {
+            left: Math.round(r.left * 10) / 10,
+            right: Math.round(r.right * 10) / 10,
+            top: Math.round(r.top * 10) / 10,
+            bottom: Math.round(r.bottom * 10) / 10,
+            width: Math.round(r.width * 10) / 10,
+            height: Math.round(r.height * 10) / 10,
+          },
+        };
+      });
+
+      const h1 = site.querySelector('[data-hscc-editable="hero-title"]');
+      const h1FontSize = h1 ? parseFloat(getComputedStyle(h1).fontSize) : 0;
+
+      return {
+        found: true,
+        frameWidth: Math.round(frameBox.getBoundingClientRect().width * 10) / 10,
+        siteWidth: Math.round(site.getBoundingClientRect().width * 10) / 10,
+        siteScrollWidth: site.scrollWidth,
+        siteClientWidth: site.clientWidth,
+        scrollBoxScrollWidth: scrollBox.scrollWidth,
+        scrollBoxClientWidth: scrollBox.clientWidth,
+        kyYeuFound: Boolean(kyYeuEl),
+        kyYeuHidden: isHidden(kyYeuEl),
+        rightLogoFound: Boolean(rightLogoEl),
+        rightLogoHidden: isHidden(rightLogoEl),
+        orgFound: Boolean(orgEl),
+        orgHidden: isHidden(orgEl),
+        headerRect: headerRect
+          ? {
+              left: Math.round(headerRect.left * 10) / 10,
+              right: Math.round(headerRect.right * 10) / 10,
+              top: Math.round(headerRect.top * 10) / 10,
+              bottom: Math.round(headerRect.bottom * 10) / 10,
+              height: Math.round(headerRect.height * 10) / 10,
+            }
+          : null,
+        topBarItems,
+        h1FontSize: Math.round(h1FontSize * 10) / 10,
+      };
+    });
+
+    assert.equal(mobileTopAudit.found, true, 'Mobile preview container not found');
+    assert.ok(
+      mobileTopAudit.frameWidth >= 380 && mobileTopAudit.frameWidth <= 396,
+      `Mobile preview outer frame should be ~390px wide, got ${mobileTopAudit.frameWidth}px`,
+    );
+    assert.ok(
+      mobileTopAudit.siteScrollWidth <= mobileTopAudit.siteClientWidth + 1,
+      `Mobile preview [data-hscc-site] has horizontal clipping: scrollWidth=${mobileTopAudit.siteScrollWidth} > clientWidth=${mobileTopAudit.siteClientWidth}`,
+    );
+    assert.ok(
+      mobileTopAudit.scrollBoxScrollWidth <= mobileTopAudit.scrollBoxClientWidth + 1,
+      `Mobile preview scrollBox has horizontal clipping: scrollWidth=${mobileTopAudit.scrollBoxScrollWidth} > clientWidth=${mobileTopAudit.scrollBoxClientWidth}`,
+    );
+    assert.equal(mobileTopAudit.kyYeuFound, true, '390px preview should contain Kỷ yếu element in DOM');
+    assert.equal(mobileTopAudit.kyYeuHidden, true, '390px preview HsccNavbar must hide Kỷ yếu pill');
+    assert.equal(mobileTopAudit.rightLogoFound, true, '390px preview should contain + Logo phải element in DOM');
+    assert.equal(mobileTopAudit.rightLogoHidden, true, '390px preview HsccNavbar must hide + Logo phải placeholder');
+    assert.equal(mobileTopAudit.orgFound, true, '390px preview should contain navbar-org element in DOM');
+    assert.equal(mobileTopAudit.orgHidden, true, '390px preview HsccNavbar must hide 2-line org text');
+
+    for (const item of mobileTopAudit.topBarItems) {
+      assert.equal(item.visible, true, `390px preview navbar item "${item.name}" must be visible`);
+      assert.ok(
+        item.rect.left >= mobileTopAudit.headerRect.left - 1 &&
+          item.rect.right <= mobileTopAudit.headerRect.right + 1,
+        `390px preview navbar item "${item.name}" clipped outside header: ${JSON.stringify(item.rect)} vs header=${JSON.stringify(mobileTopAudit.headerRect)}`,
+      );
+    }
+    for (let i = 1; i < mobileTopAudit.topBarItems.length; i += 1) {
+      const prev = mobileTopAudit.topBarItems[i - 1];
+      const curr = mobileTopAudit.topBarItems[i];
+      assert.ok(
+        prev.rect.right <= curr.rect.left + 1,
+        `390px preview navbar items collide: ${prev.name} right=${prev.rect.right} > ${curr.name} left=${curr.rect.left}`,
+      );
+    }
+    assert.ok(
+      mobileTopAudit.h1FontSize >= 18 && mobileTopAudit.h1FontSize <= 26,
+      `390px preview Hero H1 should scale via cqi to compact mobile size (18-26px), got ${mobileTopAudit.h1FontSize}px`,
+    );
+
+    await page.waitForTimeout(150);
+    await saveShot(page, '02b-portal-design-mobile-hero.png');
+
+    // 5b. Scroll 390px preview to #speakers (HsccSpeakersGrid): single-column stack + square avatars + sticky navbar
+    const speakersAudit = await page.evaluate(() => {
+      const site = document.querySelector('[data-hscc-site="true"]');
+      const scrollBox = site?.parentElement;
+      const header = site?.querySelector('header');
+      const sec = site?.querySelector('#speakers');
+      if (!site || !scrollBox || !header || !sec) return { found: false };
+
+      const boxRect = scrollBox.getBoundingClientRect();
+      const secRectBefore = sec.getBoundingClientRect();
+      const headerH = header.getBoundingClientRect().height;
+      scrollBox.scrollTop += secRectBefore.top - boxRect.top - headerH;
+
+      const headerRectAfter = header.getBoundingClientRect();
+      const cards = [...sec.querySelectorAll('.grid > div, .grid > a')];
+      const cardMetrics = cards.map((card) => {
+        const r = card.getBoundingClientRect();
+        const avatar = card.firstElementChild;
+        const ar = avatar ? avatar.getBoundingClientRect() : null;
+        return {
+          left: Math.round(r.left * 10) / 10,
+          right: Math.round(r.right * 10) / 10,
+          top: Math.round(r.top * 10) / 10,
+          bottom: Math.round(r.bottom * 10) / 10,
+          width: Math.round(r.width * 10) / 10,
+          height: Math.round(r.height * 10) / 10,
+          avatar: ar
+            ? {
+                width: Math.round(ar.width * 10) / 10,
+                height: Math.round(ar.height * 10) / 10,
+              }
+            : null,
+        };
+      });
+
+      return {
+        found: true,
+        cardCount: cards.length,
+        cardMetrics,
+        stickyTopDelta: Math.abs(headerRectAfter.top - scrollBox.getBoundingClientRect().top),
+        siteScrollWidth: site.scrollWidth,
+        siteClientWidth: site.clientWidth,
+        scrollBoxScrollWidth: scrollBox.scrollWidth,
+        scrollBoxClientWidth: scrollBox.clientWidth,
+      };
+    });
+
+    assert.equal(speakersAudit.found, true, '390px preview #speakers section not found');
+    assert.equal(speakersAudit.cardCount, 6, `Expected 6 speaker cards in 390px preview, got ${speakersAudit.cardCount}`);
+    assert.ok(
+      speakersAudit.stickyTopDelta <= 2,
+      `Sticky navbar must remain pinned at top of 390px preview while scrolled to #speakers, delta=${speakersAudit.stickyTopDelta}px`,
+    );
+    assert.ok(
+      speakersAudit.siteScrollWidth <= speakersAudit.siteClientWidth + 1 &&
+        speakersAudit.scrollBoxScrollWidth <= speakersAudit.scrollBoxClientWidth + 1,
+      `390px preview #speakers overflowed horizontally: ${JSON.stringify(speakersAudit)}`,
+    );
+    for (let i = 0; i < speakersAudit.cardMetrics.length; i += 1) {
+      const card = speakersAudit.cardMetrics[i];
+      assert.ok(
+        card.width >= 280,
+        `390px preview speaker card #${i} must span single column (>=280px), got ${card.width}px`,
+      );
+      if (i > 0) {
+        const prev = speakersAudit.cardMetrics[i - 1];
+        assert.ok(
+          card.top >= prev.bottom - 1,
+          `390px preview speaker card #${i} must stack vertically below card #${i - 1} (top=${card.top} vs prev.bottom=${prev.bottom})`,
+        );
+      }
+      assert.ok(card.avatar, `390px preview speaker card #${i} missing avatar element`);
+      assert.ok(
+        Math.abs(card.avatar.width - card.avatar.height) <= 2,
+        `390px preview speaker #${i} avatar must be square (diff <= 2px), got ${card.avatar.width}x${card.avatar.height}`,
+      );
+      assert.ok(
+        card.avatar.width >= 72 && card.avatar.width <= 92,
+        `390px preview speaker #${i} avatar should be compact ~80px square, got ${card.avatar.width}x${card.avatar.height}`,
+      );
+    }
+
+    await page.waitForTimeout(150);
+    await saveShot(page, '02c-portal-design-mobile-speakers.png');
+
+    // 5c. Scroll 390px preview to #dang-ky (HsccRegistrationSection): wide single-column heading & CTA
+    const regAudit = await page.evaluate(() => {
+      const site = document.querySelector('[data-hscc-site="true"]');
+      const scrollBox = site?.parentElement;
+      const header = site?.querySelector('header');
+      const sec = site?.querySelector('#dang-ky');
+      if (!site || !scrollBox || !header || !sec) return { found: false };
+
+      const boxRect = scrollBox.getBoundingClientRect();
+      const secRectBefore = sec.getBoundingClientRect();
+      const headerH = header.getBoundingClientRect().height;
+      scrollBox.scrollTop += secRectBefore.top - boxRect.top - headerH;
+
+      const h2 = sec.querySelector('h2');
+      const cta = [...sec.querySelectorAll('a, span')].find((el) =>
+        (el.textContent || '').includes('Đăng ký tham dự ngay'),
+      );
+      const h2Rect = h2 ? h2.getBoundingClientRect() : null;
+      const ctaRect = cta ? cta.getBoundingClientRect() : null;
+
+      return {
+        found: true,
+        h2Text: h2 ? (h2.textContent || '').trim() : '',
+        h2Rect: h2Rect
+          ? {
+              width: Math.round(h2Rect.width * 10) / 10,
+              height: Math.round(h2Rect.height * 10) / 10,
+              bottom: Math.round(h2Rect.bottom * 10) / 10,
+            }
+          : null,
+        ctaRect: ctaRect
+          ? {
+              width: Math.round(ctaRect.width * 10) / 10,
+              top: Math.round(ctaRect.top * 10) / 10,
+            }
+          : null,
+        siteScrollWidth: site.scrollWidth,
+        siteClientWidth: site.clientWidth,
+        scrollBoxScrollWidth: scrollBox.scrollWidth,
+        scrollBoxClientWidth: scrollBox.clientWidth,
+      };
+    });
+
+    assert.equal(regAudit.found, true, '390px preview #dang-ky section not found');
+    assert.ok(regAudit.h2Rect, '390px preview #dang-ky heading not found');
+    assert.ok(
+      regAudit.h2Rect.width >= 240,
+      `390px preview #dang-ky heading must span wide single column (>=240px), got ${regAudit.h2Rect.width}px ("${regAudit.h2Text}")`,
+    );
+    assert.ok(
+      regAudit.h2Rect.height <= 120,
+      `390px preview #dang-ky heading should not wrap into narrow 1-word-per-line column, got height=${regAudit.h2Rect.height}px`,
+    );
+    assert.ok(
+      regAudit.ctaRect && regAudit.ctaRect.width >= 240 && regAudit.ctaRect.top > regAudit.h2Rect.bottom,
+      `390px preview #dang-ky CTA should be full-width below heading, got cta=${JSON.stringify(regAudit.ctaRect)} vs h2=${JSON.stringify(regAudit.h2Rect)}`,
+    );
+    assert.ok(
+      regAudit.siteScrollWidth <= regAudit.siteClientWidth + 1 &&
+        regAudit.scrollBoxScrollWidth <= regAudit.scrollBoxClientWidth + 1,
+      `390px preview #dang-ky overflowed horizontally: ${JSON.stringify(regAudit)}`,
+    );
+
+    await page.waitForTimeout(150);
+    await saveShot(page, '02d-portal-design-mobile-registration.png');
+
+    // Switch preview back to Desktop and verify it expands cleanly
+    await previewToggleGroup.getByRole('button', { name: 'Desktop', exact: true }).click();
+    await page.waitForFunction(() => {
+      const site = document.querySelector('[data-hscc-site="true"]');
+      return Boolean(site && site.getBoundingClientRect().width > 500);
+    });
+
     // Mobile viewport check
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(200);
@@ -1707,7 +2021,7 @@ async function testSuite3DesignEditor(browser) {
 
     assertCleanRun('Suite 3 — Simple Element Editor', errs);
     console.log(
-      `✓ Suite 3 passed: Simple Element Editor (/portal/design) — Click-to-Edit Hero H1 focus+live update, royal-navy↔botanical-green switch, Zalo card, DNS guide+verify, save_draft=${draftPatches.length}, publish=1, 0 errors`,
+      `✓ Suite 3 passed: Simple Element Editor (/portal/design) — Click-to-Edit Hero H1 focus+live update, royal-navy↔botanical-green switch, Zalo card, DNS guide+verify, save_draft=${draftPatches.length}, publish=1, 390px Mobile Preview (navbar/speakers 1-col+square avatars/registration wide heading), 0 errors`,
     );
   } finally {
     await context.close();
@@ -2297,6 +2611,40 @@ async function testSuite5PublicMicroSiteAndProxy(browser) {
     await page.waitForTimeout(220);
     await assertNoHorizontalOverflow(page, 'Suite 5A Public HSCC mobile');
     await saveShot(page, '05-public-hscc-mobile.png');
+
+    // Also inspect Public HSCC mobile #speakers & #dang-ky layout
+    await page.locator('#speakers').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(180);
+    const pubMobileSpeakers = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('#speakers .grid > a')];
+      return cards.map((c) => {
+        const r = c.getBoundingClientRect();
+        const ar = c.firstElementChild?.getBoundingClientRect();
+        return {
+          width: Math.round(r.width),
+          top: Math.round(r.top),
+          bottom: Math.round(r.bottom),
+          avatarW: ar ? Math.round(ar.width) : 0,
+          avatarH: ar ? Math.round(ar.height) : 0,
+        };
+      });
+    });
+    assert.equal(pubMobileSpeakers.length, 6, 'Public mobile should render 6 speaker cards');
+    for (let i = 0; i < pubMobileSpeakers.length; i += 1) {
+      assert.ok(pubMobileSpeakers[i].width >= 300, `Public mobile speaker #${i} should be full-width single column, got ${pubMobileSpeakers[i].width}px`);
+      assert.ok(Math.abs(pubMobileSpeakers[i].avatarW - pubMobileSpeakers[i].avatarH) <= 2, `Public mobile speaker #${i} avatar must be square, got ${pubMobileSpeakers[i].avatarW}x${pubMobileSpeakers[i].avatarH}`);
+      if (i > 0) {
+        assert.ok(pubMobileSpeakers[i].top >= pubMobileSpeakers[i - 1].bottom - 1, `Public mobile speaker #${i} must stack vertically`);
+      }
+    }
+    await saveShot(page, '05b-public-hscc-mobile-speakers.png');
+
+    await page.locator('#dang-ky').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(180);
+    const pubMobileRegH2 = await page.locator('#dang-ky h2').boundingBox();
+    assert.ok(pubMobileRegH2 && pubMobileRegH2.width >= 260, `Public mobile #dang-ky heading must be wide single column, got ${JSON.stringify(pubMobileRegH2)}`);
+    await saveShot(page, '05c-public-hscc-mobile-registration.png');
+
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // ─── 5B. Speaker Profile (/e/[slug]/speaker/[speakerId]) ─────────────────

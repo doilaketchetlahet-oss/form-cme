@@ -20,6 +20,8 @@
 }
 
 .hscc-site-root {
+  container-type: inline-size;
+  overflow-x: clip;
   color-scheme: light;
   --hscc-page-bg: #eef8df;
   --hscc-navbar-bg: #8eca7d;
@@ -115,7 +117,7 @@
   position: absolute;
   top: -0.65rem;
   left: 0.5rem;
-  z-index: 45;
+  z-index: 10;
   pointer-events: none;
   opacity: 0;
   transform: translateY(2px);
@@ -132,6 +134,27 @@
   text-transform: none;
   white-space: nowrap;
   box-shadow: 0 4px 12px rgba(2, 132, 199, 0.35);
+}
+
+.hscc-site-root section[data-hscc-editable],
+.hscc-site-root footer[data-hscc-editable] {
+  outline-offset: -3px;
+}
+
+.hscc-site-root section[data-hscc-editable]::after,
+.hscc-site-root footer[data-hscc-editable]::after {
+  top: 0.5rem;
+  left: 0.75rem;
+}
+
+.hscc-site-root header [data-hscc-editable]::after {
+  top: calc(100% + 0.2rem);
+  left: 0;
+}
+
+.hscc-site-root header > div > div:last-child [data-hscc-editable]::after {
+  left: auto;
+  right: 0;
 }
 
 .hscc-site-root [data-hscc-editable]:hover::after,

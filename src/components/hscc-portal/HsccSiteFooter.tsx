@@ -23,20 +23,20 @@ export function HsccSiteFooter({
   return (
     <footer
       {...buildEditableProps("footer-section", editOpts)}
-      className="border-t text-white"
+      className="relative z-0 border-t text-white"
       style={{
         backgroundColor: "var(--hscc-primary)",
         borderColor: "var(--hscc-card-border)",
       }}
     >
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-7 text-sm font-semibold sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-7 text-sm font-semibold @2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:px-6 @5xl:px-8">
         <div>
           <p className="font-bold text-white">{config.footer.orgTitle || eventName}</p>
           {config.footer.contactLine ? (
             <p className="mt-1 text-xs text-white/85">{config.footer.contactLine}</p>
           ) : null}
         </div>
-        <div className="sm:text-right">
+        <div className="@2xl:text-right">
           {config.footer.metaLine ? (
             <p style={{ color: "var(--hscc-selection)" }}>{config.footer.metaLine}</p>
           ) : null}

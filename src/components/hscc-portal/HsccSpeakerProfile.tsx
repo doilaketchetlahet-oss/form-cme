@@ -43,7 +43,7 @@ export function HsccSpeakerProfile({
     <div
       data-lp-root="true"
       data-hscc-site="true"
-      className="hscc-site-root flex min-h-screen flex-col"
+      className="@container hscc-site-root flex min-h-screen flex-col"
       style={themeStyle}
     >
       <HsccNavbar
@@ -55,7 +55,7 @@ export function HsccSpeakerProfile({
 
       <main
         id="main-content"
-        className="hscc-medical-soft-bg flex-1 px-4 py-8 sm:px-6 lg:px-8"
+        className="hscc-medical-soft-bg relative z-0 flex-1 px-4 py-6 @2xl:px-6 @2xl:py-8 @5xl:px-8"
       >
         <div className="mx-auto max-w-5xl">
           <Link
@@ -71,16 +71,16 @@ export function HsccSpeakerProfile({
           </Link>
 
           <section
-            className="mt-8 rounded-2xl border bg-white p-6 shadow-sm sm:p-8"
+            className="mt-6 rounded-2xl border bg-white p-5 shadow-sm @2xl:mt-8 @2xl:p-8"
             style={{
               borderColor: "var(--hscc-card-border)",
               color: "var(--hscc-ink)",
             }}
           >
-            <div className="grid gap-8 md:grid-cols-[180px_1fr] md:items-center">
+            <div className="grid gap-6 @3xl:grid-cols-[180px_1fr] @3xl:items-center @3xl:gap-8">
               {avatarUrl ? (
                 <img
-                  className="h-36 w-36 rounded-2xl object-cover object-top ring-8 sm:h-44 sm:w-44"
+                  className="h-28 w-28 shrink-0 rounded-2xl object-cover object-top ring-8 @2xl:h-44 @2xl:w-44"
                   style={{ ["--tw-ring-color" as string]: "var(--hscc-page-bg)" }}
                   src={avatarUrl}
                   alt={`Ảnh chân dung ${speaker.name}`}
@@ -88,7 +88,7 @@ export function HsccSpeakerProfile({
                 />
               ) : (
                 <div
-                  className="flex h-36 w-36 items-center justify-center rounded-2xl text-4xl font-black text-white ring-8 sm:h-44 sm:w-44"
+                  className="flex h-28 w-28 shrink-0 items-center justify-center rounded-2xl text-3xl font-black text-white ring-8 @2xl:h-44 @2xl:w-44 @2xl:text-4xl"
                   style={{
                     background:
                       "linear-gradient(135deg, var(--hscc-primary) 0%, var(--hscc-primary-dark) 100%)",
@@ -100,22 +100,22 @@ export function HsccSpeakerProfile({
                 </div>
               )}
 
-              <div>
+              <div className="min-w-0">
                 <h1
-                  className="text-balance text-3xl font-black uppercase leading-tight sm:text-5xl"
+                  className="text-balance text-2xl font-black uppercase leading-tight @2xl:text-4xl @4xl:text-5xl"
                   style={{ color: "var(--hscc-crimson)" }}
                 >
                   {speaker.name}
                 </h1>
                 <p
-                  className="mt-4 text-lg font-bold"
+                  className="mt-3 text-base font-bold @2xl:mt-4 @2xl:text-lg"
                   style={{ color: "var(--hscc-primary)" }}
                 >
                   {getSpeakerAffiliation(speaker)}
                 </p>
                 {speaker.bio?.trim() ? (
                   <p
-                    className="mt-4 whitespace-pre-line text-sm font-medium leading-7 sm:text-base"
+                    className="mt-4 whitespace-pre-line text-sm font-medium leading-7 @2xl:text-base"
                     style={{ color: "var(--hscc-ink)" }}
                   >
                     {speaker.bio.trim()}
@@ -137,7 +137,7 @@ export function HsccSpeakerProfile({
                 {chairedGroups.map((group) => (
                   <article
                     key={group.id}
-                    className="grid gap-4 rounded-xl border bg-white p-5 sm:grid-cols-[200px_1fr]"
+                    className="grid gap-4 rounded-xl border bg-white p-4 @2xl:grid-cols-[200px_1fr] @2xl:p-5"
                     style={{ borderColor: "var(--hscc-row-border)" }}
                   >
                     <div className="flex flex-wrap content-start gap-2 text-sm">
@@ -197,7 +197,7 @@ export function HsccSpeakerProfile({
                 assignedSessions.map((session) => (
                   <article
                     key={session.id}
-                    className="grid gap-4 rounded-xl border bg-white p-5 sm:grid-cols-[200px_1fr]"
+                    className="grid gap-4 rounded-xl border bg-white p-4 @2xl:grid-cols-[200px_1fr] @2xl:p-5"
                     style={{ borderColor: "var(--hscc-row-border)" }}
                   >
                     <div className="flex flex-wrap content-start gap-2 text-sm">

@@ -54,7 +54,7 @@ export function HsccPublicSite({
       data-lp-root="true"
       data-hscc-site="true"
       data-event-id={eventId}
-      className="hscc-site-root min-h-screen"
+      className="@container hscc-site-root min-h-screen"
       style={themeStyle}
     >
       {!editMode ? (
@@ -75,7 +75,7 @@ export function HsccPublicSite({
         onSelectElement={onSelectElement}
       />
 
-      <main id="main-content" style={{ backgroundColor: "var(--hscc-page-bg)" }}>
+      <main id="main-content" className="relative z-0" style={{ backgroundColor: "var(--hscc-page-bg)" }}>
         <HsccHero
           config={config}
           editMode={editMode}

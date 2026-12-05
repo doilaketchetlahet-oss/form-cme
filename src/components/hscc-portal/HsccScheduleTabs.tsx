@@ -39,11 +39,11 @@ export function HsccOverviewTables({ sessions }: HsccOverviewTablesProps) {
   if (tables.length === 0) return null;
 
   return (
-    <section id="program-overview" className="scroll-mt-24 px-4 pt-12 sm:px-6 sm:pt-16 lg:px-8">
+    <section id="program-overview" className="scroll-mt-24 px-4 pt-10 @2xl:px-6 @2xl:pt-16 @5xl:px-8">
       <div className="mx-auto max-w-6xl">
         <div className="mx-auto max-w-3xl text-center">
           <h2
-            className="hscc-title text-2xl uppercase leading-tight sm:text-4xl"
+            className="hscc-title text-2xl uppercase leading-tight @2xl:text-4xl"
             style={{ color: "var(--hscc-primary-dark)" }}
           >
             Chương trình tổng thể
@@ -58,14 +58,14 @@ export function HsccOverviewTables({ sessions }: HsccOverviewTablesProps) {
               style={{ borderColor: "var(--hscc-card-border)" }}
             >
               <h3
-                className="px-4 py-3 text-center text-base font-black text-white"
+                className="px-3 py-2.5 text-center text-sm font-black text-white @2xl:px-4 @2xl:py-3 @2xl:text-base"
                 style={{ backgroundColor: "var(--hscc-primary)" }}
               >
                 {formatVietnamDateHeading(table.date)}
               </h3>
               <div className="text-left text-sm">
                 <div
-                  className="grid grid-cols-[6.5rem_1fr] px-3 py-3 text-xs font-black uppercase sm:grid-cols-[9rem_1fr] sm:px-4"
+                  className="flex items-center gap-3 px-3 py-2.5 text-xs font-black uppercase @2xl:grid @2xl:grid-cols-[9rem_1fr] @2xl:px-4 @2xl:py-3"
                   style={{
                     backgroundColor: "var(--hscc-soft-surface)",
                     color: "var(--hscc-primary-dark)",
@@ -78,7 +78,7 @@ export function HsccOverviewTables({ sessions }: HsccOverviewTablesProps) {
                   {table.groups.map((slot) => (
                     <div
                       key={`${table.date}-${slot.time}`}
-                      className="grid gap-2 px-3 py-3 sm:grid-cols-[9rem_1fr] sm:gap-3 sm:px-4"
+                      className="grid gap-2 px-3 py-3 @2xl:grid-cols-[9rem_1fr] @2xl:gap-3 @2xl:px-4"
                       style={{ borderColor: "var(--hscc-row-border)" }}
                     >
                       <div
@@ -87,34 +87,34 @@ export function HsccOverviewTables({ sessions }: HsccOverviewTablesProps) {
                       >
                         {slot.time}
                       </div>
-                      <div style={{ color: "var(--hscc-ink)" }}>
+                      <div className="min-w-0" style={{ color: "var(--hscc-ink)" }}>
                         {slot.sessions.length > 1 ? (
                           <div
                             className={`grid gap-2 ${
                               slot.sessions.length === 2
-                                ? "grid-cols-1 sm:grid-cols-2"
+                                ? "grid-cols-1 @2xl:grid-cols-2"
                                 : slot.sessions.length === 3
-                                  ? "grid-cols-1 sm:grid-cols-3"
-                                  : "grid-cols-2 lg:grid-cols-4"
+                                  ? "grid-cols-1 @2xl:grid-cols-3"
+                                  : "grid-cols-1 @md:grid-cols-2 @5xl:grid-cols-4"
                             }`}
                           >
                             {slot.sessions.map((session) => (
                               <div
                                 key={session.id}
-                                className="flex min-h-full items-center justify-center rounded-lg p-3 text-center font-black leading-5"
+                                className="flex min-h-full min-w-0 items-center justify-center rounded-lg p-3 text-center font-black leading-5"
                                 style={{
                                   backgroundColor: "var(--hscc-overview-cell)",
                                   color: "var(--hscc-ink)",
                                 }}
                               >
-                                <p className="whitespace-pre-line">
+                                <p className="whitespace-pre-line break-words">
                                   {formatOverviewTitle(session.title)}
                                 </p>
                               </div>
                             ))}
                           </div>
                         ) : (
-                          <p className="whitespace-pre-line font-semibold leading-6">
+                          <p className="whitespace-pre-line break-words font-semibold leading-6">
                             {formatOverviewTitle(slot.sessions[0].title)}
                           </p>
                         )}
@@ -209,20 +209,20 @@ export function HsccScheduleTabs({
     dates.length <= 1
       ? "grid-cols-1 max-w-xs"
       : dates.length === 2
-        ? "grid-cols-2 max-w-xl"
-        : "grid-cols-2 sm:grid-cols-3 max-w-2xl";
+        ? "grid-cols-1 @2xl:grid-cols-2 max-w-xl"
+        : "grid-cols-1 @2xl:grid-cols-3 max-w-2xl";
 
   return (
-    <section id="schedule" className="scroll-mt-24 px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+    <section id="schedule" className="scroll-mt-24 px-4 py-10 @2xl:px-6 @2xl:py-16 @5xl:px-8">
       <div className="mx-auto max-w-6xl">
         <div
           {...buildEditableProps("program-header", editOpts)}
-          className="flex flex-col gap-3 border-b pb-5 sm:flex-row sm:items-end sm:justify-between"
+          className="flex flex-col gap-2 border-b pb-5 @2xl:flex-row @2xl:items-end @2xl:justify-between"
           style={{ borderColor: "var(--hscc-card-border)" }}
         >
-          <div>
+          <div className="min-w-0">
             <h2
-              className="hscc-title text-2xl uppercase leading-tight sm:text-4xl"
+              className="hscc-title text-2xl uppercase leading-tight @2xl:text-4xl"
               style={{ color: "var(--hscc-primary-dark)" }}
             >
               Chương trình chi tiết hội nghị
@@ -231,7 +231,10 @@ export function HsccScheduleTabs({
               {formatVietnamDateRange(conferenceStartDate, conferenceEndDate)}
             </p>
           </div>
-          <p className="text-sm font-bold tabular-nums" style={{ color: "var(--hscc-primary-dark)" }}>
+          <p
+            className="shrink-0 whitespace-nowrap text-sm font-bold tabular-nums"
+            style={{ color: "var(--hscc-primary-dark)" }}
+          >
             {visibleTabs.length} phiên
           </p>
         </div>
@@ -257,7 +260,7 @@ export function HsccScheduleTabs({
                         setSelectedDate(date);
                         setSelectedTabId(tabs.find((tab) => tab.date === date)?.id ?? "");
                       }}
-                      className="rounded-lg border px-3 py-3 text-center text-sm font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 sm:px-5"
+                      className="rounded-lg border px-3 py-2.5 text-center text-sm font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:px-5 @2xl:py-3"
                       style={{
                         backgroundColor: selected ? "var(--hscc-primary)" : "#ffffff",
                         borderColor: selected ? "var(--hscc-primary)" : "var(--hscc-card-border)",
@@ -281,7 +284,7 @@ export function HsccScheduleTabs({
 
             {/* Scrollable WAI-ARIA Tablist */}
             <div
-              className="-mx-4 mt-6 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0"
+              className="-mx-4 mt-6 overflow-x-auto px-4 pb-2 @2xl:mx-0 @2xl:px-0"
               role="tablist"
               aria-label="Chọn phiên hội nghị"
             >
@@ -302,7 +305,7 @@ export function HsccScheduleTabs({
                       tabIndex={selected ? 0 : -1}
                       onClick={() => setSelectedTabId(tab.id)}
                       onKeyDown={(event) => handleKeyDown(event, index)}
-                      className="flex min-h-28 min-w-[12.5rem] flex-col rounded-xl border px-4 py-3 text-left text-sm font-black leading-snug transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2"
+                      className="flex min-h-24 min-w-[11.5rem] max-w-[15rem] shrink-0 flex-col rounded-xl border px-3.5 py-3 text-left text-sm font-black leading-snug transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:min-h-28 @2xl:min-w-[12.5rem] @2xl:max-w-none @2xl:px-4"
                       style={{
                         backgroundColor: selected ? "var(--hscc-primary)" : "#ffffff",
                         borderColor: selected ? "var(--hscc-primary)" : "var(--hscc-card-border)",
@@ -342,7 +345,7 @@ export function HsccScheduleTabs({
                 visibleTabs.findIndex((tab) => tab.id === activeTab?.id),
               )}`}
               tabIndex={0}
-              className="mt-6 rounded-2xl border bg-white p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 sm:p-6"
+              className="mt-6 rounded-2xl border bg-white p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:p-6"
               style={{
                 borderColor: "var(--hscc-card-border)",
                 color: "var(--hscc-ink)",
@@ -351,12 +354,12 @@ export function HsccScheduleTabs({
               {activeTab ? (
                 <div>
                   <div
-                    className="grid gap-4 border-b pb-5 lg:grid-cols-[1fr_auto] lg:items-start"
+                    className="grid gap-4 border-b pb-5 @4xl:grid-cols-[1fr_auto] @4xl:items-start"
                     style={{ borderColor: "var(--hscc-row-border)" }}
                   >
-                    <div>
+                    <div className="min-w-0">
                       <h3
-                        className="text-xl font-black uppercase leading-tight sm:text-3xl"
+                        className="text-xl font-black uppercase leading-tight @2xl:text-3xl"
                         style={{ color: "var(--hscc-crimson)" }}
                       >
                         {activeTab.label}
@@ -462,7 +465,7 @@ export function HsccScheduleTabs({
                                   style={{ color: "var(--hscc-primary)" }}
                                   aria-hidden="true"
                                 />
-                                <h4 className="text-sm font-black leading-6 sm:text-base">
+                                <h4 className="text-sm font-black leading-6 @2xl:text-base">
                                   {session.title}
                                 </h4>
                               </li>
@@ -485,22 +488,22 @@ export function HsccScheduleTabs({
                               </li>
                             ) : null}
                             <li
-                              className={`grid gap-3 py-4 sm:py-5 ${
-                                sessionHasTime ? "sm:grid-cols-[8.5rem_1fr]" : ""
+                              className={`grid gap-2 py-4 @2xl:gap-3 @2xl:py-5 ${
+                                sessionHasTime ? "@2xl:grid-cols-[8.5rem_1fr]" : ""
                               }`}
                               style={{ borderColor: "var(--hscc-row-border)" }}
                             >
                               {sessionHasTime ? (
                                 <time
-                                  className="text-base font-black tabular-nums"
+                                  className="text-sm font-black tabular-nums @2xl:text-base"
                                   style={{ color: "var(--hscc-crimson)" }}
                                 >
                                   {session.time.trim()}
                                 </time>
                               ) : null}
-                              <div>
+                              <div className="min-w-0">
                                 <h4
-                                  className="whitespace-pre-line text-base font-black leading-snug sm:text-lg"
+                                  className="whitespace-pre-line break-words text-base font-black leading-snug @2xl:text-lg"
                                   style={{ color: "var(--hscc-ink)" }}
                                 >
                                   {session.title}

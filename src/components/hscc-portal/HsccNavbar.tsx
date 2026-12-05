@@ -55,15 +55,15 @@ export function HsccNavbar({
 
   return (
     <header
-      className="sticky top-0 z-40 border-b shadow-sm backdrop-blur"
+      className="sticky top-0 z-30 border-b shadow-sm backdrop-blur"
       style={{
         backgroundColor: "color-mix(in srgb, var(--hscc-navbar-bg) 95%, transparent)",
         borderColor: "var(--hscc-navbar-border)",
       }}
     >
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 @2xl:gap-3 @2xl:px-6 @5xl:px-8">
         {/* Left: Organization Logo + 2-line Org Name */}
-        <div className="flex min-w-0 shrink-0 items-center gap-2.5 sm:flex-1 sm:gap-3">
+        <div className="flex min-w-0 shrink-0 items-center gap-2 @4xl:flex-1 @4xl:gap-3">
           <div
             {...buildEditableProps("navbar-logos", editOpts)}
             className="shrink-0"
@@ -76,7 +76,7 @@ export function HsccNavbar({
                 className="block"
               >
                 <img
-                  className="h-10 w-10 shrink-0 rounded-lg object-contain sm:h-14 sm:w-14"
+                  className="h-9 w-9 shrink-0 rounded-lg object-contain @2xl:h-11 @2xl:w-11 @5xl:h-14 @5xl:w-14"
                   src={leftLogoUrl}
                   alt={config.navbar.orgNameLine1 || "Logo đơn vị tổ chức"}
                 />
@@ -86,10 +86,10 @@ export function HsccNavbar({
                 href={homeHref}
                 onClick={(e) => handleNavClick(e, "navbar-logos")}
                 aria-label="Trang chủ hội nghị"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/85 shadow-sm sm:h-12 sm:w-12"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/85 shadow-sm @2xl:h-11 @2xl:w-11 @5xl:h-12 @5xl:w-12"
                 style={{ color: "var(--hscc-primary)" }}
               >
-                <Stethoscope className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+                <Stethoscope className="h-5 w-5 @5xl:h-6 @5xl:w-6" aria-hidden="true" />
               </Link>
             )}
           </div>
@@ -97,7 +97,7 @@ export function HsccNavbar({
           <Link
             href={homeHref}
             {...buildEditableProps("navbar-org", editOpts)}
-            className="hidden min-w-0 sm:block"
+            className="hidden min-w-0 @4xl:block"
             style={{ color: "var(--hscc-blue)" }}
           >
             <span className="block truncate text-xs font-black uppercase leading-snug">
@@ -113,16 +113,16 @@ export function HsccNavbar({
 
         {/* Center: Primary Navigation Pills */}
         <nav
-          className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-black uppercase sm:shrink-0 sm:flex-nowrap sm:gap-2 sm:text-xs"
+          className="flex min-w-0 items-center justify-center gap-1.5 text-[11px] font-black uppercase @2xl:shrink-0 @2xl:flex-nowrap @2xl:gap-2 @5xl:text-xs"
           style={{ color: "var(--hscc-primary-dark)" }}
           aria-label="Điều hướng chính"
         >
           <div
             {...buildEditableProps("navbar-links", editOpts)}
-            className="flex items-center gap-1.5 sm:gap-2"
+            className="flex items-center gap-1.5 @2xl:gap-2"
           >
             <a
-              className="whitespace-nowrap rounded-full bg-white/75 px-2.5 py-1.5 transition hover:bg-white focus:outline-none focus-visible:ring-2 sm:px-4 sm:py-2"
+              className="whitespace-nowrap rounded-full bg-white/75 px-2.5 py-1.5 transition hover:bg-white focus:outline-none focus-visible:ring-2 @2xl:px-3.5 @2xl:py-2 @5xl:px-4"
               style={{ color: "var(--hscc-primary-dark)" }}
               href={scheduleHref}
               onClick={(e) => handleNavClick(e, "navbar-links")}
@@ -133,7 +133,7 @@ export function HsccNavbar({
             {proceedingsHref ? (
               isProceedingsExternal ? (
                 <a
-                  className="hidden items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 sm:inline-flex sm:px-4 sm:py-2"
+                  className="hidden items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 @2xl:inline-flex @2xl:px-3.5 @2xl:py-2 @5xl:px-4"
                   style={{ backgroundColor: "var(--hscc-primary-dark)" }}
                   href={proceedingsHref}
                   target="_blank"
@@ -146,7 +146,7 @@ export function HsccNavbar({
                 </a>
               ) : (
                 <Link
-                  className="hidden items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 sm:inline-flex sm:px-4 sm:py-2"
+                  className="hidden items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 @2xl:inline-flex @2xl:px-3.5 @2xl:py-2 @5xl:px-4"
                   style={{ backgroundColor: "var(--hscc-primary-dark)" }}
                   href={proceedingsHref}
                   onClick={(e) => handleNavClick(e, "navbar-links")}
@@ -157,7 +157,7 @@ export function HsccNavbar({
               )
             ) : editMode ? (
               <span
-                className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-dashed border-white/80 px-2.5 py-1.5 text-white/90 sm:inline-flex sm:px-3.5 sm:py-2"
+                className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-dashed border-white/80 px-2.5 py-1.5 text-white/90 @2xl:inline-flex @2xl:px-3.5 @2xl:py-2"
                 style={{ backgroundColor: "color-mix(in srgb, var(--hscc-primary-dark) 70%, transparent)" }}
               >
                 <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -170,7 +170,7 @@ export function HsccNavbar({
             {reg.href ? (
               reg.isExternal ? (
                 <a
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 sm:px-4 sm:py-2"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 @2xl:px-3.5 @2xl:py-2 @5xl:px-4"
                   style={{ backgroundColor: "var(--hscc-cta)" }}
                   href={reg.href}
                   target="_blank"
@@ -183,7 +183,7 @@ export function HsccNavbar({
                 </a>
               ) : reg.href.startsWith("#") ? (
                 <a
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 sm:px-4 sm:py-2"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 @2xl:px-3.5 @2xl:py-2 @5xl:px-4"
                   style={{ backgroundColor: "var(--hscc-cta)" }}
                   href={onSubpage ? `${homeHref}${reg.href}` : reg.href}
                   onClick={(e) => handleNavClick(e, "navbar-cta")}
@@ -193,7 +193,7 @@ export function HsccNavbar({
                 </a>
               ) : (
                 <Link
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 sm:px-4 sm:py-2"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 @2xl:px-3.5 @2xl:py-2 @5xl:px-4"
                   style={{ backgroundColor: "var(--hscc-cta)" }}
                   href={reg.href}
                   onClick={(e) => handleNavClick(e, "navbar-cta")}
@@ -204,7 +204,7 @@ export function HsccNavbar({
               )
             ) : (
               <span
-                className="inline-flex cursor-not-allowed items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white/90 opacity-65 sm:px-4 sm:py-2"
+                className="inline-flex cursor-not-allowed items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white/90 opacity-65 @2xl:px-3.5 @2xl:py-2 @5xl:px-4"
                 style={{ backgroundColor: "var(--hscc-cta)" }}
                 role="link"
                 aria-disabled="true"
@@ -218,11 +218,11 @@ export function HsccNavbar({
         </nav>
 
         {/* Right: Partner Logo + Mobile Menu Toggle */}
-        <div className="flex min-w-0 shrink-0 items-center justify-end gap-2 sm:flex-1">
+        <div className="flex min-w-0 shrink-0 items-center justify-end gap-2 @4xl:flex-1">
           {rightLogoUrl ? (
-            <div {...buildEditableProps("navbar-logos", editOpts)} className="hidden shrink-0 sm:block">
+            <div {...buildEditableProps("navbar-logos", editOpts)} className="hidden shrink-0 @2xl:block">
               <img
-                className="h-10 w-10 shrink-0 rounded-lg object-contain sm:h-14 sm:w-14"
+                className="h-11 w-11 shrink-0 rounded-lg object-contain @5xl:h-14 @5xl:w-14"
                 src={rightLogoUrl}
                 alt="Logo đơn vị đồng tổ chức"
               />
@@ -230,7 +230,7 @@ export function HsccNavbar({
           ) : editMode ? (
             <div
               {...buildEditableProps("navbar-logos", editOpts)}
-              className="hidden h-11 items-center rounded-lg border border-dashed border-white/80 bg-white/35 px-2.5 text-[10px] font-bold uppercase sm:inline-flex"
+              className="hidden h-10 items-center whitespace-nowrap rounded-lg border border-dashed border-white/80 bg-white/35 px-2.5 text-[10px] font-bold uppercase @2xl:inline-flex @5xl:h-11"
               style={{ color: "var(--hscc-primary-dark)" }}
             >
               + Logo phải
@@ -242,7 +242,7 @@ export function HsccNavbar({
             aria-label={mobileMenuOpen ? "Đóng menu" : "Mở menu điều hướng"}
             aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen((open) => !open)}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/75 transition hover:bg-white sm:hidden"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/75 transition hover:bg-white @2xl:hidden"
             style={{ color: "var(--hscc-primary-dark)" }}
           >
             {mobileMenuOpen ? (
@@ -257,13 +257,17 @@ export function HsccNavbar({
       {/* Mobile Dropdown Menu */}
       {mobileMenuOpen ? (
         <div
-          className="border-t px-4 py-3 sm:hidden"
+          className="border-t px-4 py-3 @2xl:hidden"
           style={{
             backgroundColor: "var(--hscc-soft-surface)",
             borderColor: "var(--hscc-card-border)",
           }}
         >
-          <p className="text-xs font-black uppercase leading-snug" style={{ color: "var(--hscc-blue)" }}>
+          <p
+            {...buildEditableProps("navbar-org", editOpts)}
+            className="text-xs font-black uppercase leading-snug"
+            style={{ color: "var(--hscc-blue)" }}
+          >
             {config.navbar.orgNameLine1}
             {config.navbar.orgNameLine2 ? ` — ${config.navbar.orgNameLine2}` : ""}
           </p>

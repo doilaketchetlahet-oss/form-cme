@@ -53,17 +53,17 @@ export function HsccSpeakersGrid({
     <section
       id="speakers"
       {...buildEditableProps("speakers-section", editOpts)}
-      className="relative scroll-mt-24 overflow-hidden px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+      className="relative scroll-mt-24 overflow-hidden px-4 py-10 @2xl:px-6 @2xl:py-16 @5xl:px-8"
     >
       <div className="hscc-hex-accent absolute right-3 top-10 h-64 w-52" aria-hidden="true" />
       <div className="relative mx-auto max-w-6xl">
         <div
-          className="flex flex-col gap-2 border-b pb-5 sm:flex-row sm:items-end sm:justify-between"
+          className="flex flex-col gap-2 border-b pb-5 @xl:flex-row @xl:items-end @xl:justify-between"
           style={{ borderColor: "var(--hscc-card-border)" }}
         >
-          <div>
+          <div className="min-w-0">
             <h2
-              className="hscc-title text-2xl uppercase leading-tight sm:text-4xl"
+              className="hscc-title text-2xl uppercase leading-tight @2xl:text-4xl"
               style={{ color: "var(--hscc-primary-dark)" }}
             >
               Chủ tọa &amp; Báo cáo viên
@@ -72,13 +72,16 @@ export function HsccSpeakersGrid({
               Các chuyên gia tham gia chủ tọa và báo cáo khoa học tại hội nghị.
             </p>
           </div>
-          <p className="text-sm font-bold tabular-nums" style={{ color: "var(--hscc-primary-dark)" }}>
+          <p
+            className="shrink-0 whitespace-nowrap text-sm font-bold tabular-nums"
+            style={{ color: "var(--hscc-primary-dark)" }}
+          >
             {visibleSpeakers.length} chuyên gia
           </p>
         </div>
 
         {visibleSpeakers.length > 0 ? (
-          <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="mt-8 grid grid-cols-1 gap-4 @xl:grid-cols-2 @4xl:grid-cols-3 @5xl:grid-cols-4">
             {visibleSpeakers.map((speaker) => {
               const avatarUrl = sanitizeHsccImageUrl(speaker.avatarUrl, "");
               const roles = rolesMap.get(speaker.id);
@@ -91,7 +94,7 @@ export function HsccSpeakersGrid({
                 <>
                   {avatarUrl ? (
                     <img
-                      className="mx-auto h-40 w-full rounded-xl object-cover object-top sm:h-44"
+                      className="h-20 w-20 shrink-0 rounded-xl object-cover object-top @xl:mx-auto @xl:h-28 @xl:w-28 @5xl:h-32 @5xl:w-32"
                       src={avatarUrl}
                       alt={`Ảnh chân dung ${speaker.name}`}
                       loading="lazy"
@@ -99,7 +102,7 @@ export function HsccSpeakersGrid({
                     />
                   ) : (
                     <div
-                      className="mx-auto flex h-40 w-full items-center justify-center rounded-xl text-3xl font-black text-white sm:h-44"
+                      className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl text-xl font-black text-white @xl:mx-auto @xl:h-28 @xl:w-28 @xl:text-2xl @5xl:h-32 @5xl:w-32 @5xl:text-3xl"
                       style={{
                         background:
                           "linear-gradient(135deg, var(--hscc-primary) 0%, var(--hscc-primary-dark) 100%)",
@@ -110,44 +113,46 @@ export function HsccSpeakersGrid({
                     </div>
                   )}
 
-                  <h3
-                    className="mt-3 text-sm font-black leading-snug"
-                    style={{ color: "var(--hscc-ink)" }}
-                  >
-                    {speaker.name}
-                  </h3>
-                  <p
-                    className="mt-1 line-clamp-2 text-xs font-semibold leading-snug"
-                    style={{ color: "var(--hscc-muted)" }}
-                  >
-                    {getSpeakerAffiliation(speaker)}
-                  </p>
+                  <div className="min-w-0 flex-1 @xl:mt-3 @xl:w-full">
+                    <h3
+                      className="text-sm font-black leading-snug"
+                      style={{ color: "var(--hscc-ink)" }}
+                    >
+                      {speaker.name}
+                    </h3>
+                    <p
+                      className="mt-1 line-clamp-2 text-xs font-semibold leading-snug"
+                      style={{ color: "var(--hscc-muted)" }}
+                    >
+                      {getSpeakerAffiliation(speaker)}
+                    </p>
 
-                  {roles && (roles.isReporter || roles.chairedGroups.length > 0) ? (
-                    <div className="mt-3 flex flex-wrap justify-center gap-1.5 text-[11px] font-bold">
-                      {roles.chairedGroups.length > 0 ? (
-                        <span
-                          className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5"
-                          style={{
-                            backgroundColor: "var(--hscc-soft-surface)",
-                            color: "var(--hscc-primary-dark)",
-                          }}
-                        >
-                          <UsersRound className="h-3 w-3 text-[#ef8b22]" aria-hidden="true" />
-                          Chủ tọa
-                        </span>
-                      ) : null}
-                      {roles.isReporter ? (
-                        <span
-                          className="inline-flex items-center gap-1 rounded-full bg-[#fff6dc] px-2.5 py-0.5"
-                          style={{ color: "var(--hscc-crimson)" }}
-                        >
-                          <MicVocal className="h-3 w-3" aria-hidden="true" />
-                          {roles.talkCount} báo cáo
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : null}
+                    {roles && (roles.isReporter || roles.chairedGroups.length > 0) ? (
+                      <div className="mt-2 flex flex-wrap justify-start gap-1.5 text-[11px] font-bold @xl:mt-3 @xl:justify-center">
+                        {roles.chairedGroups.length > 0 ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5"
+                            style={{
+                              backgroundColor: "var(--hscc-soft-surface)",
+                              color: "var(--hscc-primary-dark)",
+                            }}
+                          >
+                            <UsersRound className="h-3 w-3 text-[#ef8b22]" aria-hidden="true" />
+                            Chủ tọa
+                          </span>
+                        ) : null}
+                        {roles.isReporter ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full bg-[#fff6dc] px-2.5 py-0.5"
+                            style={{ color: "var(--hscc-crimson)" }}
+                          >
+                            <MicVocal className="h-3 w-3" aria-hidden="true" />
+                            {roles.talkCount} báo cáo
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
                 </>
               );
 
@@ -155,7 +160,7 @@ export function HsccSpeakersGrid({
                 return (
                   <div
                     key={speaker.id}
-                    className="rounded-2xl border bg-white p-3.5 text-center shadow-sm"
+                    className="flex items-center gap-3.5 rounded-2xl border bg-white p-3.5 text-left shadow-sm @xl:flex-col @xl:items-center @xl:gap-0 @xl:p-4 @xl:text-center"
                     style={{ borderColor: "var(--hscc-card-border)" }}
                   >
                     {cardContent}
@@ -167,7 +172,7 @@ export function HsccSpeakersGrid({
                 <Link
                   key={speaker.id}
                   href={href}
-                  className="group rounded-2xl border bg-white p-3.5 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2"
+                  className="group flex items-center gap-3.5 rounded-2xl border bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @xl:flex-col @xl:items-center @xl:gap-0 @xl:p-4 @xl:text-center"
                   style={{ borderColor: "var(--hscc-card-border)" }}
                 >
                   {cardContent}

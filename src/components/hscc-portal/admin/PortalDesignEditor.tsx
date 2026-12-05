@@ -2595,13 +2595,13 @@ export function PortalDesignEditor() {
             </div>
 
             {/* Preview Viewport */}
-            <div className="bg-slate-200/75 p-2.5 sm:p-3">
+            <div className="isolate bg-slate-200/75 p-2.5 sm:p-3">
               <div
-                className={`mx-auto overflow-hidden rounded-lg border border-slate-300 bg-white shadow-md transition-all duration-200 ${
+                className={`mx-auto overflow-hidden rounded-lg border border-slate-300 bg-white shadow-md transition-[width] duration-200 ${
                   previewDevice === "mobile" ? "w-[390px] max-w-full" : "w-full"
                 }`}
               >
-                <div className="max-h-[calc(100dvh-13rem)] overflow-y-auto overflow-x-hidden">
+                <div className="relative max-h-[calc(100dvh-13rem)] w-full overflow-y-auto overflow-x-hidden">
                   <HsccPublicSite
                     eventId={eventId}
                     eventSlug={effectiveSlug || data.event.slug || ""}

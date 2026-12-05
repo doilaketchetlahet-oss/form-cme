@@ -48,16 +48,16 @@ export function HsccRegistrationSection({
     <section
       id="dang-ky"
       {...buildEditableProps("registration-section", editOpts)}
-      className="scroll-mt-24 px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+      className="scroll-mt-24 px-4 py-10 @2xl:px-6 @2xl:py-16 @5xl:px-8"
       style={{ backgroundColor: "var(--hscc-soft-surface)" }}
     >
       <div className="mx-auto max-w-6xl">
         <div
-          className="rounded-3xl border bg-white p-6 shadow-sm sm:p-8 lg:p-10"
+          className="rounded-2xl border bg-white p-5 shadow-sm @2xl:rounded-3xl @2xl:p-8 @4xl:p-10"
           style={{ borderColor: "var(--hscc-card-border)" }}
         >
-          <div className={isInlineEmbedded ? "max-w-3xl" : "grid gap-8 lg:grid-cols-[1fr_auto] lg:items-center"}>
-            <div>
+          <div className={isInlineEmbedded ? "max-w-3xl" : "grid grid-cols-1 gap-6 @4xl:grid-cols-[1fr_auto] @4xl:items-center @4xl:gap-8"}>
+            <div className="min-w-0">
               <p
                 className="text-xs font-black uppercase tracking-wider"
                 style={{ color: "var(--hscc-primary)" }}
@@ -65,14 +65,14 @@ export function HsccRegistrationSection({
                 Đăng ký tham dự
               </p>
               <h2
-                className="hscc-title mt-2 text-balance text-2xl uppercase leading-tight sm:text-3xl"
+                className="hscc-title mt-2 text-balance text-2xl uppercase leading-tight @2xl:text-3xl"
                 style={{ color: "var(--hscc-primary-dark)" }}
               >
                 {config.registration.sectionTitle || "Đăng ký tham dự hội nghị"}
               </h2>
               {config.registration.sectionSubtitle ? (
                 <p
-                  className="mt-3 max-w-2xl whitespace-pre-line text-sm font-medium leading-7 sm:text-base"
+                  className="mt-3 max-w-2xl whitespace-pre-line text-sm font-medium leading-6 @2xl:text-base @2xl:leading-7"
                   style={{ color: "var(--hscc-ink)" }}
                 >
                   {config.registration.sectionSubtitle}
@@ -80,7 +80,7 @@ export function HsccRegistrationSection({
               ) : null}
 
               <div
-                className="mt-5 flex flex-col gap-2.5 text-sm font-semibold sm:flex-row sm:flex-wrap sm:gap-x-5"
+                className="mt-5 flex flex-col gap-2.5 text-sm font-semibold @2xl:flex-row @2xl:flex-wrap @2xl:gap-x-5"
                 style={{ color: "var(--hscc-muted)" }}
               >
                 <span className="inline-flex items-center gap-2">
@@ -132,14 +132,14 @@ export function HsccRegistrationSection({
                           onSelectElement?.("registration-section");
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 transition hover:opacity-80"
+                      className="inline-flex max-w-full items-center gap-1.5 break-all rounded-full border px-3.5 py-1.5 transition hover:opacity-80"
                       style={{
                         borderColor: "var(--hscc-card-border)",
                         backgroundColor: "var(--hscc-soft-surface)",
                         color: "var(--hscc-primary-dark)",
                       }}
                     >
-                      <Mail className="h-3.5 w-3.5 text-[#ef8b22]" aria-hidden="true" />
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-[#ef8b22]" aria-hidden="true" />
                       {config.registration.email}
                     </a>
                   ) : null}
@@ -148,7 +148,7 @@ export function HsccRegistrationSection({
             </div>
 
             {!isInlineEmbedded ? (
-              <div className="flex flex-col gap-3 sm:flex-row lg:flex-col">
+              <div className="flex flex-col gap-3 @2xl:flex-row @4xl:flex-col">
                 {ctaHref ? (
                   regLink.isExternal ? (
                     <a
@@ -162,11 +162,11 @@ export function HsccRegistrationSection({
                           onSelectElement?.("registration-section");
                         }
                       }}
-                      className="inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2"
+                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:w-auto @2xl:px-7"
                       style={{ backgroundColor: "var(--hscc-cta)" }}
                     >
                       {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                     </a>
                   ) : (
                     <Link
@@ -178,16 +178,16 @@ export function HsccRegistrationSection({
                           onSelectElement?.("registration-section");
                         }
                       }}
-                      className="inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2"
+                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:w-auto @2xl:px-7"
                       style={{ backgroundColor: "var(--hscc-cta)" }}
                     >
                       {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                     </Link>
                   )
                 ) : (
                   <span
-                    className="inline-flex h-12 cursor-not-allowed items-center justify-center gap-2 rounded-full px-7 text-sm font-black uppercase text-white opacity-60"
+                    className="inline-flex h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white opacity-60 @2xl:w-auto @2xl:px-7"
                     style={{ backgroundColor: "var(--hscc-cta)" }}
                   >
                     {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
@@ -199,7 +199,7 @@ export function HsccRegistrationSection({
 
           {isInlineEmbedded && primarySurvey ? (
             <div
-              className="mt-8 border-t pt-6"
+              className="mt-6 min-w-0 overflow-x-clip border-t pt-5 @2xl:mt-8 @2xl:pt-6"
               style={{ borderColor: "var(--hscc-row-border)" }}
               onClick={(e) => {
                 if (editMode) {

@@ -44,9 +44,9 @@ export function HsccSponsorsSection({
       style={{ borderColor: "var(--hscc-row-border)" }}
     >
       {config.sponsors.heading && (items.length > 0 || !bannerUrl) ? (
-        <div className="mx-auto max-w-6xl px-4 pt-10 text-center sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 pt-8 text-center @2xl:px-6 @2xl:pt-10 @5xl:px-8">
           <h2
-            className="hscc-title text-xl uppercase leading-tight sm:text-3xl"
+            className="hscc-title text-xl uppercase leading-tight @2xl:text-3xl"
             style={{ color: "var(--hscc-primary-dark)" }}
           >
             {config.sponsors.heading}
@@ -67,8 +67,8 @@ export function HsccSponsorsSection({
       ) : null}
 
       {items.length > 0 ? (
-        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+        <div className="mx-auto max-w-6xl px-4 py-8 @2xl:px-6 @2xl:py-10 @5xl:px-8">
+          <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @2xl:gap-4 @3xl:grid-cols-4">
             {items.map((item) => {
               const logoUrl = sanitizeHsccImageUrl(item.logoUrl, "");
               const websiteUrl = sanitizeHsccUrl(item.websiteUrl);

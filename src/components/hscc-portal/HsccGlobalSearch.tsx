@@ -69,7 +69,7 @@ export function HsccGlobalSearch({
   };
 
   return (
-    <section className="px-4 pt-10 sm:px-6 lg:px-8">
+    <section className="px-4 pt-8 @2xl:px-6 @2xl:pt-10 @5xl:px-8">
       <div className="mx-auto max-w-2xl text-center">
         <label
           className="block text-sm font-black uppercase"
@@ -81,13 +81,13 @@ export function HsccGlobalSearch({
         <div className="relative mt-3">
           {pendingSpeakerId ? (
             <LoaderCircle
-              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 animate-spin"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin @2xl:left-4 @2xl:h-5 @2xl:w-5"
               style={{ color: "var(--hscc-primary)" }}
               aria-hidden="true"
             />
           ) : (
             <Search
-              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 @2xl:left-4 @2xl:h-5 @2xl:w-5"
               style={{ color: "var(--hscc-primary)" }}
               aria-hidden="true"
             />
@@ -96,7 +96,7 @@ export function HsccGlobalSearch({
             id="hscc-speaker-search"
             aria-label="Tìm tên chủ tọa hoặc báo cáo viên"
             aria-busy={Boolean(pendingSpeakerId)}
-            className="h-14 w-full rounded-2xl border bg-white pl-12 pr-28 text-base font-bold shadow-sm outline-none transition focus:ring-2 focus:ring-[#ef8b22]/30 disabled:cursor-wait"
+            className={`h-12 w-full rounded-2xl border bg-white pl-10 ${pendingSpeakerId ? "pr-24" : "pr-4"} text-sm font-bold shadow-sm outline-none transition focus:ring-2 focus:ring-[#ef8b22]/30 disabled:cursor-wait @2xl:h-14 @2xl:pl-12 @2xl:text-base`}
             style={{
               borderColor: "var(--hscc-card-border)",
               color: "var(--hscc-ink)",

@@ -76,7 +76,7 @@ function HeroCountdown({
   return (
     <div
       {...buildEditableProps("hero-countdown", { editMode, activeElement, onSelectElement })}
-      className="mx-auto mt-6 max-w-md rounded-2xl border bg-white/90 px-4 py-3.5 shadow-sm backdrop-blur-sm"
+      className="mx-auto mt-5 max-w-md rounded-2xl border bg-white/90 px-3 py-3 shadow-sm backdrop-blur-sm @2xl:mt-6 @2xl:px-4 @2xl:py-3.5"
       style={{ borderColor: "var(--hscc-card-border)" }}
     >
       <p
@@ -85,7 +85,7 @@ function HeroCountdown({
       >
         Đếm ngược tới ngày khai mạc
       </p>
-      <div className="mt-2.5 grid grid-cols-4 gap-2">
+      <div className="mt-2.5 grid grid-cols-4 gap-1.5 @2xl:gap-2">
         {cells.map((cell) => (
           <div
             key={cell.label}
@@ -97,7 +97,7 @@ function HeroCountdown({
           >
             <div
               suppressHydrationWarning
-              className="text-xl font-black leading-none tabular-nums sm:text-2xl"
+              className="text-lg font-black leading-none tabular-nums @md:text-xl @2xl:text-2xl"
               style={{ color: "var(--hscc-crimson)" }}
             >
               {cell.value}
@@ -145,13 +145,13 @@ export function HsccHero({
     >
       {/* Top Hero Banner Image */}
       <div
-        className="absolute inset-x-0 top-0 -z-30 h-[55%] bg-cover bg-center sm:h-[60%] lg:h-[64%]"
+        className="absolute inset-x-0 top-0 -z-30 h-[50%] bg-cover bg-center @2xl:h-[60%] @5xl:h-[64%]"
         style={{ backgroundImage: `url("${heroBgUrl.replace(/"/g, "%22")}")` }}
         aria-hidden="true"
       />
       {/* Botanical Translucent Fade Layers */}
       <div
-        className="pointer-events-none absolute inset-x-0 top-0 -z-20 h-[61%] sm:h-[66%]"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-20 h-[56%] @2xl:h-[66%]"
         style={{
           background:
             "linear-gradient(180deg, color-mix(in srgb, var(--hscc-navbar-bg) 36%, transparent) 0%, color-mix(in srgb, var(--hscc-navbar-bg) 8%, transparent) 42%, color-mix(in srgb, var(--hscc-page-bg) 86%, transparent) 100%)",
@@ -180,12 +180,12 @@ export function HsccHero({
       />
 
       {/* Centered Bottom-Anchored Conference Title Block */}
-      <div className="mx-auto flex min-h-[600px] max-w-6xl flex-col justify-end px-4 pb-10 pt-56 text-center sm:min-h-[700px] sm:px-6 sm:pb-14 sm:pt-[23rem] lg:min-h-[780px] lg:px-8 lg:pt-[27rem]">
+      <div className="mx-auto flex min-h-[480px] max-w-6xl flex-col justify-end px-4 pb-8 pt-40 text-center @2xl:min-h-[640px] @2xl:px-6 @2xl:pb-12 @2xl:pt-[20rem] @5xl:min-h-[780px] @5xl:px-8 @5xl:pb-14 @5xl:pt-[27rem]">
         <div className="mx-auto w-full max-w-5xl">
           {config.hero.eyebrow || editMode ? (
             <p
               {...buildEditableProps("hero-eyebrow", editOpts)}
-              className="hscc-title mx-auto mb-4 max-w-4xl text-balance text-[clamp(.78rem,2.3vw,1.3rem)] uppercase leading-[1.35] [text-shadow:0_1px_6px_rgba(255,255,255,.95),0_1px_0_rgba(255,255,255,.9)]"
+              className="hscc-title mx-auto mb-3 max-w-4xl text-balance text-[clamp(0.75rem,2.3cqi,1.3rem)] uppercase leading-[1.35] [text-shadow:0_1px_6px_rgba(255,255,255,.95),0_1px_0_rgba(255,255,255,.9)] @2xl:mb-4"
               style={{ color: "var(--hscc-blue)" }}
             >
               {config.hero.eyebrow || "Thêm dòng tiêu đề phụ..."}
@@ -194,7 +194,7 @@ export function HsccHero({
 
           <h1
             {...buildEditableProps("hero-title", editOpts)}
-            className="hscc-title text-balance text-[clamp(1.25rem,3.8vw,3.15rem)] uppercase leading-[1.24] [text-shadow:0_2px_0_rgba(255,255,255,.92)] sm:leading-[1.2] lg:leading-[1.16]"
+            className="hscc-title text-balance text-[clamp(1.3rem,4.2cqi,3.15rem)] uppercase leading-[1.24] [text-shadow:0_2px_0_rgba(255,255,255,.92)] @2xl:leading-[1.2] @5xl:leading-[1.16]"
             style={{ color: "var(--hscc-crimson)" }}
           >
             <span className="block">{config.hero.titleLine1 || "Hội nghị Khoa học Thường niên"}</span>
@@ -206,7 +206,7 @@ export function HsccHero({
           {config.hero.description ? (
             <p
               {...buildEditableProps("hero-description", editOpts)}
-              className="mx-auto mt-4 max-w-3xl whitespace-pre-line text-sm font-medium leading-6 sm:text-base sm:leading-7"
+              className="mx-auto mt-3.5 max-w-3xl whitespace-pre-line text-sm font-medium leading-6 @2xl:mt-4 @2xl:text-base @2xl:leading-7"
               style={{ color: "var(--hscc-ink)" }}
             >
               {config.hero.description}
@@ -231,24 +231,24 @@ export function HsccHero({
           {/* Date & Venue Metadata */}
           <div
             {...buildEditableProps("hero-meta", editOpts)}
-            className="mx-auto mt-5 grid max-w-3xl gap-3 text-left sm:mt-6 sm:text-center"
+            className="mx-auto mt-5 grid max-w-3xl gap-2.5 text-left @2xl:mt-6 @2xl:gap-3 @2xl:text-center"
             style={{ color: "var(--hscc-primary-dark)" }}
           >
-            <p className="flex items-start gap-3 text-base font-semibold sm:justify-center sm:text-xl">
-              <CalendarDays className="mt-1 h-5 w-5 shrink-0 text-[#ef8b22]" aria-hidden="true" />
-              <span>
+            <p className="flex items-start gap-2.5 text-sm font-semibold leading-snug @2xl:justify-center @2xl:gap-3 @2xl:text-lg @5xl:text-xl">
+              <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#ef8b22] @2xl:mt-1 @2xl:h-5 @2xl:w-5" aria-hidden="true" />
+              <span className="min-w-0 break-words">
                 Thời gian: Ngày <strong className="tabular-nums">{dateLabel}</strong>
               </span>
             </p>
             {venuePrimary || config.hero.venueAddress ? (
-              <p className="flex items-start gap-3 text-base font-semibold sm:justify-center sm:text-xl">
-                <MapPin className="mt-1 h-5 w-5 shrink-0 text-[#ef8b22]" aria-hidden="true" />
-                <span>
+              <p className="flex items-start gap-2.5 text-sm font-semibold leading-snug @2xl:justify-center @2xl:gap-3 @2xl:text-lg @5xl:text-xl">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#ef8b22] @2xl:mt-1 @2xl:h-5 @2xl:w-5" aria-hidden="true" />
+                <span className="min-w-0 break-words">
                   Địa điểm: <strong>{venuePrimary || config.hero.venueAddress}</strong>
                   {venuePrimary && config.hero.venueAddress ? (
                     <>
                       <br />
-                      <span className="text-sm font-medium sm:text-base">{config.hero.venueAddress}</span>
+                      <span className="text-xs font-medium @2xl:text-sm @5xl:text-base">{config.hero.venueAddress}</span>
                     </>
                   ) : null}
                 </span>
