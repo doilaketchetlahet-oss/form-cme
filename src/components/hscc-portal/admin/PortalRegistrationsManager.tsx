@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -13,6 +14,7 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Landmark,
   Link2,
   Loader2,
   Lock,
@@ -31,7 +33,11 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { HsccPortalAdminPayload, HsccPortalPatchPayload } from "@/lib/hscc";
+import {
+  normalizeSearchText,
+  type HsccPortalAdminPayload,
+  type HsccPortalPatchPayload,
+} from "@/lib/hscc";
 import { buildPublicUrl } from "@/lib/site-url";
 import {
   getPortalAuthHeaders,
@@ -39,7 +45,7 @@ import {
 } from "./portal-api";
 import { useEventPortal } from "./PortalContext";
 
-type PaymentFilter = "all" | "paid" | "pending" | "free";
+type PaymentFilter = "all" | "paid" | "pending" | "free" | "missing_payer_info";
 type CheckinFilter = "all" | "checked_in" | "pending";
 
 type PortalRegistrationQuestion = {
@@ -64,6 +70,11 @@ type PortalRegistrationRow = {
   paymentStatus: string;
   paymentAmount: number | null;
   paymentOrderCode: number | null;
+  paymentReference?: string | null;
+  paymentPayerName?: string | null;
+  paymentPayerBank?: string | null;
+  paymentPayerAccount?: string | null;
+  paymentTransactionDateTime?: string | null;
   paidAt: string | null;
   emailStatus: string | null;
   emailSentAt: string | null;
@@ -85,11 +96,67 @@ type PortalRegistrationsResponse = {
     checkedIn: number;
     paid: number;
     pendingPayment: number;
+    paidWithPayerInfo?: number;
     revenue: number;
   };
 };
 
+type PortalReconcileResponse = {
+  ok: true;
+  scanned: number;
+  transitionedToPaid: number;
+  backfilledPayerInfo: number;
+  updatedStatus: number;
+  unchanged: number;
+  failedCount: number;
+};
+
 const PAGE_LIMIT = 50;
+
+const HONORIFIC_TOKENS = new Set([
+  "gs",
+  "pgs",
+  "ts",
+  "ths",
+  "bs",
+  "cki",
+  "ckii",
+  "ck1",
+  "ck2",
+  "bscki",
+  "bsckii",
+  "dd",
+  "ds",
+  "cn",
+  "ks",
+  "dr",
+  "prof",
+  "mr",
+  "ms",
+  "mrs",
+]);
+
+function normalizePersonNameForCompare(value: string | null | undefined): string {
+  const tokens = normalizeSearchText(value ?? "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  let start = 0;
+  while (start < tokens.length - 1 && HONORIFIC_TOKENS.has(tokens[start])) {
+    start += 1;
+  }
+  return tokens.slice(start).join(" ");
+}
+
+function isDifferentPayerName(
+  registeredName: string | null | undefined,
+  payerName: string | null | undefined,
+): boolean {
+  const normRegistered = normalizePersonNameForCompare(registeredName);
+  const normPayer = normalizePersonNameForCompare(payerName);
+  if (!normRegistered || !normPayer) return false;
+  return normRegistered !== normPayer;
+}
 
 const PAYMENT_FILTERS: Array<{ value: PaymentFilter; label: string }> = [
   { value: "all", label: "Tất cả" },
@@ -106,8 +173,14 @@ const CHECKIN_FILTERS: Array<{ value: CheckinFilter; label: string }> = [
 
 function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
+  const trimmed = iso.trim();
+  if (!trimmed) return "—";
+  // PayOS bank timestamps often arrive as "YYYY-MM-DD HH:mm:ss" in Vietnam time (+07:00).
+  const normalized = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(?::\d{2})?$/.test(trimmed)
+    ? `${trimmed.replace(/\s+/, "T")}+07:00`
+    : trimmed;
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return trimmed;
   return new Intl.DateTimeFormat("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
     day: "2-digit",
@@ -208,6 +281,8 @@ export function PortalRegistrationsManager() {
   const [regLoading, setRegLoading] = useState(true);
   const [regError, setRegError] = useState<string | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [reconcilingAll, setReconcilingAll] = useState(false);
+  const [reconcilingRowId, setReconcilingRowId] = useState<string | null>(null);
 
   // Per-row actions & detail modal
   const [selected, setSelected] = useState<PortalRegistrationRow | null>(null);
@@ -443,6 +518,58 @@ export function PortalRegistrationsManager() {
       toast.error(err instanceof Error ? err.message : "Xuất CSV thất bại.");
     } finally {
       setExportingCsv(false);
+    }
+  };
+
+  const handleReconcilePayOS = async (responseId?: string) => {
+    if (!canWrite || reconcilingAll || reconcilingRowId !== null) return;
+    if (responseId) {
+      setReconcilingRowId(responseId);
+    } else {
+      setReconcilingAll(true);
+    }
+    try {
+      const res = await portalFetchJson<PortalReconcileResponse>(
+        `/api/admin/events/${encodeURIComponent(eventId)}/portal/registrations/reconcile`,
+        {
+          method: "POST",
+          body: JSON.stringify(responseId ? { responseId } : {}),
+        },
+      );
+      const parts: string[] = [];
+      if (res.transitionedToPaid > 0) {
+        parts.push(`xác nhận ${res.transitionedToPaid} đơn mới`);
+      }
+      if (res.backfilledPayerInfo > 0) {
+        parts.push(`bổ sung sao kê ${res.backfilledPayerInfo} đơn`);
+      }
+      if (res.updatedStatus > 0) {
+        parts.push(`cập nhật trạng thái ${res.updatedStatus} đơn`);
+      }
+      if (parts.length > 0) {
+        const suffix =
+          res.failedCount > 0 ? ` (${res.failedCount} đơn chưa truy vấn được).` : ".";
+        toast.success(`Đã ${parts.join(", ")}${suffix}`);
+      } else if (res.scanned === 0) {
+        toast.info("Không có đơn PayOS nào cần đối soát thêm.");
+      } else if (res.failedCount > 0) {
+        toast.error(`Không thể truy vấn PayOS cho ${res.failedCount}/${res.scanned} đơn.`);
+      } else {
+        toast.success(
+          responseId
+            ? "Đã đối soát lại từ PayOS: thông tin giao dịch đã mới nhất."
+            : `Đã đối soát ${res.scanned} đơn PayOS: không có thay đổi mới.`,
+        );
+      }
+      await Promise.all([fetchRegistrations(), refresh()]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Đối soát PayOS thất bại.");
+    } finally {
+      if (responseId) {
+        setReconcilingRowId(null);
+      } else {
+        setReconcilingAll(false);
+      }
     }
   };
 
@@ -752,6 +879,13 @@ export function PortalRegistrationsManager() {
                 </span>
               ) : null}
             </p>
+            {regData?.paymentEnabled &&
+            typeof regData.summary.paidWithPayerInfo === "number" &&
+            regData.summary.paid > 0 ? (
+              <p className="mt-1 text-[11px] font-semibold tabular-nums text-slate-500">
+                Có sao kê: {regData.summary.paidWithPayerInfo}/{regData.summary.paid} đơn
+              </p>
+            ) : null}
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Doanh thu PayOS</p>
@@ -784,48 +918,63 @@ export function PortalRegistrationsManager() {
               </p>
             </div>
 
-            {/* Platform Power-Tool Deep Links + CSV Export */}
+            {/* Platform Power-Tool Deep Links + PayOS Reconciliation + CSV Export */}
             {activeSurveyId ? (
               <div className="flex flex-wrap items-center gap-2">
+                {regData?.paymentEnabled && canWrite ? (
+                  <button
+                    type="button"
+                    disabled={reconcilingAll || reconcilingRowId !== null}
+                    onClick={() => void handleReconcilePayOS()}
+                    className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-teal-200 bg-teal-50 px-3 text-xs font-extrabold text-teal-900 transition hover:border-teal-300 hover:bg-teal-100 disabled:opacity-50"
+                  >
+                    {reconcilingAll ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    Đối soát PayOS
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   disabled={exportingCsv}
                   onClick={() => void handleExportCsv()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-extrabold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-extrabold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
                 >
                   {exportingCsv ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                   ) : (
-                    <Download className="h-3.5 w-3.5" />
+                    <Download className="h-3.5 w-3.5 shrink-0" />
                   )}
                   Xuất Excel (CSV)
                 </button>
                 <Link
                   href={`/attendees/${activeSurveyId}`}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-900"
+                  className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-900"
                 >
-                  <Users className="h-3.5 w-3.5" />
+                  <Users className="h-3.5 w-3.5 shrink-0" />
                   Khách & Import
                 </Link>
                 <Link
                   href={`/scan/${activeSurveyId}`}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-900"
+                  className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-900"
                 >
-                  <QrCode className="h-3.5 w-3.5" />
+                  <QrCode className="h-3.5 w-3.5 shrink-0" />
                   Quét QR
                 </Link>
                 <Link
                   href={`/admin/forms/${activeSurveyId}/pdf`}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-900"
+                  className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-900"
                 >
-                  <FileText className="h-3.5 w-3.5" />
+                  <FileText className="h-3.5 w-3.5 shrink-0" />
                   Thiệp PDF
                 </Link>
                 <Link
                   href={`/admin/forms/${activeSurveyId}/email`}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-900"
+                  className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-900"
                 >
-                  <Mail className="h-3.5 w-3.5" />
+                  <Mail className="h-3.5 w-3.5 shrink-0" />
                   Email
                 </Link>
               </div>
@@ -836,14 +985,14 @@ export function PortalRegistrationsManager() {
           {activeSurveyId ? (
             <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
               <div className="flex items-center gap-2">
-                <label className="relative block flex-1 sm:w-80 sm:flex-none">
+                <label className="relative block flex-1 sm:w-96 sm:flex-none">
                   <span className="sr-only">Tìm đại biểu</span>
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
-                    placeholder="Tìm tên, email, số điện thoại, đơn vị..."
+                    placeholder="Tìm tên, email, mã đơn PayOS, mã FT, tên TK chuyển..."
                     className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   />
                 </label>
@@ -873,7 +1022,7 @@ export function PortalRegistrationsManager() {
                         setPaymentFilter(item.value);
                         setOffset(0);
                       }}
-                      className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold transition ${
                         paymentFilter === item.value
                           ? "bg-slate-900 text-white"
                           : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -882,6 +1031,25 @@ export function PortalRegistrationsManager() {
                       {item.label}
                     </button>
                   ))}
+                  {regData?.paymentEnabled &&
+                  typeof regData.summary.paidWithPayerInfo === "number" &&
+                  (regData.summary.paid > regData.summary.paidWithPayerInfo ||
+                    paymentFilter === "missing_payer_info") ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentFilter("missing_payer_info");
+                        setOffset(0);
+                      }}
+                      className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold transition ${
+                        paymentFilter === "missing_payer_info"
+                          ? "bg-amber-700 text-white"
+                          : "bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100"
+                      }`}
+                    >
+                      Thiếu sao kê ({Math.max(0, regData.summary.paid - regData.summary.paidWithPayerInfo)})
+                    </button>
+                  ) : null}
                 </div>
 
                 {/* Check-in Filter */}
@@ -899,7 +1067,7 @@ export function PortalRegistrationsManager() {
                         setCheckinFilter(item.value);
                         setOffset(0);
                       }}
-                      className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold transition ${
                         checkinFilter === item.value
                           ? "bg-teal-700 text-white"
                           : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -981,11 +1149,30 @@ export function PortalRegistrationsManager() {
                           {formatDateTime(row.submittedAt)}
                         </td>
 
-                        <td className="whitespace-nowrap px-4 py-3.5">
+                        <td className="px-4 py-3.5 align-top">
                           <PaymentBadge status={row.paymentStatus} amount={row.paymentAmount} />
-                          {row.paymentOrderCode ? (
-                            <div className="mt-0.5 font-mono text-[10px] text-slate-400">
-                              #{row.paymentOrderCode}
+                          {row.paymentPayerName ? (
+                            <div
+                              title={
+                                row.paymentPayerBank
+                                  ? `${row.paymentPayerName} (${row.paymentPayerBank})`
+                                  : row.paymentPayerName
+                              }
+                              className="mt-1 max-w-[200px] truncate text-[11px] font-semibold text-slate-700"
+                            >
+                              {row.paymentPayerName}
+                            </div>
+                          ) : null}
+                          {row.paymentReference ? (
+                            <div
+                              title={`Mã tham chiếu ngân hàng: ${row.paymentReference}`}
+                              className="mt-0.5 max-w-[200px] truncate font-mono text-[10px] text-slate-500"
+                            >
+                              FT: {row.paymentReference}
+                            </div>
+                          ) : row.paymentOrderCode ? (
+                            <div className="mt-0.5 whitespace-nowrap font-mono text-[10px] text-slate-400">
+                              Đơn #{row.paymentOrderCode}
                             </div>
                           ) : null}
                         </td>
@@ -1119,7 +1306,22 @@ export function PortalRegistrationsManager() {
       </section>
 
       {/* Registration Detail Modal (NO delete button — respects ATTENDEE_DELETION_ENABLED = false) */}
-      {selected ? (
+      {selected ? (() => {
+        const showPayosReconcileCard =
+          selected.paymentStatus !== "not_required" || Boolean(selected.paymentOrderCode);
+        const payerNameDiffers = isDifferentPayerName(
+          selected.displayName,
+          selected.paymentPayerName,
+        );
+        const payosOrderLabel = selected.paymentOrderCode
+          ? `CME-${selected.paymentOrderCode}`
+          : null;
+        const missingBankDetails =
+          selected.paymentStatus === "paid" &&
+          !selected.paymentPayerName &&
+          !selected.paymentReference;
+
+        return (
         <div
           className="fixed inset-0 z-50 grid place-items-center bg-slate-950/55 px-4 py-6"
           role="presentation"
@@ -1141,12 +1343,12 @@ export function PortalRegistrationsManager() {
                     amount={selected.paymentAmount}
                   />
                   {selected.checkedIn ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200">
-                      <CheckCircle2 className="h-3 w-3" />
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200">
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
                       Đã check-in
                     </span>
                   ) : (
-                    <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                    <span className="inline-flex items-center whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
                       Chưa check-in
                     </span>
                   )}
@@ -1179,7 +1381,7 @@ export function PortalRegistrationsManager() {
                           "đường dẫn thẻ QR",
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-white px-2.5 py-1 text-[11px] font-bold text-teal-900 hover:bg-teal-50"
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-teal-200 bg-white px-2.5 py-1 text-[11px] font-bold text-teal-900 hover:bg-teal-50"
                     >
                       <Copy className="h-3 w-3" />
                       Sao chép
@@ -1188,7 +1390,7 @@ export function PortalRegistrationsManager() {
                       href={`/checkin/${selected.id}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md bg-teal-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-teal-800"
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-teal-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-teal-800"
                     >
                       Mở thẻ QR
                       <ExternalLink className="h-3 w-3" />
@@ -1200,7 +1402,153 @@ export function PortalRegistrationsManager() {
                 </p>
               </div>
 
-              {/* Payment & Metadata */}
+              {/* PayOS Bank Statement Reconciliation Card */}
+              {showPayosReconcileCard ? (
+                <section className="rounded-xl border border-slate-200 bg-slate-50/80 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-slate-800">
+                      <Landmark className="h-4 w-4 text-teal-700" />
+                      Đối chiếu sao kê ngân hàng (PayOS)
+                    </h4>
+                    {canWrite && selected.paymentOrderCode ? (
+                      <button
+                        type="button"
+                        disabled={reconcilingAll || reconcilingRowId !== null}
+                        onClick={() => void handleReconcilePayOS(selected.id)}
+                        className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-teal-200 bg-white px-2.5 text-[11px] font-bold text-teal-800 transition hover:bg-teal-50 disabled:opacity-50"
+                      >
+                        {reconcilingRowId === selected.id ? (
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                        ) : (
+                          <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        Đối soát lại từ PayOS
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {payerNameDiffers ? (
+                    <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                      <span>Chuyển khoản hộ / khác tên đăng ký</span>
+                    </div>
+                  ) : null}
+
+                  {missingBankDetails && canWrite && selected.paymentOrderCode ? (
+                    <p className="mt-2.5 text-[11px] text-amber-700">
+                      Chưa có dữ liệu sao kê ngân hàng — bấm &ldquo;Đối soát lại từ PayOS&rdquo; để đồng bộ.
+                    </p>
+                  ) : null}
+
+                  <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Tên đăng ký
+                      </dt>
+                      <dd className="mt-0.5 text-xs font-bold text-slate-900">
+                        {selected.displayName}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Tên tài khoản chuyển
+                      </dt>
+                      <dd
+                        className={`mt-0.5 text-xs font-bold ${
+                          payerNameDiffers ? "text-amber-900" : "text-slate-900"
+                        }`}
+                      >
+                        {selected.paymentPayerName || "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Ngân hàng chuyển
+                      </dt>
+                      <dd className="mt-0.5 text-xs font-bold text-slate-900">
+                        {selected.paymentPayerBank || "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Số TK chuyển
+                      </dt>
+                      <dd className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900">
+                        {selected.paymentPayerAccount || "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Mã tham chiếu ngân hàng (FT)
+                      </dt>
+                      <dd className="mt-0.5 flex items-center gap-1.5">
+                        <span className="break-all font-mono text-xs font-bold text-slate-900">
+                          {selected.paymentReference || "—"}
+                        </span>
+                        {selected.paymentReference ? (
+                          <button
+                            type="button"
+                            aria-label="Sao chép mã tham chiếu ngân hàng"
+                            title="Sao chép mã FT"
+                            onClick={() =>
+                              void copyText(
+                                selected.paymentReference as string,
+                                "mã tham chiếu FT",
+                              )
+                            }
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
+                          >
+                            <Copy className="h-3 w-3" />
+                          </button>
+                        ) : null}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Mã đơn PayOS
+                      </dt>
+                      <dd className="mt-0.5 flex items-center gap-1.5">
+                        <span className="font-mono text-xs font-bold text-slate-900">
+                          {payosOrderLabel || "—"}
+                        </span>
+                        {payosOrderLabel ? (
+                          <button
+                            type="button"
+                            aria-label="Sao chép mã đơn PayOS"
+                            title="Sao chép mã đơn PayOS"
+                            onClick={() => void copyText(payosOrderLabel, "mã đơn PayOS")}
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
+                          >
+                            <Copy className="h-3 w-3" />
+                          </button>
+                        ) : null}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Thời gian GD ngân hàng
+                      </dt>
+                      <dd className="mt-0.5 text-xs font-bold tabular-nums text-slate-900">
+                        {formatDateTime(selected.paymentTransactionDateTime)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Ghi nhận hệ thống
+                      </dt>
+                      <dd
+                        className={`mt-0.5 text-xs font-bold tabular-nums ${
+                          selected.paidAt ? "text-emerald-800" : "text-slate-600"
+                        }`}
+                      >
+                        {formatDateTime(selected.paidAt)}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+              ) : null}
+
+              {/* General Registration Metadata */}
               <dl className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
                 <div>
                   <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
@@ -1218,26 +1566,6 @@ export function PortalRegistrationsManager() {
                     {selected.email || "—"}
                   </dd>
                 </div>
-                {selected.paymentOrderCode ? (
-                  <div>
-                    <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                      Mã đơn PayOS
-                    </dt>
-                    <dd className="mt-0.5 font-mono text-xs font-bold text-slate-900">
-                      #{selected.paymentOrderCode}
-                    </dd>
-                  </div>
-                ) : null}
-                {selected.paidAt ? (
-                  <div>
-                    <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                      Thời điểm thanh toán
-                    </dt>
-                    <dd className="mt-0.5 text-xs font-bold tabular-nums text-emerald-800">
-                      {formatDateTime(selected.paidAt)}
-                    </dd>
-                  </div>
-                ) : null}
                 {selected.checkedInAt ? (
                   <div>
                     <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
@@ -1282,7 +1610,7 @@ export function PortalRegistrationsManager() {
               <button
                 type="button"
                 onClick={() => setSelected(null)}
-                className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                className="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50"
               >
                 Đóng
               </button>
@@ -1292,7 +1620,7 @@ export function PortalRegistrationsManager() {
                     type="button"
                     disabled={emailBusyId === selected.id || !selected.email}
                     onClick={() => void handleResendQrEmail(selected)}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-45"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-45"
                   >
                     {emailBusyId === selected.id ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -1305,7 +1633,7 @@ export function PortalRegistrationsManager() {
                     type="button"
                     disabled={checkinBusyId === selected.id}
                     onClick={() => void handleManualCheckin(selected)}
-                    className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-black text-white disabled:opacity-60 ${
+                    className={`inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-4 text-xs font-black text-white disabled:opacity-60 ${
                       selected.checkedIn
                         ? "bg-slate-700 hover:bg-slate-800"
                         : "bg-teal-700 hover:bg-teal-800"
@@ -1325,7 +1653,8 @@ export function PortalRegistrationsManager() {
             </div>
           </div>
         </div>
-      ) : null}
+        );
+      })() : null}
     </div>
   );
 }

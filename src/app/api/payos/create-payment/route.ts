@@ -109,8 +109,16 @@ export async function POST(req: NextRequest) {
     const row = (existing?.[0] ?? null) as ExistingPaymentRow | null;
     if (row) {
       // Never expose an existing registration's responseId/QR on duplicate email.
-      if (row.payment_status === "paid" || row.payment_status === "not_required") {
+      if (row.payment_status === "paid") {
         return NextResponse.json({ ok: true, duplicate: true, alreadyPaid: true });
+      }
+      if (row.payment_status === "not_required") {
+        return NextResponse.json({
+          ok: true,
+          duplicate: true,
+          alreadyPaid: true,
+          alreadyRegisteredFree: true,
+        });
       }
 
       // Compute charge from the ORIGINAL stored answers so an unauthenticated caller

@@ -913,6 +913,24 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
     UTF-8 BOM CSV export; respects `ATTENDEE_DELETION_ENABLED = false`), and
     `/portal/registration-fields` (quick form fields & PayOS fixed/tiered settings
     saving via `/api/admin/forms/[id]/save`).
+- PayOS Bank Statement Reconciliation & Accounting Audit:
+  - `GET /api/payos/status` and `POST /api/payos/webhook` persist full payer/bank
+    reconciliation columns (`payment_reference`, `payment_payer_name`,
+    `payment_payer_bank`, `payment_payer_account`, `payment_transaction_datetime`)
+    with schema-cache fallback, and safely backfill missing bank fields on
+    already-paid rows without altering `paid_at` or re-sending check-in emails.
+    `POST /api/payos/create-payment` also returns `alreadyRegisteredFree: true`
+    for legacy `not_required` duplicate emails.
+  - `POST /api/admin/events/[id]/portal/registrations/reconcile` (admin+ only)
+    reconciles a single `responseId` or up to 50 pending/missing-info PayOS orders
+    against PayOS (transitioning paid with in-process QR email, updating expired/
+    cancelled/failed statuses, or backfilling missing bank fields on paid rows).
+  - `/portal/registrations` supports searching by PayOS order code (`CME-*`), FT
+    bank reference, payer name/bank/account, filtering `payment=missing_payer_info`,
+    bulk/per-row **Đối soát PayOS**, a **Đối chiếu sao kê ngân hàng (PayOS)**
+    detail card (with proxy-transfer detection and 1-click FT/order copy), and
+    9-column PayOS accounting exports in both Portal CSV (`?format=csv`) and Form
+    Report Excel/CSV (`src/lib/report-export.ts`, with `payment_raw` fallback).
 - Backward compatibility: the previous 15-block drag-and-drop builder
   (`/admin/events/[id]/landing`, `portal_mode = 'builder'`) remains intact in code
   for legacy/builder events while new events default to HSCC mode.

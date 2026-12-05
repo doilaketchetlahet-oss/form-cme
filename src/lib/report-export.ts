@@ -50,6 +50,56 @@ export function filterReportResponses(analytics: SurveyAnalytics, filters: Repor
   });
 }
 
+function cleanExportText(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+}
+
+function extractRawPayerFallback(raw: unknown): {
+  reference: string;
+  payerName: string;
+  payerBank: string;
+  payerAccount: string;
+  transactionDateTime: string;
+} {
+  const empty = { reference: "", payerName: "", payerBank: "", payerAccount: "", transactionDateTime: "" };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return empty;
+  const obj = raw as Record<string, unknown>;
+  const pickFromTxArray = (arr: unknown): Record<string, unknown> | null => {
+    if (!Array.isArray(arr) || arr.length === 0) return null;
+    const valid = arr.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item));
+    if (valid.length === 0) return null;
+    for (let i = valid.length - 1; i >= 0; i--) {
+      const tx = valid[i];
+      if (
+        cleanExportText(tx.reference)
+        || cleanExportText(tx.counterAccountName)
+        || cleanExportText(tx.counterAccountNumber)
+        || cleanExportText(tx.counterAccountBankName)
+        || cleanExportText(tx.counterAccountBankId)
+      ) {
+        return tx;
+      }
+    }
+    return valid[valid.length - 1];
+  };
+  const dataObj = obj.data && typeof obj.data === "object" && !Array.isArray(obj.data)
+    ? (obj.data as Record<string, unknown>)
+    : null;
+  const src =
+    pickFromTxArray(obj.transactions)
+    ?? (dataObj ? pickFromTxArray(dataObj.transactions) ?? dataObj : null)
+    ?? obj;
+  return {
+    reference: cleanExportText(src.reference),
+    payerName: cleanExportText(src.counterAccountName),
+    payerBank: cleanExportText(src.counterAccountBankName) || cleanExportText(src.counterAccountBankId),
+    payerAccount: cleanExportText(src.counterAccountNumber),
+    transactionDateTime: cleanExportText(src.transactionDateTime),
+  };
+}
+
 export function buildReportExport(analytics: SurveyAnalytics, responses: SurveyResponse[]): ReportExportTable {
   const questions = reportQuestions(analytics);
   const config = normalizeSessionConfig(analytics.survey.checkin_theme?.sessionConfig);
@@ -70,9 +120,24 @@ export function buildReportExport(analytics: SurveyAnalytics, responses: SurveyR
   }
   if (analytics.survey.payment_config?.enabled === true) {
     const labels: Record<string, string> = { paid: "Đã thanh toán", pending: "Chờ thanh toán", cancelled: "Đã huỷ", expired: "Hết hạn", failed: "Lỗi thanh toán", not_required: "Không yêu cầu" };
+    const payerById = new Map<string, ReturnType<typeof extractRawPayerFallback>>();
+    const rawPayerOf = (response: SurveyResponse) => {
+      let cached = payerById.get(response.id);
+      if (!cached) {
+        cached = extractRawPayerFallback(response.payment_raw);
+        payerById.set(response.id, cached);
+      }
+      return cached;
+    };
     columns.push(
       { label: "Thanh toán", kind: "status", value: (response) => labels[response.payment_status ?? "not_required"] ?? "" },
       { label: "Số tiền", kind: "number", value: (response) => response.payment_amount ?? "" },
+      { label: "Mã đơn PayOS", kind: "text", value: (response) => response.payment_order_code != null ? String(response.payment_order_code) : "" },
+      { label: "Mã tham chiếu ngân hàng", kind: "text", value: (response) => cleanExportText(response.payment_reference) || rawPayerOf(response).reference },
+      { label: "Tên tài khoản chuyển", kind: "text", value: (response) => cleanExportText(response.payment_payer_name) || rawPayerOf(response).payerName },
+      { label: "Ngân hàng", kind: "text", value: (response) => cleanExportText(response.payment_payer_bank) || rawPayerOf(response).payerBank },
+      { label: "Số TK chuyển", kind: "text", value: (response) => cleanExportText(response.payment_payer_account) || rawPayerOf(response).payerAccount },
+      { label: "Thời gian GD ngân hàng", kind: "date", value: (response) => cleanExportText(response.payment_transaction_datetime) || rawPayerOf(response).transactionDateTime },
       { label: "Thời gian thanh toán", kind: "date", value: (response) => reportDate(response.paid_at) },
     );
   }

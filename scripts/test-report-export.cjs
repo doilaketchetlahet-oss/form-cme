@@ -57,7 +57,11 @@ test('checked export includes general/session arrivals once, preserves ledgers a
 test('only configured question fields and report metadata appear; stale email/hall/payment data add no columns', () => {
   const data = analytics(), table = buildReportExport(data, data.responses);
   assert.deepEqual(table.headers.slice(0, 9), ['STT', ...questions.slice(0, 5).map((q) => q.text), 'Thời gian đăng ký', 'Check-in', 'Thời gian check-in']);
-  for (const label of ['Email', 'Hội trường', 'Thanh toán', 'Số tiền', 'Tên tài khoản chuyển', 'Ngân hàng chuyển', 'Mã đơn PayOS', 'Tiêu đề phần', 'Banner']) assert.ok(!table.headers.includes(label), label);
+  for (const label of [
+    'Email', 'Hội trường', 'Thanh toán', 'Số tiền', 'Mã đơn PayOS',
+    'Mã tham chiếu ngân hàng', 'Tên tài khoản chuyển', 'Ngân hàng', 'Ngân hàng chuyển',
+    'Số TK chuyển', 'Thời gian GD ngân hàng', 'Thời gian thanh toán', 'Tiêu đề phần', 'Banner',
+  ]) assert.ok(!table.headers.includes(label), label);
   assert.ok(table.rows.every((row) => row.length === table.headers.length));
   assert.equal(table.rows[0][table.headers.indexOf('Chương trình tham dự')], 'Cả hai');
   assert.equal(table.rows[0][table.headers.indexOf('Đăng ký cấp CME')], 'Có');
@@ -67,21 +71,71 @@ test('only configured question fields and report metadata appear; stale email/ha
   assert.equal(table.rows[0][table.headers.indexOf('Số điện thoại')], '0900123456');
 });
 
-test('hall and payment export only when configured; hall is not duplicated or confused with the session venue', () => {
+test('hall and payment export only when configured; hall is not duplicated and full PayOS accounting columns appear', () => {
   const data = analytics();
   data.questions = [...questions, { id: 'hall', position: 9, text: 'Hội trường đăng ký', type: 'choice', is_hall_selector: true, options: ['A', 'B'] }];
   data.survey.payment_config = { enabled: true };
+  data.responses[0] = {
+    ...data.responses[0],
+    payment_order_code: 174202612345,
+    payment_reference: 'FT26320111222',
+    payment_payer_name: 'NGUYEN VAN AN',
+    payment_payer_bank: 'Vietcombank',
+    payment_payer_account: '0011002233445',
+    payment_transaction_datetime: '2026-11-16 08:15:30',
+    paid_at: '2026-11-16T01:15:35Z',
+  };
+  // Row b has null payer columns but populated payment_raw fallback
+  data.responses[1] = {
+    ...data.responses[1],
+    payment_order_code: 174202612346,
+    payment_payer_bank: null,
+    payment_raw: {
+      transactions: [{
+        reference: 'FT26320999888',
+        counterAccountName: 'TRAN THI BINH',
+        counterAccountBankName: 'Techcombank',
+        counterAccountNumber: '19033445566',
+        transactionDateTime: '2026-11-16 09:00:00',
+      }],
+    },
+  };
   const checked = filterReportResponses(data, { ...all, hall: 'A' }, 'checked');
   const table = buildReportExport(data, checked);
   assert.equal(table.headers.filter((label) => label.includes('Hội trường')).length, 1);
   assert.equal(table.rows[0][table.headers.indexOf('Hội trường đăng ký')], 'A');
+  assert.deepEqual(table.headers.slice(-9), [
+    'Thanh toán',
+    'Số tiền',
+    'Mã đơn PayOS',
+    'Mã tham chiếu ngân hàng',
+    'Tên tài khoản chuyển',
+    'Ngân hàng',
+    'Số TK chuyển',
+    'Thời gian GD ngân hàng',
+    'Thời gian thanh toán',
+  ]);
   assert.equal(table.rows[0][table.headers.indexOf('Thanh toán')], 'Đã thanh toán');
   assert.equal(table.rows[0][table.headers.indexOf('Số tiền')], 100000);
+  assert.equal(table.rows[0][table.headers.indexOf('Mã đơn PayOS')], '174202612345');
+  assert.equal(table.rows[0][table.headers.indexOf('Mã tham chiếu ngân hàng')], 'FT26320111222');
+  assert.equal(table.rows[0][table.headers.indexOf('Tên tài khoản chuyển')], 'NGUYEN VAN AN');
+  assert.equal(table.rows[0][table.headers.indexOf('Ngân hàng')], 'Vietcombank');
+  assert.equal(table.rows[0][table.headers.indexOf('Số TK chuyển')], '0011002233445');
+  assert.equal(table.rows[0][table.headers.indexOf('Thời gian GD ngân hàng')], '2026-11-16 08:15:30');
+  assert.equal(table.rows[0][table.headers.indexOf('Thời gian thanh toán')], '08:15 16/11/2026');
+  // Fallback from payment_raw on row b
+  assert.equal(table.rows[1][table.headers.indexOf('Mã tham chiếu ngân hàng')], 'FT26320999888');
+  assert.equal(table.rows[1][table.headers.indexOf('Tên tài khoản chuyển')], 'TRAN THI BINH');
+  assert.equal(table.rows[1][table.headers.indexOf('Ngân hàng')], 'Techcombank');
+  assert.equal(table.rows[1][table.headers.indexOf('Số TK chuyển')], '19033445566');
+  assert.equal(table.rows[1][table.headers.indexOf('Thời gian GD ngân hàng')], '2026-11-16 09:00:00');
   data.responses[0].payment_amount = 0;
   assert.equal(buildReportExport(data, data.responses).rows[0][table.headers.indexOf('Số tiền')], 0);
   assert.deepEqual(filterReportResponses(data, { ...all, hall: 'B' }, 'checked'), []);
   data.survey.payment_config.enabled = false;
   assert.ok(!buildReportExport(data, data.responses).headers.includes('Thanh toán'));
+  assert.ok(!buildReportExport(data, data.responses).headers.includes('Mã đơn PayOS'));
 });
 
 test('duplicate labels remain separate, choices decode, blank answers stay blank and signature/face payloads stay private', () => {

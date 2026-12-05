@@ -150,13 +150,182 @@ export function isPayOSCheckoutExpired(
   return submittedMs + expiresInMinutes * 60 * 1000 <= Date.now() + 60_000;
 }
 
+export interface PayOSPayerDetails {
+  reference: string | null;
+  payerName: string | null;
+  payerBank: string | null;
+  payerAccount: string | null;
+  transactionDateTime: string | null;
+}
+
 export type PayOSReconcileResult = {
   status: PaymentStatus;
   amountPaid: number;
   amount: number;
   reference: string | null;
+  payerName: string | null;
+  payerBank: string | null;
+  payerAccount: string | null;
+  transactionDateTime: string | null;
+  description: string | null;
   raw: Record<string, unknown>;
 };
+
+function cleanPayOSText(value: unknown): string | null {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+  return null;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function parsePayOSTimestampMs(value: unknown): number {
+  const text = cleanPayOSText(value);
+  if (!text) return Number.NEGATIVE_INFINITY;
+  const direct = Date.parse(text);
+  if (Number.isFinite(direct)) return direct;
+  const normalized = Date.parse(text.replace(" ", "T"));
+  return Number.isFinite(normalized) ? normalized : Number.NEGATIVE_INFINITY;
+}
+
+function hasPayerOrReferenceInfo(tx: Record<string, unknown>): boolean {
+  return Boolean(
+    cleanPayOSText(tx.reference)
+    || cleanPayOSText(tx.counterAccountName)
+    || cleanPayOSText(tx.counterAccountNumber)
+    || cleanPayOSText(tx.counterAccountBankName)
+    || cleanPayOSText(tx.counterAccountBankId),
+  );
+}
+
+function hasAnyTransactionInfo(tx: Record<string, unknown>): boolean {
+  return Boolean(
+    hasPayerOrReferenceInfo(tx)
+    || cleanPayOSText(tx.transactionDateTime)
+    || cleanPayOSText(tx.description),
+  );
+}
+
+function pickBestPayOSTransaction(transactions: unknown): Record<string, unknown> | null {
+  if (!Array.isArray(transactions) || transactions.length === 0) return null;
+  const records = transactions
+    .map((item, index) => ({ tx: isPlainRecord(item) ? item : null, index }))
+    .filter((entry): entry is { tx: Record<string, unknown>; index: number } => Boolean(entry.tx));
+
+  if (records.length === 0) return null;
+
+  const nonEmpty = records.filter(({ tx }) => hasAnyTransactionInfo(tx));
+  const pool = nonEmpty.length > 0 ? nonEmpty : records;
+
+  let best = pool[0];
+  let bestHasPayer = hasPayerOrReferenceInfo(best.tx);
+  let bestTime = parsePayOSTimestampMs(best.tx.transactionDateTime);
+
+  for (let i = 1; i < pool.length; i++) {
+    const candidate = pool[i];
+    const candHasPayer = hasPayerOrReferenceInfo(candidate.tx);
+    const candTime = parsePayOSTimestampMs(candidate.tx.transactionDateTime);
+
+    const better =
+      (candHasPayer && !bestHasPayer)
+      || (candHasPayer === bestHasPayer && candTime > bestTime)
+      || (candHasPayer === bestHasPayer && candTime === bestTime && candidate.index > best.index);
+
+    if (better) {
+      best = candidate;
+      bestHasPayer = candHasPayer;
+      bestTime = candTime;
+    }
+  }
+
+  return best.tx;
+}
+
+function extractDetailsFromRecord(record: Record<string, unknown>): PayOSPayerDetails {
+  return {
+    reference: cleanPayOSText(record.reference),
+    payerName: cleanPayOSText(record.counterAccountName),
+    payerBank: cleanPayOSText(record.counterAccountBankName) ?? cleanPayOSText(record.counterAccountBankId),
+    payerAccount: cleanPayOSText(record.counterAccountNumber),
+    transactionDateTime: cleanPayOSText(record.transactionDateTime),
+  };
+}
+
+/**
+ * Safely parses payer & bank reconciliation details from stored `payment_raw` payloads.
+ * Supports PayOS webhook envelopes (`raw.data.*`), `paymentRequests.get()` payloads
+ * (`raw.transactions[*]`), REST envelopes (`raw.data.transactions[*]`), and flat transaction objects.
+ */
+export function extractPayOSPayerDetails(raw: unknown): PayOSPayerDetails {
+  const empty: PayOSPayerDetails = {
+    reference: null,
+    payerName: null,
+    payerBank: null,
+    payerAccount: null,
+    transactionDateTime: null,
+  };
+  if (!isPlainRecord(raw)) return empty;
+
+  const txFromRoot = pickBestPayOSTransaction(raw.transactions);
+  if (txFromRoot) {
+    return extractDetailsFromRecord(txFromRoot);
+  }
+
+  if (isPlainRecord(raw.data)) {
+    const txFromData = pickBestPayOSTransaction(raw.data.transactions);
+    if (txFromData) {
+      return extractDetailsFromRecord(txFromData);
+    }
+    const fromData = extractDetailsFromRecord(raw.data);
+    if (
+      fromData.reference
+      || fromData.payerName
+      || fromData.payerBank
+      || fromData.payerAccount
+      || fromData.transactionDateTime
+    ) {
+      return fromData;
+    }
+  }
+
+  return extractDetailsFromRecord(raw);
+}
+
+/**
+ * Shared schema-cache / missing-column detector for the 4 PayOS payer bank columns
+ * so `webhook`, `status`, `registrations`, and `reconcile` degrade gracefully when
+ * `supabase/payos-payments.sql` has not yet added them to an older DB.
+ */
+export function isMissingPaymentPayerColumn(
+  error: { code?: string; message?: string } | null | undefined,
+): boolean {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() ?? "";
+  const mentionsPayerCol =
+    message.includes("payment_payer_name")
+    || message.includes("payment_payer_bank")
+    || message.includes("payment_payer_account")
+    || message.includes("payment_transaction_datetime");
+
+  if (error.code === "PGRST204") return true;
+  if (error.code === "42703" && mentionsPayerCol) return true;
+  return (
+    mentionsPayerCol
+    && (
+      message.includes("schema cache")
+      || message.includes("does not exist")
+      || message.includes("could not find")
+      || message.includes("column")
+    )
+  );
+}
 
 export async function reconcilePayOSOrderStatus(
   payos: PayOS,
@@ -171,13 +340,21 @@ export async function reconcilePayOSOrderStatus(
     else if (rawStatus === "EXPIRED") status = "expired";
     else if (rawStatus === "FAILED") status = "failed";
 
-    const firstTx = Array.isArray(info?.transactions) ? info.transactions[0] : null;
+    const rawRecord = (info ?? {}) as unknown as Record<string, unknown>;
+    const bestTx = pickBestPayOSTransaction(info?.transactions);
+    const details = bestTx ? extractDetailsFromRecord(bestTx) : extractPayOSPayerDetails(rawRecord);
+
     return {
       status,
       amountPaid: Number(info?.amountPaid ?? 0),
       amount: Number(info?.amount ?? 0),
-      reference: firstTx?.reference ? String(firstTx.reference) : null,
-      raw: info as unknown as Record<string, unknown>,
+      reference: details.reference,
+      payerName: details.payerName,
+      payerBank: details.payerBank,
+      payerAccount: details.payerAccount,
+      transactionDateTime: details.transactionDateTime,
+      description: cleanPayOSText(bestTx?.description) ?? cleanPayOSText(rawRecord.description),
+      raw: rawRecord,
     };
   } catch {
     return null;

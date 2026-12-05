@@ -1719,6 +1719,7 @@ async function testSuite4DashboardModules(browser) {
   const { survey, questions } = buildPrimarySurveyBundle();
   const state = buildMockPortalState();
   const speakerTogglePayloads = [];
+  const reconcilePayloads = [];
   let csvRequested = false;
 
   const mockRegistrationsPayload = {
@@ -1749,6 +1750,11 @@ async function testSuite4DashboardModules(browser) {
         paymentStatus: 'paid',
         paymentAmount: 900000,
         paymentOrderCode: 261204001,
+        paymentReference: 'FT263389120456',
+        paymentPayerName: 'NGUYEN MINH CHAU',
+        paymentPayerBank: 'Vietcombank',
+        paymentPayerAccount: '0071001234567',
+        paymentTransactionDateTime: '2026-12-04 15:16:45',
         paidAt: '2026-12-04T08:17:00.000Z',
         emailStatus: 'sent',
         emailSentAt: '2026-12-04T08:18:00.000Z',
@@ -1773,6 +1779,11 @@ async function testSuite4DashboardModules(browser) {
         paymentStatus: 'pending',
         paymentAmount: 900000,
         paymentOrderCode: 261204002,
+        paymentReference: null,
+        paymentPayerName: null,
+        paymentPayerBank: null,
+        paymentPayerAccount: null,
+        paymentTransactionDateTime: null,
         paidAt: null,
         emailStatus: null,
         emailSentAt: null,
@@ -1791,6 +1802,7 @@ async function testSuite4DashboardModules(browser) {
       checkedIn: 1,
       paid: 1,
       pendingPayment: 1,
+      paidWithPayerInfo: 1,
       revenue: 900000,
     },
   };
@@ -1856,6 +1868,58 @@ async function testSuite4DashboardModules(browser) {
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({ ok: true, speaker: found }),
+        });
+      }
+
+      if (
+        url.pathname === `/api/admin/events/${IDS.event1}/portal/registrations/reconcile` &&
+        req.method() === 'POST'
+      ) {
+        const body = req.postDataJSON() || {};
+        reconcilePayloads.push(body);
+        if (body.responseId) {
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              ok: true,
+              scanned: 1,
+              transitionedToPaid: 0,
+              backfilledPayerInfo: 1,
+              updatedStatus: 0,
+              unchanged: 0,
+              failedCount: 0,
+            }),
+          });
+        }
+        const pendingReg = mockRegistrationsPayload.registrations.find((r) => r.id === IDS.reg2);
+        let transitioned = 0;
+        if (pendingReg && pendingReg.paymentStatus === 'pending') {
+          pendingReg.paymentStatus = 'paid';
+          pendingReg.paymentReference = 'FT263389998877';
+          pendingReg.paymentPayerName = 'TRAN THI THU HA';
+          pendingReg.paymentPayerBank = 'Techcombank';
+          pendingReg.paymentPayerAccount = '19038889990011';
+          pendingReg.paymentTransactionDateTime = '2026-12-04 15:45:10';
+          pendingReg.paidAt = '2026-12-04T08:45:15.000Z';
+          mockRegistrationsPayload.summary.paid = 2;
+          mockRegistrationsPayload.summary.pendingPayment = 0;
+          mockRegistrationsPayload.summary.paidWithPayerInfo = 2;
+          mockRegistrationsPayload.summary.revenue = 1800000;
+          transitioned = 1;
+        }
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            scanned: 1,
+            transitionedToPaid: transitioned,
+            backfilledPayerInfo: 0,
+            updatedStatus: 0,
+            unchanged: transitioned ? 0 : 1,
+            failedCount: 0,
+          }),
         });
       }
 
@@ -1946,6 +2010,15 @@ async function testSuite4DashboardModules(browser) {
     await page.getByText('TS.BS. Nguyễn Minh Châu', { exact: true }).waitFor();
     await page.getByText('BS.CKI. Trần Quốc Bảo', { exact: true }).waitFor();
 
+    // Verify search placeholder + payer name / FT reference / pending order code in table
+    await page
+      .getByPlaceholder('Tìm tên, email, mã đơn PayOS, mã FT, tên TK chuyển...')
+      .waitFor();
+    await page.getByText('NGUYEN MINH CHAU', { exact: true }).waitFor();
+    await page.getByText('FT: FT263389120456', { exact: true }).waitFor();
+    await page.getByText('Đơn #261204002', { exact: true }).waitFor();
+    await assertNoHorizontalOverflow(page, 'Suite 4 Registrations desktop (pre-reconcile)');
+
     // Assert ZERO delete buttons anywhere in the registrations table/page!
     const deleteBtns = await page.locator('tbody button').evaluateAll((els) =>
       els
@@ -1953,6 +2026,65 @@ async function testSuite4DashboardModules(browser) {
         .filter((txt) => /xóa|delete|remove/i.test(txt)),
     );
     assert.deepEqual(deleteBtns, [], `Registrations table must have ZERO delete buttons, found: ${JSON.stringify(deleteBtns)}`);
+
+    // Bulk PayOS reconciliation button calls POST /portal/registrations/reconcile & refreshes table
+    const reconcileBtn = page.getByRole('button', { name: 'Đối soát PayOS', exact: true });
+    await reconcileBtn.waitFor();
+    await reconcileBtn.click();
+    await page.getByText('TRAN THI THU HA', { exact: true }).waitFor();
+    await page.getByText('FT: FT263389998877', { exact: true }).waitFor();
+    assert.equal(reconcilePayloads.length, 1, 'Clicking Đối soát PayOS must call POST /portal/registrations/reconcile once');
+    assert.equal(reconcilePayloads[0].responseId, undefined, 'Bulk reconcile payload must omit responseId');
+    await assertNoHorizontalOverflow(page, 'Suite 4 Registrations desktop (post-reconcile)');
+
+    // Open Detail Modal for matching-name paid attendee -> verify PayOS bank statement reconciliation card
+    await page.getByRole('button', { name: 'Xem chi tiết TS.BS. Nguyễn Minh Châu' }).click();
+    const reg1Dialog = page.getByRole('dialog', { name: 'Chi tiết đăng ký TS.BS. Nguyễn Minh Châu' });
+    await reg1Dialog.waitFor();
+    await reg1Dialog.getByRole('heading', { name: 'Đối chiếu sao kê ngân hàng (PayOS)' }).waitFor();
+    await reg1Dialog.getByText('NGUYEN MINH CHAU', { exact: true }).waitFor();
+    await reg1Dialog.getByText('Vietcombank', { exact: true }).waitFor();
+    await reg1Dialog.getByText('0071001234567', { exact: true }).waitFor();
+    await reg1Dialog.getByText('FT263389120456', { exact: true }).waitFor();
+    await reg1Dialog.getByText('CME-261204001', { exact: true }).waitFor();
+    assert.equal(
+      await reg1Dialog.getByText('Chuyển khoản hộ / khác tên đăng ký').count(),
+      0,
+      'Matching attendee/payer name (ignoring academic prefixes) must not trigger proxy transfer warning',
+    );
+    const modalDeleteBtns = await reg1Dialog.locator('button').evaluateAll((els) =>
+      els
+        .map((el) => `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''} ${el.textContent || ''}`)
+        .filter((txt) => /xóa|delete|remove/i.test(txt)),
+    );
+    assert.deepEqual(modalDeleteBtns, [], `Detail modal must have ZERO delete buttons, found: ${JSON.stringify(modalDeleteBtns)}`);
+
+    // Per-row reconcile inside Detail Modal sends { responseId }
+    await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().includes(`/api/admin/events/${IDS.event1}/portal/registrations/reconcile`) &&
+          res.request().method() === 'POST',
+      ),
+      reg1Dialog.getByRole('button', { name: 'Đối soát lại từ PayOS' }).click(),
+    ]);
+    assert.equal(reconcilePayloads.length, 2, 'Clicking Đối soát lại từ PayOS must call reconcile endpoint');
+    assert.equal(reconcilePayloads[1].responseId, IDS.reg1, 'Per-row reconcile must pass responseId');
+    await reg1Dialog.getByRole('button', { name: 'Đóng', exact: true }).first().click();
+    await reg1Dialog.waitFor({ state: 'detached' });
+
+    // Open Detail Modal for proxy-transfer attendee -> verify proxy amber note + bank fields
+    await page.getByRole('button', { name: 'Xem chi tiết BS.CKI. Trần Quốc Bảo' }).click();
+    const reg2Dialog = page.getByRole('dialog', { name: 'Chi tiết đăng ký BS.CKI. Trần Quốc Bảo' });
+    await reg2Dialog.waitFor();
+    await reg2Dialog.getByText('Chuyển khoản hộ / khác tên đăng ký', { exact: true }).waitFor();
+    await reg2Dialog.getByText('TRAN THI THU HA', { exact: true }).waitFor();
+    await reg2Dialog.getByText('Techcombank', { exact: true }).waitFor();
+    await reg2Dialog.getByText('19038889990011', { exact: true }).waitFor();
+    await reg2Dialog.getByText('FT263389998877', { exact: true }).waitFor();
+    await reg2Dialog.getByText('CME-261204002', { exact: true }).waitFor();
+    await reg2Dialog.getByRole('button', { name: 'Đóng', exact: true }).first().click();
+    await reg2Dialog.waitFor({ state: 'detached' });
 
     // Verify CSV download button triggers ?format=csv
     const csvBtn = page.getByRole('button', { name: 'Xuất Excel (CSV)' });
@@ -1981,7 +2113,7 @@ async function testSuite4DashboardModules(browser) {
 
     assertCleanRun('Suite 4 — Program & Registrations Dashboard Modules', errs);
     console.log(
-      '✓ Suite 4 passed: Program & Registrations Dashboard Modules (/speakers toggle, /session-groups, /schedule Chương trình tổng thể pill, /registrations CSV & 0 delete buttons, /registration-fields PayOS tiered, 0 errors, 0 overflow)',
+      '✓ Suite 4 passed: Program & Registrations Dashboard Modules (/speakers toggle, /session-groups, /schedule Chương trình tổng thể pill, /registrations PayOS reconcile + bank statement modal + CSV & 0 delete buttons, /registration-fields PayOS tiered, 0 errors, 0 overflow)',
     );
   } finally {
     await context.close();

@@ -867,7 +867,7 @@ test("Portal APIs enforce draft/published isolation, 409 STALE_REVISION, idempot
     );
     assert.equal(delOk.status, 200);
 
-    // 9. Registrations CSV export includes UTF-8 BOM & neutralizes formula injection
+    // 9. Registrations CSV export includes UTF-8 BOM, accounting headers & neutralizes formula injection
     const csvRes = await regsRoute.GET(
       makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/registrations?format=csv`),
       ctxA,
@@ -876,6 +876,20 @@ test("Portal APIs enforce draft/published isolation, 409 STALE_REVISION, idempot
     assert.ok(csvRes.headers.get("content-type").includes("text/csv"));
     const csvText = await csvRes.text();
     assert.equal(csvText.charCodeAt(0), 0xfeff, "CSV must begin with UTF-8 BOM");
+    const headerLine = csvText.slice(1).split("\r\n")[0];
+    for (const h of [
+      "Trạng thái thanh toán",
+      "Số tiền (VNĐ)",
+      "Mã đơn PayOS",
+      "Mã tham chiếu ngân hàng (FT)",
+      "Tên tài khoản chuyển",
+      "Ngân hàng chuyển",
+      "Số TK chuyển",
+      "Thời gian GD ngân hàng",
+      "Thời điểm ghi nhận",
+    ]) {
+      assert.ok(headerLine.includes(`"${h}"`), `CSV header missing accounting column: ${h}`);
+    }
     assert.ok(csvText.includes(`"'=CMD|' /C calc'!A0"`), "Leading '=' formula must be neutralized with quote");
     assert.ok(csvText.includes(`"'+BV Trung ương"`), "Leading '+' formula must be neutralized with quote");
   } finally {
@@ -883,5 +897,373 @@ test("Portal APIs enforce draft/published isolation, 409 STALE_REVISION, idempot
     else process.env.NEXT_PUBLIC_SITE_URL = prevSite;
     if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
+});
+
+// ─── 5. Portal Registrations Reconciliation & Full Accounting API/CSV ────────
+
+test("Portal registrations exposes payer fields/fallback/search/filter and POST /reconcile enforces auth, pending->paid, and paid backfill", async () => {
+  const prevEnv = {
+    site: process.env.NEXT_PUBLIC_SITE_URL,
+    cid: process.env.PAYOS_CLIENT_ID,
+    akey: process.env.PAYOS_API_KEY,
+    ckey: process.env.PAYOS_CHECKSUM_KEY,
+  };
+  process.env.NEXT_PUBLIC_SITE_URL = "https://app.isolution.vn";
+  process.env.PAYOS_CLIENT_ID = "cid";
+  process.env.PAYOS_API_KEY = "akey";
+  process.env.PAYOS_CHECKSUM_KEY = "ckey";
+
+  const EVENT_ID = "11111111-1111-4111-8111-111111111199";
+  const SURVEY_ID = "33333333-3333-4333-8333-333333333399";
+  const Q_NAME = "44444444-4444-4444-8444-444444444499";
+  const RESP_PAID_RAW = "77777777-7777-4777-8777-777777777711";
+  const RESP_PAID_MISSING = "77777777-7777-4777-8777-777777777712";
+  const RESP_PENDING_OK = "77777777-7777-4777-8777-777777777713";
+  const RESP_PENDING_CANCEL = "77777777-7777-4777-8777-777777777714";
+  const RESP_PENDING_UNDERPAID = "77777777-7777-4777-8777-777777777715";
+  const ORIGINAL_PAID_AT = "2026-08-20T07:00:00.000Z";
+
+  const mockService = createPortalMockService({
+    events: [
+      {
+        id: EVENT_ID,
+        name: "Hội nghị Đối soát PayOS 2026",
+        slug: "doi-soat-payos-2026",
+        primary_survey_id: SURVEY_ID,
+        form_ids: [SURVEY_ID],
+      },
+    ],
+    surveys: [
+      {
+        id: SURVEY_ID,
+        title: "Form đăng ký có thu phí",
+        form_type: "registration",
+        is_closed: false,
+        payment_config: { enabled: true, amount: 500_000 },
+        checkin_theme: null,
+      },
+    ],
+    survey_questions: [
+      { id: Q_NAME, survey_id: SURVEY_ID, position: 0, type: "text", text: "Họ và tên", options: null, required: true, is_hall_selector: false },
+    ],
+    survey_responses: [
+      {
+        // Paid row whose DB payer columns are null, but payment_raw has webhook details (fallback test!)
+        id: RESP_PAID_RAW,
+        survey_id: SURVEY_ID,
+        answers: { [Q_NAME]: "BS. Trần Hữu Nghị" },
+        email: "nghi@bv.vn",
+        submitted_at: "2026-08-20T06:00:00Z",
+        checked_in: false,
+        payment_status: "paid",
+        payment_amount: 500_000,
+        payment_order_code: 900101,
+        payment_reference: null,
+        payment_payer_name: null,
+        payment_payer_bank: null,
+        payment_payer_account: null,
+        payment_transaction_datetime: null,
+        payment_raw: {
+          success: true,
+          data: {
+            reference: "FT-RAW-101",
+            counterAccountName: "TRAN HUU NGHI",
+            counterAccountBankName: "Vietcombank",
+            counterAccountNumber: "001100999",
+            transactionDateTime: "2026-08-20 13:05:00",
+          },
+        },
+        paid_at: "2026-08-20T06:05:00Z",
+      },
+      {
+        // Paid row missing payer info AND empty payment_raw -> needs PayOS backfill
+        id: RESP_PAID_MISSING,
+        survey_id: SURVEY_ID,
+        answers: { [Q_NAME]: "BS. Lê Minh Châu" },
+        email: "chau@bv.vn",
+        submitted_at: "2026-08-20T06:50:00Z",
+        checked_in: false,
+        payment_status: "paid",
+        payment_amount: 500_000,
+        payment_order_code: 900102,
+        payment_reference: null,
+        payment_payer_name: null,
+        payment_payer_bank: null,
+        payment_payer_account: null,
+        payment_transaction_datetime: null,
+        payment_raw: null,
+        paid_at: ORIGINAL_PAID_AT,
+      },
+      {
+        // Pending row that actually settled on PayOS -> should transition to paid + email
+        id: RESP_PENDING_OK,
+        survey_id: SURVEY_ID,
+        answers: { [Q_NAME]: "BS. Nguyễn Quốc Bảo" },
+        email: "bao@bv.vn",
+        submitted_at: "2026-08-21T08:00:00Z",
+        checked_in: false,
+        payment_status: "pending",
+        payment_amount: 500_000,
+        payment_order_code: 900103,
+        paid_at: null,
+      },
+      {
+        // Pending row cancelled on PayOS -> should update status to cancelled
+        id: RESP_PENDING_CANCEL,
+        survey_id: SURVEY_ID,
+        answers: { [Q_NAME]: "BS. Phạm Văn Hủy" },
+        email: "huy@bv.vn",
+        submitted_at: "2026-08-21T08:05:00Z",
+        checked_in: false,
+        payment_status: "pending",
+        payment_amount: 500_000,
+        payment_order_code: 900104,
+        paid_at: null,
+      },
+      {
+        // Pending row underpaid on PayOS -> must stay pending (unchanged)
+        id: RESP_PENDING_UNDERPAID,
+        survey_id: SURVEY_ID,
+        answers: { [Q_NAME]: "BS. Đặng Thiếu Tiền" },
+        email: "thieu@bv.vn",
+        submitted_at: "2026-08-21T08:10:00Z",
+        checked_in: false,
+        payment_status: "pending",
+        payment_amount: 500_000,
+        payment_order_code: 900105,
+        paid_at: null,
+      },
+    ],
+  });
+
+  const payosOrders = {
+    900101: {
+      orderCode: 900101,
+      amount: 500_000,
+      amountPaid: 500_000,
+      status: "PAID",
+      transactions: [{
+        reference: "FT-RAW-101",
+        amount: 500_000,
+        description: "CME-900101",
+        transactionDateTime: "2026-08-20 13:05:00",
+        counterAccountBankName: "Vietcombank",
+        counterAccountName: "TRAN HUU NGHI",
+        counterAccountNumber: "001100999",
+      }],
+    },
+    900102: {
+      orderCode: 900102,
+      amount: 500_000,
+      amountPaid: 500_000,
+      status: "PAID",
+      transactions: [{
+        reference: "FT-BACKFILL-102",
+        amount: 500_000,
+        description: "CME-900102",
+        transactionDateTime: "2026-08-20 14:00:00",
+        counterAccountBankName: "ACB",
+        counterAccountName: "LE MINH CHAU",
+        counterAccountNumber: "66778899",
+      }],
+    },
+    900103: {
+      orderCode: 900103,
+      amount: 500_000,
+      amountPaid: 500_000,
+      status: "PAID",
+      transactions: [{
+        reference: "FT-NEW-103",
+        amount: 500_000,
+        description: "CME-900103",
+        transactionDateTime: "2026-08-21 15:01:00",
+        counterAccountBankName: "Techcombank",
+        counterAccountName: "NGUYEN QUOC BAO",
+        counterAccountNumber: "1903112233",
+      }],
+    },
+    900104: {
+      orderCode: 900104,
+      amount: 500_000,
+      amountPaid: 0,
+      status: "CANCELLED",
+      transactions: [],
+    },
+    900105: {
+      orderCode: 900105,
+      amount: 500_000,
+      amountPaid: 100_000,
+      status: "PAID",
+      transactions: [{ reference: "FT-SHORT", amount: 100_000 }],
+    },
+  };
+
+  const sentEmails = [];
+  const { NextResponse, makeNextRequest } = createNextServerMock();
+  let currentAuth = { userId: "u-admin", email: "admin@isolution.vn", role: "admin" };
+
+  const { load } = createTsLoader({
+    "next/server": { NextResponse },
+    "@payos/node": {
+      PayOS: class {
+        constructor() {
+          this.paymentRequests = {
+            get: async (orderCode) => payosOrders[orderCode],
+          };
+        }
+      },
+    },
+    "@/lib/server/checkin-email": {
+      async sendCheckinEmail(input) {
+        sentEmails.push(input);
+        return { ok: true };
+      },
+    },
+    "@/lib/server/admin-api": {
+      async authorizeAdminApi(_req, writable) {
+        if (writable && currentAuth.role === "viewer") {
+          return { error: "Tài khoản chỉ có quyền xem.", status: 403 };
+        }
+        return { ...currentAuth, service: mockService };
+      },
+    },
+  });
+
+  try {
+    const regsRoute = load("src/app/api/admin/events/[id]/portal/registrations/route.ts");
+    const reconcileRoute = load("src/app/api/admin/events/[id]/portal/registrations/reconcile/route.ts");
+    const ctx = { params: Promise.resolve({ id: EVENT_ID }) };
+
+    // 1. GET registrations extracts payment_raw fallback, computes summary.paidWithPayerInfo, supports missing_payer_info & FT search
+    const listBefore = await (await regsRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/registrations`),
+      ctx,
+    )).json();
+    assert.equal(listBefore.summary.paid, 2);
+    assert.equal(listBefore.summary.paidWithPayerInfo, 1);
+    const rawFallbackItem = listBefore.registrations.find((r) => r.id === RESP_PAID_RAW);
+    assert.equal(rawFallbackItem.paymentReference, "FT-RAW-101");
+    assert.equal(rawFallbackItem.paymentPayerName, "TRAN HUU NGHI");
+    assert.equal(rawFallbackItem.paymentPayerBank, "Vietcombank");
+    assert.equal(rawFallbackItem.paymentPayerAccount, "001100999");
+
+    const missingFilter = await (await regsRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/registrations?payment=missing_payer_info`),
+      ctx,
+    )).json();
+    assert.deepEqual(missingFilter.registrations.map((r) => r.id), [RESP_PAID_MISSING]);
+
+    const searchByFt = await (await regsRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/registrations?q=FT-RAW-101`),
+      ctx,
+    )).json();
+    assert.deepEqual(searchByFt.registrations.map((r) => r.id), [RESP_PAID_RAW]);
+
+    // 2. Viewer is blocked 403 on POST /reconcile
+    currentAuth = { userId: "u-view", email: "viewer@isolution.vn", role: "viewer" };
+    const viewerRec = await reconcileRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/registrations/reconcile`, {
+        method: "POST",
+        body: {},
+      }),
+      ctx,
+    );
+    assert.equal(viewerRec.status, 403);
+
+    // 3. Admin bulk POST /reconcile transitions pending->paid (with email), updates cancelled, backfills paid rows (without re-email or touching paid_at)
+    currentAuth = { userId: "u-admin", email: "admin@isolution.vn", role: "admin" };
+    const bulkRes = await reconcileRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/registrations/reconcile`, {
+        method: "POST",
+        body: {},
+      }),
+      ctx,
+    );
+    const bulkJson = await bulkRes.json();
+    assert.equal(bulkRes.status, 200);
+    assert.equal(bulkJson.ok, true);
+    assert.equal(bulkJson.scanned, 5);
+    assert.equal(bulkJson.transitionedToPaid, 1);
+    assert.equal(bulkJson.backfilledPayerInfo, 2); // RESP_PAID_RAW (DB cols) + RESP_PAID_MISSING
+    assert.equal(bulkJson.updatedStatus, 1); // RESP_PENDING_CANCEL -> cancelled
+    assert.equal(bulkJson.unchanged, 1); // RESP_PENDING_UNDERPAID stayed pending
+    assert.equal(bulkJson.failedCount, 0);
+
+    // Only the newly transitioned pending->paid order received a check-in email!
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0].responseId, RESP_PENDING_OK);
+
+    const paidNewRow = mockService.tables.survey_responses.find((r) => r.id === RESP_PENDING_OK);
+    assert.equal(paidNewRow.payment_status, "paid");
+    assert.equal(paidNewRow.payment_reference, "FT-NEW-103");
+    assert.equal(paidNewRow.payment_payer_name, "NGUYEN QUOC BAO");
+    assert.equal(paidNewRow.payment_payer_bank, "Techcombank");
+    assert.equal(paidNewRow.payment_payer_account, "1903112233");
+    assert.equal(paidNewRow.payment_transaction_datetime, "2026-08-21 15:01:00");
+
+    const backfilledRow = mockService.tables.survey_responses.find((r) => r.id === RESP_PAID_MISSING);
+    assert.equal(backfilledRow.paid_at, ORIGINAL_PAID_AT, "Backfill must never alter original paid_at");
+    assert.equal(backfilledRow.payment_reference, "FT-BACKFILL-102");
+    assert.equal(backfilledRow.payment_payer_name, "LE MINH CHAU");
+    assert.equal(backfilledRow.payment_payer_bank, "ACB");
+    assert.equal(backfilledRow.payment_payer_account, "66778899");
+
+    const cancelledRow = mockService.tables.survey_responses.find((r) => r.id === RESP_PENDING_CANCEL);
+    assert.equal(cancelledRow.payment_status, "cancelled");
+
+    const underpaidRow = mockService.tables.survey_responses.find((r) => r.id === RESP_PENDING_UNDERPAID);
+    assert.equal(underpaidRow.payment_status, "pending");
+
+    // 4. Single-row reconcile returns 400 on invalid responseId, 200 unchanged on already-complete row
+    const badSingle = await reconcileRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/registrations/reconcile`, {
+        method: "POST",
+        body: { responseId: "not-a-uuid" },
+      }),
+      ctx,
+    );
+    assert.equal(badSingle.status, 400);
+
+    const singleDone = await reconcileRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/registrations/reconcile`, {
+        method: "POST",
+        body: { responseId: RESP_PAID_MISSING },
+      }),
+      ctx,
+    );
+    const singleDoneJson = await singleDone.json();
+    assert.equal(singleDone.status, 200);
+    assert.equal(singleDoneJson.scanned, 1);
+    assert.equal(singleDoneJson.unchanged, 1);
+    assert.equal(sentEmails.length, 1);
+
+    // 5. After reconcile, CSV includes backfilled & newly paid payer data and summary.paidWithPayerInfo === 3
+    const listAfter = await (await regsRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/registrations`),
+      ctx,
+    )).json();
+    assert.equal(listAfter.summary.paid, 3);
+    assert.equal(listAfter.summary.paidWithPayerInfo, 3);
+
+    const searchByOrderCode = await (await regsRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/registrations?q=CME-900103`),
+      ctx,
+    )).json();
+    assert.deepEqual(searchByOrderCode.registrations.map((r) => r.id), [RESP_PENDING_OK]);
+
+    const csvAfter = await (await regsRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/registrations?format=csv`),
+      ctx,
+    )).text();
+    assert.ok(csvAfter.includes(`"FT-NEW-103"`));
+    assert.ok(csvAfter.includes(`"NGUYEN QUOC BAO"`));
+    assert.ok(csvAfter.includes(`"FT-BACKFILL-102"`));
+    assert.ok(csvAfter.includes(`"LE MINH CHAU"`));
+  } finally {
+    if (prevEnv.site === undefined) delete process.env.NEXT_PUBLIC_SITE_URL; else process.env.NEXT_PUBLIC_SITE_URL = prevEnv.site;
+    if (prevEnv.cid === undefined) delete process.env.PAYOS_CLIENT_ID; else process.env.PAYOS_CLIENT_ID = prevEnv.cid;
+    if (prevEnv.akey === undefined) delete process.env.PAYOS_API_KEY; else process.env.PAYOS_API_KEY = prevEnv.akey;
+    if (prevEnv.ckey === undefined) delete process.env.PAYOS_CHECKSUM_KEY; else process.env.PAYOS_CHECKSUM_KEY = prevEnv.ckey;
   }
 });

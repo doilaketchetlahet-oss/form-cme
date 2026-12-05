@@ -959,7 +959,7 @@ test("PayOS create-payment enforces closed forms, hides paid duplicate responseI
     assert.equal(closedRes.status, 403);
     surveyRow.is_closed = false;
 
-    // 2. Paid duplicate email never leaks responseId
+    // 2. Paid duplicate email never leaks responseId (and does not set alreadyRegisteredFree)
     existingResponses = [{ id: "secret-resp-id", email: "paid@test.vn", payment_status: "paid", answers: {} }];
     const dupRes = await createRoute.POST(
       makeNextRequest("https://hoithao.philao.vn/api/payos/create-payment", {
@@ -971,7 +971,24 @@ test("PayOS create-payment enforces closed forms, hides paid duplicate responseI
     const dupJson = await dupRes.json();
     assert.equal(dupJson.ok, true);
     assert.equal(dupJson.alreadyPaid, true);
+    assert.equal(dupJson.alreadyRegisteredFree, undefined);
     assert.equal(dupJson.responseId, undefined);
+
+    // 2b. Legacy free (not_required) duplicate email sets alreadyRegisteredFree alongside alreadyPaid
+    existingResponses = [{ id: "secret-free-id", email: "free@test.vn", payment_status: "not_required", answers: {} }];
+    const dupFreeRes = await createRoute.POST(
+      makeNextRequest("https://hoithao.philao.vn/api/payos/create-payment", {
+        method: "POST",
+        headers: { host: "hoithao.philao.vn" },
+        body: { surveyId: "surv-1", answers: { "q-tier": 0 }, email: "free@test.vn" },
+      }),
+    );
+    const dupFreeJson = await dupFreeRes.json();
+    assert.equal(dupFreeJson.ok, true);
+    assert.equal(dupFreeJson.duplicate, true);
+    assert.equal(dupFreeJson.alreadyPaid, true);
+    assert.equal(dupFreeJson.alreadyRegisteredFree, true);
+    assert.equal(dupFreeJson.responseId, undefined);
 
     // 3. Verified custom domain sets branded returnUrl & cancelUrl with event slug
     existingResponses = [];
@@ -1259,5 +1276,434 @@ test("Event creation auto-generates unique slug + default landing_config; PATCH 
   } finally {
     if (prevSite === undefined) delete process.env.NEXT_PUBLIC_SITE_URL; else process.env.NEXT_PUBLIC_SITE_URL = prevSite;
     if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
+});
+
+// ─── 8. PayOS Reconciliation: Payer Extraction, Status & Webhook Backfill ────
+
+test("reconcilePayOSOrderStatus & extractPayOSPayerDetails parse transactions and webhook payloads cleanly", async () => {
+  const { load } = createTsLoader({ "@payos/node": { PayOS: class {} } });
+  const payosMod = load("src/lib/server/payos.ts");
+
+  const fakePayos = {
+    paymentRequests: {
+      async get(orderCode) {
+        return {
+          id: "pl-xyz",
+          orderCode,
+          amount: 500_000,
+          amountPaid: 500_000,
+          status: "PAID",
+          transactions: [
+            {
+              reference: "FT-OLD-001",
+              amount: 100_000,
+              description: "CME-111 partial",
+              transactionDateTime: "2026-08-21 09:00:00",
+              counterAccountBankId: "970436",
+              counterAccountBankName: "Vietcombank",
+              counterAccountName: "NGUYEN VAN CU",
+              counterAccountNumber: "001100001",
+            },
+            {
+              reference: "FT-LATEST-002",
+              amount: 400_000,
+              description: "CME-111 final",
+              transactionDateTime: "2026-08-21 10:15:00",
+              counterAccountBankId: "970407",
+              counterAccountBankName: "",
+              counterAccountName: "NGUYEN VAN MOI",
+              counterAccountNumber: "1903999888",
+            },
+            {}, // empty trailing entry must NOT shadow populated latest transaction
+          ],
+        };
+      },
+    },
+  };
+
+  const rec = await payosMod.reconcilePayOSOrderStatus(fakePayos, 123456);
+  assert.ok(rec);
+  assert.equal(rec.status, "paid");
+  assert.equal(rec.amountPaid, 500_000);
+  assert.equal(rec.amount, 500_000);
+  assert.equal(rec.reference, "FT-LATEST-002");
+  assert.equal(rec.payerName, "NGUYEN VAN MOI");
+  assert.equal(rec.payerBank, "970407"); // falls back to counterAccountBankId when name is empty
+  assert.equal(rec.payerAccount, "1903999888");
+  assert.equal(rec.transactionDateTime, "2026-08-21 10:15:00");
+  assert.equal(rec.description, "CME-111 final");
+
+  // extractPayOSPayerDetails works on BOTH webhook payloads and paymentRequests.get() payloads
+  const fromWebhook = payosMod.extractPayOSPayerDetails({
+    success: true,
+    code: "00",
+    data: {
+      reference: "FT-WH-999",
+      counterAccountName: "TRAN THI HOAI",
+      counterAccountBankName: "BIDV",
+      counterAccountBankId: "970418",
+      counterAccountNumber: "2151000222",
+      transactionDateTime: "2026-08-22 14:20:00",
+    },
+  });
+  assert.deepEqual(fromWebhook, {
+    reference: "FT-WH-999",
+    payerName: "TRAN THI HOAI",
+    payerBank: "BIDV",
+    payerAccount: "2151000222",
+    transactionDateTime: "2026-08-22 14:20:00",
+  });
+
+  const fromGet = payosMod.extractPayOSPayerDetails(rec.raw);
+  assert.equal(fromGet.reference, "FT-LATEST-002");
+  assert.equal(fromGet.payerName, "NGUYEN VAN MOI");
+  assert.equal(fromGet.payerBank, "970407");
+
+  assert.equal(payosMod.isMissingPaymentPayerColumn({ code: "PGRST204", message: "missing" }), true);
+  assert.equal(
+    payosMod.isMissingPaymentPayerColumn({ code: "42703", message: "column survey_responses.payment_payer_name does not exist" }),
+    true,
+  );
+  assert.equal(payosMod.isMissingPaymentPayerColumn({ code: "23505", message: "duplicate key" }), false);
+});
+
+test("GET /api/payos/status writes full payer fields on pending->paid and backfills already-paid rows without touching paid_at or re-emailing", async () => {
+  const prevEnv = {
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    key: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    site: process.env.NEXT_PUBLIC_SITE_URL,
+    cid: process.env.PAYOS_CLIENT_ID,
+    akey: process.env.PAYOS_API_KEY,
+    ckey: process.env.PAYOS_CHECKSUM_KEY,
+  };
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "mock-service-key";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://app.isolution.vn";
+  process.env.PAYOS_CLIENT_ID = "cid";
+  process.env.PAYOS_API_KEY = "akey";
+  process.env.PAYOS_CHECKSUM_KEY = "ckey";
+
+  const { NextResponse, makeNextRequest } = createNextServerMock();
+  const sentEmails = [];
+  const RESP_PENDING = "11111111-1111-4111-8111-111111111101";
+  const RESP_PAID_MISSING = "11111111-1111-4111-8111-111111111102";
+  const ORIGINAL_PAID_AT = "2026-08-20T08:00:00.000Z";
+
+  const rows = new Map([
+    [
+      RESP_PENDING,
+      {
+        id: RESP_PENDING,
+        survey_id: "surv-1",
+        email: "pending@test.vn",
+        payment_status: "pending",
+        payment_amount: 500_000,
+        payment_order_code: 777001,
+        payment_checkout_url: "https://pay.payos.vn/web/1",
+        payment_reference: null,
+        payment_payer_name: null,
+        payment_payer_bank: null,
+        payment_payer_account: null,
+        payment_transaction_datetime: null,
+        submitted_at: "2026-08-21T01:00:00.000Z",
+        paid_at: null,
+        surveys: { title: "Hội nghị Test", checkin_theme: null },
+      },
+    ],
+    [
+      RESP_PAID_MISSING,
+      {
+        id: RESP_PAID_MISSING,
+        survey_id: "surv-1",
+        email: "paid-old@test.vn",
+        payment_status: "paid",
+        payment_amount: 500_000,
+        payment_order_code: 777002,
+        payment_checkout_url: null,
+        payment_reference: "FT-EXISTING",
+        payment_payer_name: null,
+        payment_payer_bank: null,
+        payment_payer_account: null,
+        payment_transaction_datetime: null,
+        submitted_at: "2026-08-20T07:50:00.000Z",
+        paid_at: ORIGINAL_PAID_AT,
+        surveys: { title: "Hội nghị Test", checkin_theme: null },
+      },
+    ],
+  ]);
+
+  const payosGetResults = {
+    777001: {
+      orderCode: 777001,
+      amount: 500_000,
+      amountPaid: 500_000,
+      status: "PAID",
+      transactions: [{
+        reference: "FT-STATUS-001",
+        amount: 500_000,
+        description: "CME-777001",
+        transactionDateTime: "2026-08-21 08:15:00",
+        counterAccountBankName: "Vietcombank",
+        counterAccountName: "LE THI THANH",
+        counterAccountNumber: "0011223344",
+      }],
+    },
+    777002: {
+      orderCode: 777002,
+      amount: 500_000,
+      amountPaid: 500_000,
+      status: "PAID",
+      transactions: [{
+        reference: "FT-SHOULD-NOT-OVERWRITE",
+        amount: 500_000,
+        description: "CME-777002",
+        transactionDateTime: "2026-08-20 15:00:00",
+        counterAccountBankName: "MBBank",
+        counterAccountName: "PHAM QUOC HUNG",
+        counterAccountNumber: "88889999",
+      }],
+    },
+  };
+
+  const mockSupabase = {
+    createClient() {
+      return {
+        from(table) {
+          if (table === "events") {
+            const chain = {
+              select() { return chain; },
+              or() { return chain; },
+              eq() { return chain; },
+              limit() { return chain; },
+              maybeSingle: async () => ({ data: null, error: null }),
+            };
+            return chain;
+          }
+          return {
+            select() {
+              let idVal = null;
+              const chain = {
+                eq(col, val) { if (col === "id") idVal = val; return chain; },
+                maybeSingle: async () => ({ data: rows.has(idVal) ? { ...rows.get(idVal) } : null, error: null }),
+              };
+              return chain;
+            },
+            update(patch) {
+              let idVal = null;
+              let neqPair = null;
+              const chain = {
+                eq(col, val) { if (col === "id") idVal = val; return chain; },
+                neq(col, val) { neqPair = [col, val]; return chain; },
+                select() { return chain; },
+                maybeSingle: async () => {
+                  const cur = rows.get(idVal);
+                  if (!cur) return { data: null, error: null };
+                  if (neqPair && cur[neqPair[0]] === neqPair[1]) return { data: null, error: null };
+                  const next = { ...cur, ...patch };
+                  rows.set(idVal, next);
+                  return { data: { id: next.id, email: next.email }, error: null };
+                },
+              };
+              return chain;
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const { load } = createTsLoader({
+    "next/server": { NextResponse },
+    "@supabase/supabase-js": mockSupabase,
+    "@payos/node": {
+      PayOS: class {
+        constructor() {
+          this.paymentRequests = { get: async (code) => payosGetResults[code] };
+        }
+      },
+    },
+    "@/lib/server/checkin-email": {
+      async sendCheckinEmail(input) {
+        sentEmails.push(input);
+        return { ok: true };
+      },
+    },
+  });
+
+  try {
+    const statusRoute = load("src/app/api/payos/status/route.ts");
+
+    // 1. Pending -> paid stores all 5 bank/payer fields and triggers 1 email
+    const r1 = await statusRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/payos/status?responseId=${RESP_PENDING}`),
+    );
+    assert.equal(r1.status, 200);
+    assert.equal((await r1.json()).paymentStatus, "paid");
+    const updated1 = rows.get(RESP_PENDING);
+    assert.equal(updated1.payment_reference, "FT-STATUS-001");
+    assert.equal(updated1.payment_payer_name, "LE THI THANH");
+    assert.equal(updated1.payment_payer_bank, "Vietcombank");
+    assert.equal(updated1.payment_payer_account, "0011223344");
+    assert.equal(updated1.payment_transaction_datetime, "2026-08-21 08:15:00");
+    assert.equal(sentEmails.length, 1);
+
+    // 2. Already paid row missing payer fields gets backfilled WITHOUT touching paid_at, existing ref, or re-emailing
+    const r2 = await statusRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/payos/status?responseId=${RESP_PAID_MISSING}`),
+    );
+    assert.equal(r2.status, 200);
+    const updated2 = rows.get(RESP_PAID_MISSING);
+    assert.equal(updated2.paid_at, ORIGINAL_PAID_AT);
+    assert.equal(updated2.payment_reference, "FT-EXISTING");
+    assert.equal(updated2.payment_payer_name, "PHAM QUOC HUNG");
+    assert.equal(updated2.payment_payer_bank, "MBBank");
+    assert.equal(updated2.payment_payer_account, "88889999");
+    assert.equal(updated2.payment_transaction_datetime, "2026-08-20 15:00:00");
+    assert.equal(sentEmails.length, 1, "Backfill on already-paid order must NEVER send a duplicate email");
+  } finally {
+    if (prevEnv.url === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = prevEnv.url;
+    if (prevEnv.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = prevEnv.key;
+    if (prevEnv.site === undefined) delete process.env.NEXT_PUBLIC_SITE_URL; else process.env.NEXT_PUBLIC_SITE_URL = prevEnv.site;
+    if (prevEnv.cid === undefined) delete process.env.PAYOS_CLIENT_ID; else process.env.PAYOS_CLIENT_ID = prevEnv.cid;
+    if (prevEnv.akey === undefined) delete process.env.PAYOS_API_KEY; else process.env.PAYOS_API_KEY = prevEnv.akey;
+    if (prevEnv.ckey === undefined) delete process.env.PAYOS_CHECKSUM_KEY; else process.env.PAYOS_CHECKSUM_KEY = prevEnv.ckey;
+  }
+});
+
+test("POST /api/payos/webhook backfills missing payer fields on alreadyPaid rows without touching paid_at or sending duplicate email", async () => {
+  const prevEnv = {
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    key: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    site: process.env.NEXT_PUBLIC_SITE_URL,
+    cid: process.env.PAYOS_CLIENT_ID,
+    akey: process.env.PAYOS_API_KEY,
+    ckey: process.env.PAYOS_CHECKSUM_KEY,
+  };
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "mock-service-key";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://app.isolution.vn";
+  process.env.PAYOS_CLIENT_ID = "cid";
+  process.env.PAYOS_API_KEY = "akey";
+  process.env.PAYOS_CHECKSUM_KEY = "ckey";
+
+  const { NextResponse, makeNextRequest } = createNextServerMock();
+  const sentEmails = [];
+  const ORIGINAL_PAID_AT = "2026-08-19T12:00:00.000Z";
+  let dbRow = {
+    id: "resp-already-paid",
+    survey_id: "surv-1",
+    email: "doctor@hospital.vn",
+    payment_status: "paid",
+    payment_amount: 500_000,
+    payment_order_code: 555666,
+    payment_reference: "FT-INIT",
+    payment_payer_name: null,
+    payment_payer_bank: null,
+    payment_payer_account: null,
+    payment_transaction_datetime: null,
+    payment_raw: null,
+    paid_at: ORIGINAL_PAID_AT,
+  };
+
+  const mockSupabase = {
+    createClient() {
+      return {
+        from() {
+          return {
+            select() {
+              let orderVal = null;
+              const chain = {
+                eq(_col, val) { orderVal = val; return chain; },
+                maybeSingle: async () => ({
+                  data: orderVal === dbRow.payment_order_code ? { ...dbRow } : null,
+                  error: null,
+                }),
+              };
+              return chain;
+            },
+            update(patch) {
+              let idVal = null;
+              const chain = {
+                eq(col, val) { if (col === "id") idVal = val; return chain; },
+                select() { return chain; },
+                maybeSingle: async () => {
+                  if (idVal !== dbRow.id) return { data: null, error: null };
+                  dbRow = { ...dbRow, ...patch };
+                  return { data: { id: dbRow.id }, error: null };
+                },
+              };
+              return chain;
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const { load } = createTsLoader({
+    "next/server": { NextResponse },
+    "@supabase/supabase-js": mockSupabase,
+    "@payos/node": {
+      PayOS: class {
+        constructor() {
+          this.webhooks = { verify: async (payload) => payload.data };
+        }
+      },
+    },
+    "@/lib/server/checkin-email": {
+      async sendCheckinEmail(input) {
+        sentEmails.push(input);
+        return { ok: true };
+      },
+    },
+  });
+
+  try {
+    const webhookRoute = load("src/app/api/payos/webhook/route.ts");
+    const body = {
+      success: true,
+      data: {
+        code: "00",
+        orderCode: 555666,
+        amount: 500_000,
+        paymentLinkId: "pl-555",
+        reference: "FT-NEW-SHOULD-NOT-REPLACE",
+        counterAccountName: "BS NGUYEN THI MAI",
+        counterAccountBankName: "VietinBank",
+        counterAccountNumber: "1020304050",
+        transactionDateTime: "2026-08-19 18:59:55",
+      },
+    };
+
+    // 1. First webhook on already-paid row backfills missing payer cols & payment_raw, preserves paid_at, zero emails
+    const res1 = await webhookRoute.POST(
+      makeNextRequest("https://app.isolution.vn/api/payos/webhook", { method: "POST", body }),
+    );
+    assert.equal(res1.status, 200);
+    assert.deepEqual(await res1.json(), { ok: true, alreadyPaid: true, backfilled: true });
+    assert.equal(dbRow.paid_at, ORIGINAL_PAID_AT);
+    assert.equal(dbRow.payment_reference, "FT-INIT");
+    assert.equal(dbRow.payment_payer_name, "BS NGUYEN THI MAI");
+    assert.equal(dbRow.payment_payer_bank, "VietinBank");
+    assert.equal(dbRow.payment_payer_account, "1020304050");
+    assert.equal(dbRow.payment_transaction_datetime, "2026-08-19 18:59:55");
+    assert.ok(dbRow.payment_raw);
+    assert.equal(sentEmails.length, 0);
+
+    // 2. Second identical webhook sees nothing missing -> backfilled: false
+    const res2 = await webhookRoute.POST(
+      makeNextRequest("https://app.isolution.vn/api/payos/webhook", { method: "POST", body }),
+    );
+    assert.equal(res2.status, 200);
+    assert.deepEqual(await res2.json(), { ok: true, alreadyPaid: true, backfilled: false });
+    assert.equal(sentEmails.length, 0);
+  } finally {
+    if (prevEnv.url === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = prevEnv.url;
+    if (prevEnv.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = prevEnv.key;
+    if (prevEnv.site === undefined) delete process.env.NEXT_PUBLIC_SITE_URL; else process.env.NEXT_PUBLIC_SITE_URL = prevEnv.site;
+    if (prevEnv.cid === undefined) delete process.env.PAYOS_CLIENT_ID; else process.env.PAYOS_CLIENT_ID = prevEnv.cid;
+    if (prevEnv.akey === undefined) delete process.env.PAYOS_API_KEY; else process.env.PAYOS_API_KEY = prevEnv.akey;
+    if (prevEnv.ckey === undefined) delete process.env.PAYOS_CHECKSUM_KEY; else process.env.PAYOS_CHECKSUM_KEY = prevEnv.ckey;
   }
 });

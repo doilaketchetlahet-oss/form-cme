@@ -9,12 +9,66 @@ import {
 import { isAttendeeNameQuestion, slugifyEmailField } from "@/lib/email-template";
 import { normalizeSearchText } from "@/lib/hscc";
 import { isValidUuid, verifyEventExists } from "@/lib/server/hscc-portal";
+import { extractPayOSPayerDetails, isMissingPaymentPayerColumn } from "@/lib/server/payos";
 import type { CheckinTheme, PaymentConfig } from "@/lib/surveys";
 
 export const runtime = "nodejs";
 
 const PAGE_SIZE = 500;
 const MAX_SCAN_ROWS = 5000;
+
+const SELECT_FULL = [
+  "id",
+  "survey_id",
+  "answers",
+  "submitted_at",
+  "email",
+  "hall",
+  "checked_in",
+  "checked_in_at",
+  "session_checkins",
+  "email_status",
+  "email_sent_at",
+  "payment_status",
+  "payment_amount",
+  "payment_order_code",
+  "payment_reference",
+  "payment_payer_name",
+  "payment_payer_bank",
+  "payment_payer_account",
+  "payment_transaction_datetime",
+  "payment_raw",
+  "paid_at",
+].join(", ");
+
+const SELECT_PAYMENT_BASIC = [
+  "id",
+  "survey_id",
+  "answers",
+  "submitted_at",
+  "email",
+  "hall",
+  "checked_in",
+  "checked_in_at",
+  "session_checkins",
+  "email_status",
+  "email_sent_at",
+  "payment_status",
+  "payment_amount",
+  "payment_order_code",
+  "payment_reference",
+  "payment_raw",
+  "paid_at",
+].join(", ");
+
+const SELECT_BASIC =
+  "id, survey_id, answers, submitted_at, email, hall, checked_in, checked_in_at, session_checkins";
+
+function cleanText(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -35,6 +89,12 @@ type RawResponseRow = {
   payment_status?: string | null;
   payment_amount?: number | null;
   payment_order_code?: number | null;
+  payment_reference?: string | null;
+  payment_payer_name?: string | null;
+  payment_payer_bank?: string | null;
+  payment_payer_account?: string | null;
+  payment_transaction_datetime?: string | null;
+  payment_raw?: Record<string, unknown> | null;
   paid_at?: string | null;
 };
 
@@ -113,7 +173,7 @@ export async function GET(request: Request, context: RouteContext) {
         registrations: [],
         total: 0,
         filteredTotal: 0,
-        summary: { total: 0, checkedIn: 0, paid: 0, pendingPayment: 0, revenue: 0 },
+        summary: { total: 0, checkedIn: 0, paid: 0, paidWithPayerInfo: 0, pendingPayment: 0, revenue: 0 },
       },
       { headers: { "Cache-Control": "no-store" } },
     );
@@ -151,48 +211,64 @@ export async function GET(request: Request, context: RouteContext) {
   // Paginate strictly by stable ID so we never truncate at PostgREST's 1,000-row cap.
   const allRows: RawResponseRow[] = [];
   let after: string | undefined;
-  let useBasic = false;
+  let selectMode: "full" | "payment_basic" | "basic" = "full";
   while (allRows.length < MAX_SCAN_ROWS) {
     let rawData: unknown[] | null = null;
-    let queryError: { message: string } | null = null;
+    let queryError: { code?: string; message: string } | null = null;
 
-    if (useBasic) {
+    const runSelect = async (cols: string) => {
       let q = auth.service
         .from("survey_responses")
-        .select("id, survey_id, answers, submitted_at, email, hall, checked_in, checked_in_at, session_checkins")
+        .select(cols)
         .eq("survey_id", surveyId)
         .order("id", { ascending: true })
         .limit(PAGE_SIZE);
       if (after) q = q.gt("id", after);
-      const res = await q;
-      rawData = res.data;
-      queryError = res.error;
-    } else {
-      let q = auth.service
-        .from("survey_responses")
-        .select("id, survey_id, answers, submitted_at, email, hall, checked_in, checked_in_at, session_checkins, email_status, email_sent_at, payment_status, payment_amount, payment_order_code, paid_at")
-        .eq("survey_id", surveyId)
-        .order("id", { ascending: true })
-        .limit(PAGE_SIZE);
-      if (after) q = q.gt("id", after);
-      const res = await q;
+      return q;
+    };
+
+    if (selectMode === "full") {
+      const res = await runSelect(SELECT_FULL);
       if (res.error) {
-        useBasic = true;
-        let retry = auth.service
-          .from("survey_responses")
-          .select("id, survey_id, answers, submitted_at, email, hall, checked_in, checked_in_at, session_checkins")
-          .eq("survey_id", surveyId)
-          .order("id", { ascending: true })
-          .limit(PAGE_SIZE);
-        if (after) retry = retry.gt("id", after);
-        const retryRes = await retry;
-        rawData = retryRes.data;
-        queryError = retryRes.error;
+        if (isMissingPaymentPayerColumn(res.error)) {
+          selectMode = "payment_basic";
+          const midRes = await runSelect(SELECT_PAYMENT_BASIC);
+          if (midRes.error) {
+            selectMode = "basic";
+            const basicRes = await runSelect(SELECT_BASIC);
+            rawData = basicRes.data;
+            queryError = basicRes.error;
+          } else {
+            rawData = midRes.data;
+            queryError = midRes.error;
+          }
+        } else {
+          selectMode = "basic";
+          const basicRes = await runSelect(SELECT_BASIC);
+          rawData = basicRes.data;
+          queryError = basicRes.error;
+        }
       } else {
         rawData = res.data;
         queryError = res.error;
       }
+    } else if (selectMode === "payment_basic") {
+      const res = await runSelect(SELECT_PAYMENT_BASIC);
+      if (res.error) {
+        selectMode = "basic";
+        const basicRes = await runSelect(SELECT_BASIC);
+        rawData = basicRes.data;
+        queryError = basicRes.error;
+      } else {
+        rawData = res.data;
+        queryError = res.error;
+      }
+    } else {
+      const res = await runSelect(SELECT_BASIC);
+      rawData = res.data;
+      queryError = res.error;
     }
+
     if (queryError) {
       return NextResponse.json({ ok: false, error: queryError.message }, { status: 500 });
     }
@@ -208,6 +284,7 @@ export async function GET(request: Request, context: RouteContext) {
 
   let checkedInTotal = 0;
   let paidTotal = 0;
+  let paidWithPayerInfoTotal = 0;
   let pendingPaymentTotal = 0;
   let revenueTotal = 0;
 
@@ -222,10 +299,21 @@ export async function GET(request: Request, context: RouteContext) {
       sessionConfig,
     );
 
+    const rawPayer = extractPayOSPayerDetails(row.payment_raw);
+    const paymentReference = cleanText(row.payment_reference) ?? rawPayer.reference;
+    const paymentPayerName = cleanText(row.payment_payer_name) ?? rawPayer.payerName;
+    const paymentPayerBank = cleanText(row.payment_payer_bank) ?? rawPayer.payerBank;
+    const paymentPayerAccount = cleanText(row.payment_payer_account) ?? rawPayer.payerAccount;
+    const paymentTransactionDateTime =
+      cleanText(row.payment_transaction_datetime) ?? rawPayer.transactionDateTime;
+
     if (arrival.checked_in) checkedInTotal += 1;
     if (row.payment_status === "paid") {
       paidTotal += 1;
       revenueTotal += Number(row.payment_amount) || 0;
+      if (paymentPayerName && paymentReference) {
+        paidWithPayerInfoTotal += 1;
+      }
     } else if (row.payment_status === "pending") {
       pendingPaymentTotal += 1;
     }
@@ -259,7 +347,20 @@ export async function GET(request: Request, context: RouteContext) {
     }
 
     const searchHaystack = normalizeSearchText(
-      [displayName, role, hospital, phone, row.email ?? "", ...Object.values(formattedAnswers)].join(" "),
+      [
+        displayName,
+        role,
+        hospital,
+        phone,
+        row.email ?? "",
+        row.payment_order_code != null ? String(row.payment_order_code) : "",
+        row.payment_order_code != null ? `CME-${row.payment_order_code}` : "",
+        paymentReference ?? "",
+        paymentPayerName ?? "",
+        paymentPayerBank ?? "",
+        paymentPayerAccount ?? "",
+        ...Object.values(formattedAnswers),
+      ].join(" "),
     );
 
     return {
@@ -276,6 +377,11 @@ export async function GET(request: Request, context: RouteContext) {
       paymentStatus: row.payment_status ?? "not_required",
       paymentAmount: row.payment_amount ?? null,
       paymentOrderCode: row.payment_order_code ?? null,
+      paymentReference,
+      paymentPayerName,
+      paymentPayerBank,
+      paymentPayerAccount,
+      paymentTransactionDateTime,
       paidAt: row.paid_at ?? null,
       emailStatus: row.email_status ?? null,
       emailSentAt: row.email_sent_at ?? null,
@@ -291,6 +397,12 @@ export async function GET(request: Request, context: RouteContext) {
     if (paymentFilter === "paid" && item.paymentStatus !== "paid") return false;
     if (paymentFilter === "pending" && item.paymentStatus !== "pending") return false;
     if (paymentFilter === "free" && item.paymentStatus !== "not_required") return false;
+    if (
+      paymentFilter === "missing_payer_info"
+      && !(item.paymentStatus === "paid" && !(item.paymentPayerName && item.paymentReference))
+    ) {
+      return false;
+    }
     return true;
   });
 
@@ -301,7 +413,19 @@ export async function GET(request: Request, context: RouteContext) {
       "Họ và tên",
       "Email",
       ...orderedQuestions.map((q) => q.text),
-      ...(paymentEnabled ? ["Trạng thái thanh toán", "Số tiền (VNĐ)"] : []),
+      ...(paymentEnabled
+        ? [
+          "Trạng thái thanh toán",
+          "Số tiền (VNĐ)",
+          "Mã đơn PayOS",
+          "Mã tham chiếu ngân hàng (FT)",
+          "Tên tài khoản chuyển",
+          "Ngân hàng chuyển",
+          "Số TK chuyển",
+          "Thời gian GD ngân hàng",
+          "Thời điểm ghi nhận",
+        ]
+        : []),
       "Trạng thái Check-in",
       "Thời gian đăng ký",
     ];
@@ -313,7 +437,19 @@ export async function GET(request: Request, context: RouteContext) {
         item.displayName,
         item.email ?? "",
         ...orderedQuestions.map((q) => item.answers[q.id] ?? ""),
-        ...(paymentEnabled ? [paymentStatusLabel(item.paymentStatus), item.paymentAmount ?? 0] : []),
+        ...(paymentEnabled
+          ? [
+            paymentStatusLabel(item.paymentStatus),
+            item.paymentAmount ?? 0,
+            item.paymentOrderCode != null ? String(item.paymentOrderCode) : "",
+            item.paymentReference ?? "",
+            item.paymentPayerName ?? "",
+            item.paymentPayerBank ?? "",
+            item.paymentPayerAccount ?? "",
+            item.paymentTransactionDateTime ?? "",
+            item.paidAt ?? "",
+          ]
+          : []),
         item.checkedIn ? "Đã check-in" : "Chưa check-in",
         item.submittedAt,
       ];
@@ -359,6 +495,7 @@ export async function GET(request: Request, context: RouteContext) {
         total: enriched.length,
         checkedIn: checkedInTotal,
         paid: paidTotal,
+        paidWithPayerInfo: paidWithPayerInfoTotal,
         pendingPayment: pendingPaymentTotal,
         revenue: revenueTotal,
       },

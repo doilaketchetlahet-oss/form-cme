@@ -280,6 +280,7 @@ export function PublicSurveyView({
   const [showValidation, setShowValidation] = useState(false);
   const [responseId, setResponseId] = useState<string | null>(null);
   const [isDuplicate, setIsDuplicate] = useState(false);
+  const [duplicateKind, setDuplicateKind] = useState<"default" | "paid" | "free">("default");
   const [surveyAccent, setSurveyAccent] = useState<string>(
     () => (hasMatchingPreload && initialSurvey?.accent_color) || "#6366f1",
   );
@@ -345,6 +346,7 @@ export function PublicSurveyView({
       setShowValidation(false);
       setResponseId(null);
       setIsDuplicate(false);
+      setDuplicateKind("default");
       faceDataRef.current = null;
       setAnswers(preview ? {} : loadInitialDraft(surveyId));
 
@@ -598,6 +600,7 @@ export function PublicSurveyView({
         responseId?: string;
         checkoutUrl?: string;
         alreadyPaid?: boolean;
+        alreadyRegisteredFree?: boolean;
         paymentRequired?: boolean;
         duplicate?: boolean;
       } | null;
@@ -614,16 +617,28 @@ export function PublicSurveyView({
 
       localStorage.removeItem(DRAFT_KEY(surveyId));
 
-      // Duplicate already-paid email (responseId intentionally omitted for security) or 0 VND complimentary tier
-      if (paymentResult.alreadyPaid || paymentResult.paymentRequired === false) {
+      // Duplicate already-paid / legacy-free email (responseId intentionally omitted for security) or 0 VND complimentary tier
+      if (paymentResult.alreadyPaid || paymentResult.alreadyRegisteredFree || paymentResult.paymentRequired === false) {
+        const isDup = Boolean(
+          paymentResult.duplicate || paymentResult.alreadyPaid || paymentResult.alreadyRegisteredFree,
+        );
         localStorage.setItem(STORAGE_KEY(surveyId), "1");
         setResponseId(paymentResult.responseId ?? null);
-        setIsDuplicate(Boolean(paymentResult.duplicate || paymentResult.alreadyPaid));
+        setIsDuplicate(isDup);
+        setDuplicateKind(
+          !isDup
+            ? "default"
+            : paymentResult.alreadyRegisteredFree
+              ? "free"
+              : paymentResult.alreadyPaid
+                ? "paid"
+                : "default",
+        );
         setSubmitted(true);
         setSubmitting(false);
         onSubmitted?.({
           responseId: paymentResult.responseId,
-          duplicate: Boolean(paymentResult.duplicate || paymentResult.alreadyPaid),
+          duplicate: isDup,
           paymentRequired: false,
         });
         return;
@@ -655,6 +670,7 @@ export function PublicSurveyView({
       localStorage.removeItem(DRAFT_KEY(surveyId));
       setResponseId(result.responseId ?? null);
       setIsDuplicate(!!result.duplicate);
+      setDuplicateKind("default");
       setSubmitted(true);
       onSubmitted?.({
         responseId: result.responseId,
@@ -794,6 +810,7 @@ export function PublicSurveyView({
         accent={accent}
         responseId={responseId}
         isDuplicate={isDuplicate}
+        duplicateKind={duplicateKind}
         allowCheckin={isCheckinForm(survey)}
         embedded={embedded}
         isDark={isDark}
@@ -801,6 +818,7 @@ export function PublicSurveyView({
           setAnswers({});
           setResponseId(null);
           setIsDuplicate(false);
+          setDuplicateKind("default");
           setSubmitted(false);
         }}
       />
@@ -1404,6 +1422,7 @@ function ThankYouScreen({
   accent,
   responseId,
   isDuplicate,
+  duplicateKind = "default",
   allowCheckin,
   embedded,
   isDark,
@@ -1413,6 +1432,7 @@ function ThankYouScreen({
   accent: string;
   responseId: string | null;
   isDuplicate?: boolean;
+  duplicateKind?: "default" | "paid" | "free";
   allowCheckin: boolean;
   embedded: boolean;
   isDark: boolean;
@@ -1424,6 +1444,12 @@ function ThankYouScreen({
   const [countdown, setCountdown] = useState(initialDelay);
 
   const duplicate = allowCheckin && isDuplicate;
+  const duplicateMessage =
+    duplicateKind === "free"
+      ? "Email này đã có đăng ký miễn phí trước đó. Mã QR check-in đã được gửi tới email đã đăng ký — vui lòng kiểm tra hộp thư (kể cả mục Spam). Cần gửi lại hoặc hỗ trợ chuyển hạng vé, vui lòng liên hệ ban tổ chức."
+      : duplicateKind === "paid"
+        ? "Email này đã đăng ký và thanh toán trước đó. Mã QR check-in đã được gửi tới email đã đăng ký — vui lòng kiểm tra hộp thư (kể cả mục Spam). Cần gửi lại, vui lòng liên hệ ban tổ chức."
+        : "Email này đã đăng ký trước đó. Mã QR check-in đã được gửi tới email đã đăng ký — vui lòng kiểm tra hộp thư (kể cả mục Spam). Cần gửi lại, vui lòng liên hệ ban tổ chức.";
   const checkinUrl =
     allowCheckin && responseId && !duplicate && typeof window !== "undefined"
       ? buildPublicUrl(`/checkin/${responseId}`)
@@ -1479,9 +1505,7 @@ function ThankYouScreen({
         className={`text-sm mb-6 max-w-md ${duplicate ? "font-semibold" : ""}`}
         style={{ color: duplicate ? "#ef4444" : isDark ? "#cbd5e1" : "#475569" }}
       >
-        {duplicate
-          ? "Email này đã đăng ký trước đó. Mã QR check-in đã được gửi tới email đã đăng ký — vui lòng kiểm tra hộp thư (kể cả mục Spam). Cần gửi lại, vui lòng liên hệ ban tổ chức."
-          : "Phản hồi của bạn đã được ghi nhận."}
+        {duplicate ? duplicateMessage : "Phản hồi của bạn đã được ghi nhận."}
       </p>
 
       {prizeUrl && (
