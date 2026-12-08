@@ -111,6 +111,16 @@ type PortalReconcileResponse = {
   failedCount: number;
 };
 
+type PortalConfirmPaymentResponse = {
+  ok: true;
+  alreadyPaid?: boolean;
+  responseId: string;
+  paymentStatus: string;
+  paidAt?: string | null;
+  emailSent?: boolean;
+  emailError?: string | null;
+};
+
 const PAGE_LIMIT = 50;
 
 const HONORIFIC_TOKENS = new Set([
@@ -288,6 +298,15 @@ export function PortalRegistrationsManager() {
   const [selected, setSelected] = useState<PortalRegistrationRow | null>(null);
   const [checkinBusyId, setCheckinBusyId] = useState<string | null>(null);
   const [emailBusyId, setEmailBusyId] = useState<string | null>(null);
+
+  // Manual bank-transfer confirmation dialog state
+  const [confirmPaymentTarget, setConfirmPaymentTarget] = useState<PortalRegistrationRow | null>(
+    null,
+  );
+  const [confirmReference, setConfirmReference] = useState("");
+  const [confirmPayerName, setConfirmPayerName] = useState("");
+  const [confirmPayerBank, setConfirmPayerBank] = useState("");
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
 
   const regMode = modeOverride ?? data?.draftConfig.registration.mode ?? "embedded_form";
   const externalUrl = externalUrlOverride ?? data?.draftConfig.registration.externalUrl ?? "";
@@ -570,6 +589,69 @@ export function PortalRegistrationsManager() {
       } else {
         setReconcilingAll(false);
       }
+    }
+  };
+
+  const openConfirmPaymentModal = (row: PortalRegistrationRow) => {
+    setConfirmPaymentTarget(row);
+    setConfirmReference(row.paymentReference ?? "");
+    setConfirmPayerName(row.paymentPayerName ?? "");
+    setConfirmPayerBank(row.paymentPayerBank ?? "");
+  };
+
+  const closeConfirmPaymentModal = () => {
+    if (confirmingPayment) return;
+    setConfirmPaymentTarget(null);
+    setConfirmReference("");
+    setConfirmPayerName("");
+    setConfirmPayerBank("");
+  };
+
+  const handleConfirmBankTransfer = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const surveyId = regData?.surveyId ?? primarySurveyId;
+    if (!canWrite || !surveyId || !confirmPaymentTarget || confirmingPayment) return;
+
+    setConfirmingPayment(true);
+    try {
+      const cleanRef = confirmReference.trim() || null;
+      const cleanPayerName = confirmPayerName.trim() || null;
+      const cleanPayerBank = confirmPayerBank.trim() || null;
+
+      const res = await portalFetchJson<PortalConfirmPaymentResponse>(
+        `/api/admin/forms/${encodeURIComponent(surveyId)}/confirm-payment`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            responseId: confirmPaymentTarget.id,
+            paymentReference: cleanRef,
+            paymentPayerName: cleanPayerName,
+            paymentPayerBank: cleanPayerBank,
+          }),
+        },
+      );
+
+      if (res.alreadyPaid) {
+        toast.info("Đăng ký này đã được xác nhận thanh toán trước đó.");
+      } else if (res.emailError) {
+        toast.warning(
+          `Đã xác nhận chuyển khoản, nhưng gửi email mã QR gặp lỗi: ${res.emailError}`,
+        );
+      } else if (confirmPaymentTarget.email && res.emailSent !== false) {
+        toast.success("Đã xác nhận chuyển khoản & gửi email mã QR!");
+      } else {
+        toast.success("Đã xác nhận chuyển khoản thành công!");
+      }
+
+      setConfirmPaymentTarget(null);
+      setConfirmReference("");
+      setConfirmPayerName("");
+      setConfirmPayerBank("");
+      await Promise.all([fetchRegistrations(), refresh()]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Xác nhận chuyển khoản thất bại.");
+    } finally {
+      setConfirmingPayment(false);
     }
   };
 
@@ -1174,6 +1256,10 @@ export function PortalRegistrationsManager() {
                             <div className="mt-0.5 whitespace-nowrap font-mono text-[10px] text-slate-400">
                               Đơn #{row.paymentOrderCode}
                             </div>
+                          ) : row.paymentStatus === "pending" ? (
+                            <div className="mt-0.5 whitespace-nowrap text-[10px] font-semibold text-teal-700">
+                              Chuyển khoản VietQR
+                            </div>
                           ) : null}
                         </td>
 
@@ -1216,6 +1302,18 @@ export function PortalRegistrationsManager() {
 
                             {canWrite ? (
                               <>
+                                {row.paymentStatus === "pending" && !row.paymentOrderCode ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openConfirmPaymentModal(row)}
+                                    title={`Xác nhận đã nhận chuyển khoản của ${row.displayName}`}
+                                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-teal-700 bg-teal-700 px-2.5 text-xs font-bold text-white transition hover:bg-teal-800"
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                    <span>Xác nhận CK</span>
+                                  </button>
+                                ) : null}
+
                                 <button
                                   type="button"
                                   disabled={isCheckinBusy}
@@ -1408,22 +1506,38 @@ export function PortalRegistrationsManager() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-slate-800">
                       <Landmark className="h-4 w-4 text-teal-700" />
-                      Đối chiếu sao kê ngân hàng (PayOS)
+                      {selected.paymentOrderCode
+                        ? "Đối chiếu sao kê ngân hàng (PayOS)"
+                        : "Đối chiếu chuyển khoản ngân hàng (VietQR)"}
                     </h4>
-                    {canWrite && selected.paymentOrderCode ? (
-                      <button
-                        type="button"
-                        disabled={reconcilingAll || reconcilingRowId !== null}
-                        onClick={() => void handleReconcilePayOS(selected.id)}
-                        className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-teal-200 bg-white px-2.5 text-[11px] font-bold text-teal-800 transition hover:bg-teal-50 disabled:opacity-50"
-                      >
-                        {reconcilingRowId === selected.id ? (
-                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                        ) : (
-                          <RefreshCw className="h-3.5 w-3.5 shrink-0" />
-                        )}
-                        Đối soát lại từ PayOS
-                      </button>
+                    {canWrite ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {selected.paymentStatus === "pending" ? (
+                          <button
+                            type="button"
+                            onClick={() => openConfirmPaymentModal(selected)}
+                            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-700 px-3 text-[11px] font-black text-white shadow-xs transition hover:bg-teal-800"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            Xác nhận CK
+                          </button>
+                        ) : null}
+                        {selected.paymentOrderCode ? (
+                          <button
+                            type="button"
+                            disabled={reconcilingAll || reconcilingRowId !== null}
+                            onClick={() => void handleReconcilePayOS(selected.id)}
+                            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-teal-200 bg-white px-2.5 text-[11px] font-bold text-teal-800 transition hover:bg-teal-50 disabled:opacity-50"
+                          >
+                            {reconcilingRowId === selected.id ? (
+                              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                            ) : (
+                              <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                            )}
+                            Đối soát lại từ PayOS
+                          </button>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
 
@@ -1655,6 +1769,125 @@ export function PortalRegistrationsManager() {
         </div>
         );
       })() : null}
+
+      {/* Manual Bank Transfer Confirmation Dialog */}
+      {confirmPaymentTarget ? (
+        <div
+          className="fixed inset-0 z-[60] grid place-items-center bg-slate-950/60 px-4 py-6"
+          role="presentation"
+          onMouseDown={closeConfirmPaymentModal}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-bank-transfer-title"
+            onMouseDown={(e) => e.stopPropagation()}
+            className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
+              <div>
+                <h3
+                  id="confirm-bank-transfer-title"
+                  className="flex items-center gap-2 text-base font-black text-slate-950"
+                >
+                  <Landmark className="h-4 w-4 text-teal-700" />
+                  Xác nhận chuyển khoản ngân hàng
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Chuyển trạng thái sang <strong>Đã thanh toán</strong> và tự động gửi email mã QR check-in.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng"
+                disabled={confirmingPayment}
+                onClick={closeConfirmPaymentModal}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-45"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleConfirmBankTransfer(e)} className="space-y-4 px-6 py-5">
+              <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-3.5 text-xs">
+                <div className="font-black text-slate-950">{confirmPaymentTarget.displayName}</div>
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-slate-600">
+                  <span className="truncate">{confirmPaymentTarget.email || "Không có email"}</span>
+                  <span className="whitespace-nowrap font-black tabular-nums text-teal-800">
+                    {formatVnd(confirmPaymentTarget.paymentAmount)}
+                  </span>
+                </div>
+              </div>
+
+              <label className="block">
+                <span className="mb-1 block text-xs font-bold text-slate-700">
+                  Mã tham chiếu FT (tuỳ chọn)
+                </span>
+                <input
+                  type="text"
+                  autoFocus
+                  disabled={confirmingPayment}
+                  value={confirmReference}
+                  onChange={(e) => setConfirmReference(e.target.value)}
+                  placeholder="VD: FT270123456789"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 disabled:bg-slate-50"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-xs font-bold text-slate-700">
+                  Tên tài khoản chuyển (tuỳ chọn)
+                </span>
+                <input
+                  type="text"
+                  disabled={confirmingPayment}
+                  value={confirmPayerName}
+                  onChange={(e) => setConfirmPayerName(e.target.value)}
+                  placeholder="VD: NGUYEN VAN A"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 disabled:bg-slate-50"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-xs font-bold text-slate-700">
+                  Ngân hàng chuyển (tuỳ chọn)
+                </span>
+                <input
+                  type="text"
+                  disabled={confirmingPayment}
+                  value={confirmPayerBank}
+                  onChange={(e) => setConfirmPayerBank(e.target.value)}
+                  placeholder="VD: VietinBank, Vietcombank..."
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 disabled:bg-slate-50"
+                />
+              </label>
+
+              <div className="flex flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  disabled={confirmingPayment}
+                  onClick={closeConfirmPaymentModal}
+                  className="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={confirmingPayment}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-700 px-4 text-xs font-black text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-60"
+                >
+                  {confirmingPayment ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" />
+                  )}
+                  Xác nhận đã nhận tiền
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

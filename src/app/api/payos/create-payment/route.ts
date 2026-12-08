@@ -11,6 +11,8 @@ import {
 import { resolveSafeRequestOrigin } from "@/lib/server/event-origin";
 import { getCanonicalSiteUrl } from "@/lib/site-url";
 import { sendCheckinEmail } from "@/lib/server/checkin-email";
+import { findDuplicateRegistration } from "@/lib/server/duplicate-check";
+import type { DuplicateCheckQuestionLike, DuplicateCheckSurveyLike } from "@/lib/duplicate-check";
 
 export const runtime = "nodejs";
 
@@ -56,7 +58,7 @@ export async function POST(req: NextRequest) {
 
   const { data: survey, error: surveyError } = await supabase
     .from("surveys")
-    .select("id, title, form_type, payment_config, is_closed, close_at")
+    .select("id, title, form_type, checkin_theme, payment_config, is_closed, close_at")
     .eq("id", surveyId)
     .single();
 
@@ -77,6 +79,12 @@ export async function POST(req: NextRequest) {
   const paymentConfig = normalizePaymentConfig(survey.payment_config);
   if (!paymentConfig) {
     return NextResponse.json({ ok: false, error: "Form chưa bật thanh toán." }, { status: 400 });
+  }
+  if (paymentConfig.paymentMethod === "bank_transfer") {
+    return NextResponse.json({
+      ok: false,
+      error: "Form này sử dụng chuyển khoản ngân hàng (VietQR), không dùng PayOS.",
+    }, { status: 400 });
   }
 
   const charge = resolvePaymentCharge(paymentConfig, answers);
@@ -143,6 +151,47 @@ export async function POST(req: NextRequest) {
 
       existingRow = row;
       responseId = row.id;
+    }
+  }
+
+  // Enforce non-email duplicate checks (phone, CCCD/CMND, custom fields) BEFORE creating any new row
+  // so another email cannot register twice using an already-registered phone or ID number.
+  if (!existingRow) {
+    let surveyQuestions: DuplicateCheckQuestionLike[] = [];
+    try {
+      const qQuery = supabase.from("survey_questions");
+      if (qQuery) {
+        const qRes = await qQuery
+          .select("id, type, text")
+          .eq("survey_id", surveyId);
+        if (!qRes?.error && Array.isArray(qRes?.data)) {
+          surveyQuestions = qRes.data as DuplicateCheckQuestionLike[];
+        }
+      }
+    } catch {
+      // Minimal test mocks without survey_questions table fall through safely
+    }
+
+    if (surveyQuestions.length > 0) {
+      const nonEmailDup = await findDuplicateRegistration(supabase, {
+        surveyId,
+        survey: survey as unknown as DuplicateCheckSurveyLike,
+        questions: surveyQuestions,
+        valuesByQuestionId: answers as Record<string, unknown>,
+        excludeKinds: ["email"],
+      });
+      if (nonEmailDup.duplicate && nonEmailDup.status) {
+        return NextResponse.json(
+          {
+            ok: false,
+            duplicate: true,
+            status: nonEmailDup.status,
+            fieldKind: nonEmailDup.fieldKind,
+            error: nonEmailDup.message || "Thông tin đăng ký đã tồn tại trước đó.",
+          },
+          { status: 409 },
+        );
+      }
     }
   }
 

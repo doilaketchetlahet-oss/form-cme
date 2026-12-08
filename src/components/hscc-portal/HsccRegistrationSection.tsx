@@ -1,9 +1,18 @@
 "use client";
 
-import { ArrowRight, CheckCircle2, Mail, Phone } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, CheckCircle2, Mail, Phone, QrCode, Sparkles } from "lucide-react";
 import Link from "next/link";
 import type { HsccEditableElementId, HsccSiteConfig } from "@/lib/hscc";
 import type { Survey, SurveyQuestion } from "@/lib/surveys";
+import {
+  formatEarlyBirdDeadlineDate,
+  formatVnd,
+  getTierPricingInfo,
+  isEarlyBirdActive,
+  normalizePaymentConfig,
+  type TierPricingInfo,
+} from "@/lib/payment-pricing";
 import { PublicSurveyView } from "@/components/survey/PublicSurveyView";
 import { buildEditableProps, joinPortalPath, resolveRegistrationLink } from "./edit-utils";
 
@@ -28,6 +37,8 @@ export function HsccRegistrationSection({
   activeElement = null,
   onSelectElement,
 }: HsccRegistrationSectionProps) {
+  const [nowMs] = useState<number>(() => Date.now());
+
   if (!config.sections.showRegistration) {
     return null;
   }
@@ -43,6 +54,46 @@ export function HsccRegistrationSection({
     regLink.href === "#dang-ky"
       ? joinPortalPath(basePath, "/dang-ky")
       : regLink.href;
+
+  const paymentConfig = normalizePaymentConfig(primarySurvey?.payment_config);
+  const isBankTransfer = paymentConfig?.paymentMethod === "bank_transfer";
+  const isTieredPricing = paymentConfig?.pricingMode === "by_choice";
+  const earlyBirdActive = paymentConfig ? isEarlyBirdActive(paymentConfig, nowMs) : false;
+  const deadlineDateStr = formatEarlyBirdDeadlineDate(paymentConfig?.earlyBirdDeadline);
+  const deadlineLabel =
+    paymentConfig?.earlyBirdLabel || (deadlineDateStr ? `Trước ngày ${deadlineDateStr}` : null);
+
+  const tierHighlights: TierPricingInfo[] = (() => {
+    if (!paymentConfig || !isTieredPricing || !paymentConfig.tierQuestionId) return [];
+    const tierQ = primarySurveyQuestions.find((q) => q.id === paymentConfig.tierQuestionId);
+    const keys = [
+      ...new Set([
+        ...Object.keys(paymentConfig.tierAmounts),
+        ...Object.keys(paymentConfig.tierAfterDeadlineAmounts),
+      ]),
+    ].sort((a, b) => Number(a) - Number(b));
+
+    const out: TierPricingInfo[] = [];
+    for (const key of keys) {
+      const idx = Number(key);
+      const fallbackLabel =
+        Number.isInteger(idx) && tierQ?.options?.[idx] ? tierQ.options[idx] : null;
+      const info = getTierPricingInfo(paymentConfig, key, nowMs, fallbackLabel);
+      if (info) out.push(info);
+    }
+    return out;
+  })();
+
+  const hasAnyEarlyBirdDiff =
+    (isTieredPricing && tierHighlights.some((tier) => tier.hasEarlyBirdDiff))
+    || Boolean(
+      paymentConfig &&
+        !isTieredPricing &&
+        paymentConfig.earlyBirdDeadline &&
+        paymentConfig.afterDeadlineAmount !== null &&
+        paymentConfig.afterDeadlineAmount !== paymentConfig.amount,
+    );
+  const showEarlyBirdPill = earlyBirdActive && hasAnyEarlyBirdDiff;
 
   return (
     <section
@@ -89,15 +140,98 @@ export function HsccRegistrationSection({
                 </span>
                 <span className="inline-flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-[#ef8b22]" aria-hidden="true" />
-                  Tự động gửi mã QR check-in qua email
+                  {isBankTransfer
+                    ? "Gửi mã QR check-in qua email sau khi xác nhận chuyển khoản"
+                    : "Tự động gửi mã QR check-in qua email"}
                 </span>
-                {primarySurvey?.payment_config?.enabled ? (
+                {paymentConfig ? (
                   <span className="inline-flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-[#ef8b22]" aria-hidden="true" />
-                    Thanh toán trực tuyến PayOS xác nhận tức thì
+                    {isBankTransfer
+                      ? "Chuyển khoản ngân hàng qua mã VietQR, tự điền số tiền & nội dung"
+                      : "Thanh toán trực tuyến PayOS xác nhận tức thì"}
                   </span>
                 ) : null}
               </div>
+
+              {paymentConfig && (showEarlyBirdPill || tierHighlights.length > 0 || isBankTransfer) ? (
+                <div
+                  className="mt-4 rounded-2xl border p-3.5 @2xl:p-4"
+                  style={{
+                    borderColor: "var(--hscc-card-border)",
+                    backgroundColor: "var(--hscc-soft-surface)",
+                  }}
+                >
+                  {showEarlyBirdPill || isBankTransfer ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {showEarlyBirdPill ? (
+                        <span
+                          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold"
+                          style={{
+                            backgroundColor: "#d1fae5",
+                            color: "#065f46",
+                          }}
+                        >
+                          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Ưu đãi đăng ký sớm{deadlineLabel ? ` · ${deadlineLabel}` : ""}
+                        </span>
+                      ) : null}
+                      {isBankTransfer ? (
+                        <span
+                          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold"
+                          style={{
+                            backgroundColor: "#e0f2fe",
+                            color: "#0369a1",
+                          }}
+                        >
+                          <QrCode className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          Hỗ trợ mã VietQR 24/7
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {tierHighlights.length > 0 ? (
+                    <div
+                      className={`${showEarlyBirdPill || isBankTransfer ? "mt-2.5 " : ""}grid grid-cols-1 gap-2 @2xl:grid-cols-2 @4xl:grid-cols-3`}
+                    >
+                      {tierHighlights.slice(0, 4).map((tier) => (
+                        <div
+                          key={tier.optionKey}
+                          className="min-w-0 rounded-xl border bg-white px-3 py-2"
+                          style={{ borderColor: "var(--hscc-card-border)" }}
+                        >
+                          <div
+                            className="truncate text-xs font-bold"
+                            style={{ color: "var(--hscc-ink)" }}
+                            title={tier.name}
+                          >
+                            {tier.name}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
+                            <span
+                              className="text-sm font-black tabular-nums"
+                              style={{ color: "var(--hscc-primary-dark)" }}
+                            >
+                              {tier.activeAmount === 0 ? "Miễn phí" : formatVnd(tier.activeAmount)}
+                            </span>
+                            {tier.hasEarlyBirdDiff &&
+                            tier.isEarlyBirdActive &&
+                            tier.afterDeadlineAmount > tier.activeAmount ? (
+                              <span
+                                className="text-[11px] font-semibold line-through tabular-nums"
+                                style={{ color: "var(--hscc-muted)" }}
+                              >
+                                {formatVnd(tier.afterDeadlineAmount)}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
 
               {config.registration.hotline || config.registration.email ? (
                 <div className="mt-5 flex flex-wrap gap-3 text-xs font-bold">
@@ -148,7 +282,7 @@ export function HsccRegistrationSection({
             </div>
 
             {!isInlineEmbedded ? (
-              <div className="flex flex-col gap-3 @2xl:flex-row @4xl:flex-col">
+              <div className="flex flex-col gap-2.5 @2xl:items-start @4xl:items-end">
                 {ctaHref ? (
                   regLink.isExternal ? (
                     <a
@@ -193,6 +327,17 @@ export function HsccRegistrationSection({
                     {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
                   </span>
                 )}
+                {paymentConfig && (isBankTransfer || showEarlyBirdPill) ? (
+                  <p
+                    className="text-xs font-semibold @4xl:text-right"
+                    style={{ color: "var(--hscc-muted)" }}
+                  >
+                    {showEarlyBirdPill && deadlineLabel
+                      ? `Mức phí ưu đãi ${deadlineLabel}`
+                      : "Chọn hạng phí & nhận mã VietQR ngay trong biểu mẫu"}
+                    {showEarlyBirdPill && isBankTransfer ? " · Chuyển khoản VietQR" : ""}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </div>

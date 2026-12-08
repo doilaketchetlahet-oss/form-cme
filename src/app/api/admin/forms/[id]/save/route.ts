@@ -4,7 +4,7 @@ import { authorizeAdminApi } from "@/lib/server/admin-api";
 import type { RegistrationFormSave } from "@/lib/forms";
 import type { SurveyQuestionUpsert } from "@/lib/surveys";
 import { normalizeSessionConfig, sessionQuestionChanged, validateSessionConfig } from "@/lib/checkin-sessions";
-import type { CheckinTheme, SurveyQuestion } from "@/lib/surveys";
+import type { CheckinTheme, PaymentConfig, SurveyQuestion } from "@/lib/surveys";
 import { prizeFormError } from "@/lib/prize-draw";
 
 export const runtime = "nodejs";
@@ -191,6 +191,50 @@ function validatePayload(payload: RegistrationFormSave | null) {
 
   const sessionError = validateSessionConfig(payload.checkin_theme?.sessionConfig, payload.questions);
   if (sessionError) return sessionError;
+
+  if (payload.form_type === "registration" && payload.payment_config?.enabled) {
+    const paymentError = validatePaymentConfigPayload(payload.payment_config);
+    if (paymentError) return paymentError;
+  }
+
+  return null;
+}
+
+function validatePaymentConfigPayload(config: PaymentConfig): string | null {
+  const rawDeadline = config.earlyBirdDeadline;
+  if (
+    rawDeadline !== undefined
+    && rawDeadline !== null
+    && rawDeadline !== ""
+    && (typeof rawDeadline !== "string" || !Number.isFinite(Date.parse(rawDeadline.trim())))
+  ) {
+    return "Mốc thời gian ưu đãi Early Bird không hợp lệ.";
+  }
+
+  if (config.paymentMethod === "bank_transfer") {
+    const bank = config.bankInfo;
+    const bin = typeof bank?.bankBin === "string" ? bank.bankBin.replace(/\D/g, "") : "";
+    const acc = typeof bank?.accountNumber === "string" ? bank.accountNumber.replace(/\s+/g, "") : "";
+    const accName = typeof bank?.accountName === "string" ? bank.accountName.trim() : "";
+    const bankName = typeof bank?.bankName === "string" ? bank.bankName.trim() : "";
+    if (!/^\d{6}$/.test(bin) || !acc || !accName || !bankName) {
+      return "Vui lòng nhập đầy đủ Ngân hàng (mã BIN 6 số), Số tài khoản và Tên tài khoản cho phương thức Chuyển khoản VietQR.";
+    }
+  }
+
+  const baseAmount = Number(config.amount ?? 0);
+  const afterAmount = Number(config.afterDeadlineAmount ?? 0);
+  const hasFixed = (Number.isFinite(baseAmount) && baseAmount > 0)
+    || (Number.isFinite(afterAmount) && afterAmount > 0);
+  const tierId = typeof config.tierQuestionId === "string" ? config.tierQuestionId.trim() : "";
+  const tierKeys = [
+    ...Object.keys(config.tierAmounts ?? {}),
+    ...Object.keys(config.tierAfterDeadlineAmounts ?? {}),
+  ];
+  const hasTiers = config.pricingMode === "by_choice" && !!tierId && tierKeys.length > 0;
+  if (!hasFixed && !hasTiers) {
+    return "Cấu hình mức phí thanh toán chưa hợp lệ.";
+  }
 
   return null;
 }

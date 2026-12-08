@@ -202,6 +202,7 @@ function sanitizePublicSurveyRow(raw: Record<string, unknown>): Survey {
         qr: rawTheme.qr,
         sessionConfig: rawTheme.sessionConfig ?? null,
         sessionsEnabled: rawTheme.sessionsEnabled,
+        duplicateCheck: rawTheme.duplicateCheck ?? null,
       }
     : null;
 

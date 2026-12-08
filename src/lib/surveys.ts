@@ -5,9 +5,43 @@ export type SurveyQuestionType = "rating" | "nps" | "choice" | "text" | "paragra
 export type SurveyFormType = "registration" | "poster_scoring" | "feedback";
 export type PaymentStatus = "not_required" | "pending" | "paid" | "cancelled" | "expired" | "failed";
 
+export type PaymentMethod = "payos" | "bank_transfer";
+
+export interface BankTransferInfo {
+  /** 6-digit Napas247 VietQR BIN (e.g. "970415" for VietinBank). */
+  bankBin: string;
+  /** Optional short bank code (e.g. "ICB", "VCB", "BIDV"). */
+  bankCode?: string;
+  /** Full bank display name. */
+  bankName: string;
+  /** Account holder name. */
+  accountName: string;
+  /** Bank account number. */
+  accountNumber: string;
+  /** Transfer content template supporting {{name}}, {{phone}}, {{tier}}, {{ref}}. */
+  transferTemplate?: string;
+  /** Optional extra note shown below transfer info (e.g. sponsor email). */
+  note?: string;
+}
+
+export interface DuplicateCheckConfig {
+  /** Master toggle for live & submit duplicate checking. Defaults to true on registration forms unless explicitly false. */
+  enabled?: boolean;
+  /** Question IDs explicitly enabled for duplicate checking (e.g. CCCD/CMND, CCHN, Email, Phone). */
+  questionIds?: string[];
+  /** Question IDs explicitly excluded even if auto-detected. */
+  excludedQuestionIds?: string[];
+  /** Auto-detect phone (`type === "phone"`) & email-labeled text questions. Default true. */
+  autoDetectEmailPhone?: boolean;
+}
+
 export interface PaymentConfig {
   enabled?: boolean;
+  /** Payment collection method; defaults to "payos" for full compatibility. */
+  paymentMethod?: PaymentMethod;
   amount?: number;
+  /** Optional fixed-mode price applied on/after `earlyBirdDeadline`. */
+  afterDeadlineAmount?: number | null;
   itemName?: string;
   description?: string;
   expiresInMinutes?: number;
@@ -15,7 +49,19 @@ export interface PaymentConfig {
   pricingMode?: "fixed" | "by_choice";
   tierQuestionId?: string | null;
   tierAmounts?: Record<string, number>;
+  /** Optional per-tier prices applied on/after `earlyBirdDeadline`. Falls back to `tierAmounts[key]`. */
+  tierAfterDeadlineAmounts?: Record<string, number>;
   tierNames?: Record<string, string>;
+  /** Optional bullet-point benefits list per option index. */
+  tierDescriptions?: Record<string, string[]>;
+  /** Optional short badge per option index. */
+  tierBadges?: Record<string, string>;
+  /** Optional ISO-8601 cutoff timestamp with timezone offset (e.g. "2027-02-01T00:00:00+07:00"). */
+  earlyBirdDeadline?: string | null;
+  /** Optional display label for the Early Bird cutoff (e.g. "Trước ngày 01/02/2027"). */
+  earlyBirdLabel?: string | null;
+  /** Bank account configuration for `paymentMethod === "bank_transfer"` (powers local EMVCo VietQR). */
+  bankInfo?: BankTransferInfo | null;
 }
 
 export interface Survey {
@@ -72,6 +118,7 @@ export interface CheckinTheme {
   qr?: QRBranding;
   sessionsEnabled?: boolean;
   sessionConfig?: CheckinSessionConfig | null;
+  duplicateCheck?: DuplicateCheckConfig | null;
 }
 
 export interface QRBranding {

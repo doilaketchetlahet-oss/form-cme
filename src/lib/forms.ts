@@ -497,6 +497,25 @@ export async function duplicateRegistrationForm(surveyId: string): Promise<strin
   if (copiedTheme?.sessionConfig?.questionId) {
     copiedTheme.sessionConfig = { ...copiedTheme.sessionConfig, questionId: idMap.get(copiedTheme.sessionConfig.questionId) ?? copiedTheme.sessionConfig.questionId };
   }
+  if (copiedTheme?.duplicateCheck) {
+    copiedTheme.duplicateCheck = {
+      ...copiedTheme.duplicateCheck,
+      ...(Array.isArray(copiedTheme.duplicateCheck.questionIds)
+        ? { questionIds: copiedTheme.duplicateCheck.questionIds.map((qid) => idMap.get(qid) ?? qid) }
+        : {}),
+      ...(Array.isArray(copiedTheme.duplicateCheck.excludedQuestionIds)
+        ? { excludedQuestionIds: copiedTheme.duplicateCheck.excludedQuestionIds.map((qid) => idMap.get(qid) ?? qid) }
+        : {}),
+    };
+  }
+  const copiedPaymentConfig = source.payment_config
+    ? {
+        ...source.payment_config,
+        ...(source.payment_config.tierQuestionId
+          ? { tierQuestionId: idMap.get(source.payment_config.tierQuestionId) ?? source.payment_config.tierQuestionId }
+          : {}),
+      }
+    : null;
 
   const { error: configError } = await supabase
     .from("surveys")
@@ -511,7 +530,7 @@ export async function duplicateRegistrationForm(surveyId: string): Promise<strin
       checkin_pin: source.checkin_pin,
       checkin_theme: copiedTheme,
       scoring_config: source.scoring_config,
-      payment_config: source.payment_config,
+      payment_config: copiedPaymentConfig,
       vip_checkin_enabled: source.vip_checkin_enabled,
     })
     .eq("id", newId);

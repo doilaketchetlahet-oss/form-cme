@@ -7,15 +7,33 @@ import { CSS } from "@dnd-kit/utilities";
 import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import {
   X, Plus, Trash2, Star, BarChart3, AlignLeft, Hash,
-  GripVertical, ChevronDown, Phone, Calendar, MapPin, ListChecks, Type, ImageIcon, Upload, Minus, Pencil, Copy, ShieldCheck, Trophy, CreditCard, Mail, ArrowRight,
+  GripVertical, ChevronDown, Phone, Calendar, MapPin, ListChecks, Type, ImageIcon, Upload, Minus, Pencil, Copy, ShieldCheck, Trophy, CreditCard, Mail, ArrowRight, Landmark, Clock, Sparkles,
 } from "lucide-react";
-import type { Survey, SurveyFormType, SurveyQuestion, SurveyQuestionType, SurveyQuestionUpsert, CheckinTheme, ScoringConfig, PaymentConfig } from "@/lib/surveys";
+import type { Survey, SurveyFormType, SurveyQuestion, SurveyQuestionType, SurveyQuestionUpsert, CheckinTheme, ScoringConfig, PaymentConfig, PaymentMethod, BankTransferInfo, DuplicateCheckConfig } from "@/lib/surveys";
 import Link from "next/link";
 import { ThemeImageUpload } from "./ThemeImageUpload";
 import { QRCodeView } from "@/components/ui/QRCodeView";
 import { SessionSettings } from "./SessionSettings";
 import { validateSessionConfig } from "@/lib/checkin-sessions";
 import { DEFAULT_QR_BRANDING, normalizeQrBranding } from "@/lib/qr-style";
+import {
+  detectDuplicateFieldKind,
+  formatDuplicateFieldLabel,
+  isAutoDetectedDuplicateQuestion,
+  isCandidateForDuplicateCheck,
+  isQuestionDuplicateChecked,
+  normalizeDuplicateCheckConfig,
+  toggleQuestionDuplicateCheck,
+} from "@/lib/duplicate-check";
+import {
+  formatBankTransferContent,
+  formatEarlyBirdDeadlineDate,
+} from "@/lib/payment-pricing";
+import {
+  VIETNAM_BANKS,
+  findBankByBin,
+  sanitizeVietQRPurpose,
+} from "@/lib/vietqr";
 
 interface Props {
   initial?: Survey & { questions?: SurveyQuestion[] };
@@ -168,16 +186,346 @@ function cleanScoringConfig(config: ScoringConfig, questions: DraftQuestion[]): 
   return hasConfig ? cleaned : null;
 }
 
-function cleanPaymentConfig(config: PaymentConfig): PaymentConfig | null {
-  const amount = Math.round(Number(config.amount ?? 0));
-  if (!config.enabled || !Number.isFinite(amount) || amount <= 0) return null;
+interface PaymentDraftState {
+  enabled: boolean;
+  paymentMethod: PaymentMethod;
+  pricingMode: "fixed" | "by_choice";
+  amount: string;
+  afterDeadlineAmount: string;
+  itemName: string;
+  description: string;
+  expiresInMinutes: string;
+  tierQuestionId: string;
+  tierAmounts: Record<string, string>;
+  tierAfterDeadlineAmounts: Record<string, string>;
+  tierNames: Record<string, string>;
+  tierDescriptions: Record<string, string>;
+  tierBadges: Record<string, string>;
+  earlyBirdDeadline: string;
+  earlyBirdLabel: string;
+  bankBin: string;
+  bankCode: string;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  transferTemplate: string;
+  bankNote: string;
+}
+
+function toVietnamDateTimeInput(iso: string | null | undefined): string {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return "";
+  return new Date(Date.parse(iso) + 7 * 3600_000).toISOString().slice(0, 16);
+}
+
+function fromVietnamDateTimeInput(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? `${trimmed}T00:00:00+07:00`
+    : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)
+      ? `${trimmed}:00+07:00`
+      : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(trimmed)
+        ? `${trimmed}+07:00`
+        : trimmed;
+  return Number.isFinite(Date.parse(normalized)) ? normalized : null;
+}
+
+function formatVndCompact(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) return "Miễn phí";
+  return `${Math.round(amount).toLocaleString("vi-VN")}đ`;
+}
+
+function initPaymentDraft(
+  initialPayment: PaymentConfig | null | undefined,
+  questions: DraftQuestion[],
+): PaymentDraftState {
+  const singleChoiceQuestions = questions.filter(
+    (q) => q.id && q.type === "choice" && !q.allow_multiple && (q.options?.length ?? 0) > 0,
+  );
+  const tierAmounts: Record<string, string> = {};
+  if (initialPayment?.tierAmounts && typeof initialPayment.tierAmounts === "object") {
+    for (const [k, v] of Object.entries(initialPayment.tierAmounts)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n >= 0) tierAmounts[String(k)] = String(Math.round(n));
+    }
+  }
+  const tierAfterDeadlineAmounts: Record<string, string> = {};
+  if (initialPayment?.tierAfterDeadlineAmounts && typeof initialPayment.tierAfterDeadlineAmounts === "object") {
+    for (const [k, v] of Object.entries(initialPayment.tierAfterDeadlineAmounts)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n >= 0) tierAfterDeadlineAmounts[String(k)] = String(Math.round(n));
+    }
+  }
+  const tierNames: Record<string, string> = {};
+  if (initialPayment?.tierNames && typeof initialPayment.tierNames === "object") {
+    for (const [k, v] of Object.entries(initialPayment.tierNames)) {
+      if (typeof v === "string") tierNames[String(k)] = v;
+    }
+  }
+  const tierDescriptions: Record<string, string> = {};
+  if (initialPayment?.tierDescriptions && typeof initialPayment.tierDescriptions === "object") {
+    for (const [k, v] of Object.entries(initialPayment.tierDescriptions)) {
+      if (Array.isArray(v)) {
+        tierDescriptions[String(k)] = v.filter((item): item is string => typeof item === "string").join("\n");
+      }
+    }
+  }
+  const tierBadges: Record<string, string> = {};
+  if (initialPayment?.tierBadges && typeof initialPayment.tierBadges === "object") {
+    for (const [k, v] of Object.entries(initialPayment.tierBadges)) {
+      if (typeof v === "string") tierBadges[String(k)] = v;
+    }
+  }
+
+  const savedTierQId =
+    typeof initialPayment?.tierQuestionId === "string" && initialPayment.tierQuestionId.trim()
+      ? initialPayment.tierQuestionId.trim()
+      : "";
+  const resolvedTierQId =
+    savedTierQId && singleChoiceQuestions.some((q) => q.id === savedTierQId)
+      ? savedTierQId
+      : singleChoiceQuestions[0]?.id ?? "";
+
+  const bankInfo = initialPayment?.bankInfo ?? null;
+  const matchedBank = bankInfo?.bankBin ? findBankByBin(bankInfo.bankBin) : null;
 
   return {
+    enabled: !!initialPayment?.enabled,
+    paymentMethod: initialPayment?.paymentMethod === "bank_transfer" ? "bank_transfer" : "payos",
+    pricingMode: initialPayment?.pricingMode === "by_choice" ? "by_choice" : "fixed",
+    amount:
+      initialPayment?.amount !== undefined && initialPayment.amount !== null && Number(initialPayment.amount) > 0
+        ? String(Math.round(Number(initialPayment.amount)))
+        : "",
+    afterDeadlineAmount:
+      initialPayment?.afterDeadlineAmount !== undefined && initialPayment.afterDeadlineAmount !== null
+        ? String(Math.round(Number(initialPayment.afterDeadlineAmount)))
+        : "",
+    itemName: initialPayment?.itemName ?? "Vé tham dự",
+    description: initialPayment?.description ?? "Phí đăng ký",
+    expiresInMinutes: initialPayment?.expiresInMinutes ? String(initialPayment.expiresInMinutes) : "60",
+    tierQuestionId: resolvedTierQId,
+    tierAmounts,
+    tierAfterDeadlineAmounts,
+    tierNames,
+    tierDescriptions,
+    tierBadges,
+    earlyBirdDeadline: toVietnamDateTimeInput(initialPayment?.earlyBirdDeadline),
+    earlyBirdLabel: initialPayment?.earlyBirdLabel ?? "",
+    bankBin: bankInfo?.bankBin ?? "",
+    bankCode: bankInfo?.bankCode ?? matchedBank?.code ?? "",
+    bankName: bankInfo?.bankName ?? matchedBank?.shortName ?? "",
+    accountName: bankInfo?.accountName ?? "",
+    accountNumber: bankInfo?.accountNumber ?? "",
+    transferTemplate: bankInfo?.transferTemplate ?? "",
+    bankNote: bankInfo?.note ?? "",
+  };
+}
+
+function validatePaymentDraft(draft: PaymentDraftState, questions: DraftQuestion[]): string | null {
+  if (!draft.enabled) return null;
+
+  if (draft.paymentMethod === "bank_transfer") {
+    const cleanBin = draft.bankBin.replace(/\D/g, "");
+    if (!/^\d{6}$/.test(cleanBin) || !draft.bankName.trim()) {
+      return "Chọn ngân hàng thụ hưởng cho chuyển khoản VietQR.";
+    }
+    if (!draft.accountNumber.replace(/\s+/g, "")) {
+      return "Nhập số tài khoản ngân hàng thụ hưởng.";
+    }
+    if (!draft.accountName.trim()) {
+      return "Nhập tên chủ tài khoản ngân hàng thụ hưởng.";
+    }
+  }
+
+  const hasDeadlineText = draft.earlyBirdDeadline.trim().length > 0;
+  if (hasDeadlineText && !fromVietnamDateTimeInput(draft.earlyBirdDeadline)) {
+    return "Mốc thời gian ưu đãi Early Bird không hợp lệ.";
+  }
+
+  if (draft.pricingMode === "by_choice") {
+    const tierQ = questions.find(
+      (q) => q.id && q.id === draft.tierQuestionId && q.type === "choice" && !q.allow_multiple && (q.options?.length ?? 0) > 0,
+    );
+    if (!tierQ || !tierQ.options || tierQ.options.length === 0) {
+      return "Chọn một câu hỏi lựa chọn đơn để cấu hình nhiều mốc phí (hoặc tạo mẫu 3 mức phí).";
+    }
+    let hasPositive = false;
+    for (let idx = 0; idx < tierQ.options.length; idx++) {
+      const key = String(idx);
+      const rawBase = (draft.tierAmounts[key] ?? "").trim();
+      const baseVal = rawBase === "" ? 0 : Math.round(Number(rawBase));
+      if (!Number.isFinite(baseVal) || baseVal < 0) {
+        return `Mức phí của lựa chọn "${tierQ.options[idx] || `#${idx + 1}`}" không hợp lệ.`;
+      }
+      if (draft.paymentMethod === "payos" && baseVal > 0 && baseVal < 2000) {
+        return `Mức phí PayOS của "${tierQ.options[idx] || `#${idx + 1}`}" phải bằng 0đ (miễn phí) hoặc tối thiểu 2.000đ.`;
+      }
+      if (baseVal > 0) hasPositive = true;
+
+      const rawAfter = (draft.tierAfterDeadlineAmounts[key] ?? "").trim();
+      if (hasDeadlineText && rawAfter !== "") {
+        const afterVal = Math.round(Number(rawAfter));
+        if (!Number.isFinite(afterVal) || afterVal < 0) {
+          return `Mức phí sau mốc của "${tierQ.options[idx] || `#${idx + 1}`}" không hợp lệ.`;
+        }
+        if (draft.paymentMethod === "payos" && afterVal > 0 && afterVal < 2000) {
+          return `Mức phí sau mốc PayOS của "${tierQ.options[idx] || `#${idx + 1}`}" phải bằng 0đ hoặc tối thiểu 2.000đ.`;
+        }
+        if (afterVal > 0) hasPositive = true;
+      }
+    }
+    if (!hasPositive) {
+      return "Cần ít nhất một lựa chọn có mức phí lớn hơn 0đ khi bật thanh toán.";
+    }
+    return null;
+  }
+
+  const amount = Math.round(Number(draft.amount));
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return "Nhập phí đăng ký hợp lệ trước khi bật thanh toán.";
+  }
+  if (draft.paymentMethod === "payos" && amount < 2000) {
+    return "Phí đăng ký PayOS tối thiểu là 2.000đ.";
+  }
+  const rawAfterFixed = draft.afterDeadlineAmount.trim();
+  if (hasDeadlineText && rawAfterFixed !== "") {
+    const afterFixed = Math.round(Number(rawAfterFixed));
+    if (!Number.isFinite(afterFixed) || afterFixed < 0) {
+      return "Phí sau mốc ưu đãi không hợp lệ.";
+    }
+    if (draft.paymentMethod === "payos" && afterFixed > 0 && afterFixed < 2000) {
+      return "Phí sau mốc ưu đãi PayOS phải bằng 0đ hoặc tối thiểu 2.000đ.";
+    }
+  }
+  return null;
+}
+
+function buildPaymentConfigFromDraft(
+  draft: PaymentDraftState,
+  questions: DraftQuestion[],
+): PaymentConfig | null {
+  if (!draft.enabled) return null;
+
+  const earlyBirdDeadline = fromVietnamDateTimeInput(draft.earlyBirdDeadline);
+  const earlyBirdLabel = draft.earlyBirdLabel.trim() || null;
+
+  const cleanBin = draft.bankBin.replace(/\D/g, "").slice(0, 6);
+  const cleanAccount = draft.accountNumber.replace(/\s+/g, "").slice(0, 34);
+  const cleanAccountName = draft.accountName.trim().slice(0, 120);
+  const cleanBankName = draft.bankName.trim().slice(0, 160);
+  const cleanBankCode = draft.bankCode.trim().toUpperCase().slice(0, 16);
+  const cleanTemplate = draft.transferTemplate.trim().slice(0, 140);
+  const cleanNote = draft.bankNote.trim().slice(0, 400);
+
+  const bankInfo: BankTransferInfo | null =
+    /^\d{6}$/.test(cleanBin) && cleanAccount && cleanAccountName && cleanBankName
+      ? {
+          bankBin: cleanBin,
+          ...(cleanBankCode ? { bankCode: cleanBankCode } : {}),
+          bankName: cleanBankName,
+          accountName: cleanAccountName,
+          accountNumber: cleanAccount,
+          ...(cleanTemplate ? { transferTemplate: cleanTemplate } : {}),
+          ...(cleanNote ? { note: cleanNote } : {}),
+        }
+      : null;
+
+  const common: PaymentConfig = {
     enabled: true,
+    paymentMethod: draft.paymentMethod,
+    itemName: draft.itemName.trim() || "Vé tham dự",
+    description: draft.description.trim() || "Phí đăng ký",
+    expiresInMinutes: Math.max(5, Math.min(7 * 24 * 60, Number(draft.expiresInMinutes) || 60)),
+    earlyBirdDeadline,
+    earlyBirdLabel,
+    ...(bankInfo ? { bankInfo } : { bankInfo: null }),
+  };
+
+  if (draft.pricingMode === "by_choice") {
+    const tierQ = questions.find(
+      (q) => q.id && q.id === draft.tierQuestionId && q.type === "choice" && !q.allow_multiple && (q.options?.length ?? 0) > 0,
+    );
+    if (tierQ && tierQ.id && tierQ.options && tierQ.options.length > 0) {
+      const tierAmounts: Record<string, number> = {};
+      const tierAfterDeadlineAmounts: Record<string, number> = {};
+      const tierNames: Record<string, string> = {};
+      const tierDescriptions: Record<string, string[]> = {};
+      const tierBadges: Record<string, string> = {};
+
+      for (let idx = 0; idx < tierQ.options.length; idx++) {
+        const key = String(idx);
+        const rawBase = (draft.tierAmounts[key] ?? "").trim();
+        const baseVal = Math.max(0, Math.round(Number(rawBase) || 0));
+        tierAmounts[key] = baseVal;
+
+        const rawAfter = (draft.tierAfterDeadlineAmounts[key] ?? "").trim();
+        if (rawAfter !== "") {
+          const afterVal = Math.round(Number(rawAfter));
+          if (Number.isFinite(afterVal) && afterVal >= 0) {
+            tierAfterDeadlineAmounts[key] = afterVal;
+          }
+        }
+
+        const customName = (draft.tierNames[key] ?? "").trim();
+        const fallbackLabel = (tierQ.options[idx] ?? "").trim();
+        if (customName || fallbackLabel) {
+          tierNames[key] = (customName || fallbackLabel).slice(0, 100);
+        }
+
+        const rawDesc = draft.tierDescriptions[key] ?? "";
+        const lines = rawDesc
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .slice(0, 12);
+        if (lines.length > 0) {
+          tierDescriptions[key] = lines;
+        }
+
+        const badge = (draft.tierBadges[key] ?? "").trim();
+        if (badge) {
+          tierBadges[key] = badge.slice(0, 40);
+        }
+      }
+
+      const firstPositive =
+        Object.values(tierAmounts).find((v) => v > 0) ??
+        Object.values(tierAfterDeadlineAmounts).find((v) => v > 0) ??
+        Math.max(0, Math.round(Number(draft.amount) || 0));
+
+      return {
+        ...common,
+        pricingMode: "by_choice",
+        amount: firstPositive,
+        afterDeadlineAmount: null,
+        tierQuestionId: tierQ.id,
+        tierAmounts,
+        ...(Object.keys(tierAfterDeadlineAmounts).length > 0
+          ? { tierAfterDeadlineAmounts }
+          : {}),
+        ...(Object.keys(tierNames).length > 0 ? { tierNames } : {}),
+        ...(Object.keys(tierDescriptions).length > 0 ? { tierDescriptions } : {}),
+        ...(Object.keys(tierBadges).length > 0 ? { tierBadges } : {}),
+      };
+    }
+  }
+
+  const amount = Math.round(Number(draft.amount ?? 0));
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+
+  const rawAfterFixed = draft.afterDeadlineAmount.trim();
+  const parsedAfterFixed = rawAfterFixed !== "" ? Math.round(Number(rawAfterFixed)) : NaN;
+  const afterDeadlineAmount =
+    Number.isFinite(parsedAfterFixed) && parsedAfterFixed >= 0
+      ? parsedAfterFixed
+      : null;
+
+  return {
+    ...common,
+    pricingMode: "fixed",
     amount,
-    itemName: config.itemName?.trim() || "Vé tham dự",
-    description: config.description?.trim() || "Phí đăng ký",
-    expiresInMinutes: Math.max(5, Math.min(7 * 24 * 60, Number(config.expiresInMinutes ?? 60) || 60)),
+    afterDeadlineAmount,
   };
 }
 
@@ -200,16 +548,7 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
   const patchTheme = (p: Partial<CheckinTheme>) => setTheme((t) => ({ ...t, ...p }));
   const patchQr = (p: NonNullable<CheckinTheme["qr"]>) => setTheme((t) => ({ ...t, qr: { ...(t.qr ?? {}), ...p } }));
   const qrBranding = normalizeQrBranding(theme.qr);
-  const initialPayment = (initial as { payment_config?: PaymentConfig | null } | undefined)?.payment_config ?? null;
-  const [paymentEnabled, setPaymentEnabled] = useState(!!initialPayment?.enabled);
-  const [paymentAmount, setPaymentAmount] = useState(initialPayment?.amount ? String(initialPayment.amount) : "");
-  const [paymentItemName, setPaymentItemName] = useState(initialPayment?.itemName ?? "Vé tham dự");
-  const [paymentDescription, setPaymentDescription] = useState(initialPayment?.description ?? "Phí đăng ký");
-  const [paymentExpiresInMinutes, setPaymentExpiresInMinutes] = useState(initialPayment?.expiresInMinutes ? String(initialPayment.expiresInMinutes) : "60");
-  const [scoring, setScoring] = useState<ScoringConfig>(
-    normalizeScoringConfig((initial as { scoring_config?: ScoringConfig | null } | undefined)?.scoring_config),
-  );
-  const [questions, setQuestions] = useState<DraftQuestion[]>(
+  const [questions, setQuestions] = useState<DraftQuestion[]>(() =>
     initial?.questions
       ? initial.questions.map((q) => ({
           _key: newKey(),
@@ -225,9 +564,63 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
         }))
       : DEFAULT_QUESTIONS
   );
+  const initialPayment = (initial as { payment_config?: PaymentConfig | null } | undefined)?.payment_config ?? null;
+  const [paymentDraft, setPaymentDraft] = useState<PaymentDraftState>(() =>
+    initPaymentDraft(initialPayment, questions),
+  );
+  const patchPayment = (patch: Partial<PaymentDraftState>) =>
+    setPaymentDraft((prev) => ({ ...prev, ...patch }));
+  const [scoring, setScoring] = useState<ScoringConfig>(
+    normalizeScoringConfig((initial as { scoring_config?: ScoringConfig | null } | undefined)?.scoring_config),
+  );
   const [expandedKey, setExpandedKey] = useState<string | null>(questions[0]?._key ?? null);
   const questionToFocusRef = useRef<string | null>(null);
   const cmeQuestion = questions.find((q) => q.type === "choice" && !q.is_hall_selector && q.id !== theme.sessionConfig?.questionId && /\bcme\b/i.test(q.text));
+  const singleChoiceQuestions = useMemo(
+    () => questions.filter((q) => q.id && q.type === "choice" && !q.allow_multiple && (q.options?.length ?? 0) > 0),
+    [questions],
+  );
+  const selectedTierQuestion = useMemo(
+    () => singleChoiceQuestions.find((q) => q.id === paymentDraft.tierQuestionId) ?? null,
+    [singleChoiceQuestions, paymentDraft.tierQuestionId],
+  );
+  const normalizedDupCheck = useMemo(
+    () => normalizeDuplicateCheckConfig(theme.duplicateCheck),
+    [theme.duplicateCheck],
+  );
+  const candidateDupQuestions = useMemo(
+    () => questions.filter((q) => Boolean(q.id) && isCandidateForDuplicateCheck(q)),
+    [questions],
+  );
+  const patchDuplicateCheck = (patch: Partial<DuplicateCheckConfig>) => {
+    setTheme((prev) => {
+      const current = normalizeDuplicateCheckConfig(prev.duplicateCheck);
+      return {
+        ...prev,
+        duplicateCheck: {
+          ...current,
+          ...patch,
+        },
+      };
+    });
+  };
+  const handleToggleQuestionDuplicate = (q: DraftQuestion) => {
+    if (!q.id || !isCandidateForDuplicateCheck(q)) return;
+    setTheme((prev) => {
+      const currentlyChecked = isQuestionDuplicateChecked(
+        { form_type: formType, checkin_theme: prev },
+        { id: q.id!, type: q.type, text: q.text },
+      );
+      return {
+        ...prev,
+        duplicateCheck: toggleQuestionDuplicateCheck(
+          prev.duplicateCheck,
+          { id: q.id!, type: q.type, text: q.text },
+          !currentlyChecked,
+        ),
+      };
+    });
+  };
   const formMeta = FORM_TYPE_META[formType];
   const tabs = formMeta.tabs;
   const visibleActiveTab = tabs.includes(activeTab) ? activeTab : tabs[0];
@@ -328,16 +721,59 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
     } });
   };
 
+  const createThreeTierPricingQuestion = () => {
+    const id = newId();
+    const _key = newKey();
+    const defaultOptions = [
+      "Hội viên",
+      "Đại biểu ngoài Hội",
+      "Bác sĩ nội trú / Học viên / Điều dưỡng",
+    ];
+    const question: DraftQuestion = {
+      _key,
+      id,
+      position: questions.length,
+      type: "choice",
+      text: "Đối tượng / Gói tham dự",
+      options: defaultOptions,
+      required: true,
+      allow_multiple: false,
+      show_if: null,
+      is_hall_selector: false,
+    };
+    setQuestions((previous) => [...previous, question]);
+    setPaymentDraft((prev) => ({
+      ...prev,
+      enabled: true,
+      pricingMode: "by_choice",
+      tierQuestionId: id,
+      tierAmounts: { "0": "1200000", "1": "1500000", "2": "500000" },
+      tierAfterDeadlineAmounts: { "0": "1500000", "1": "1800000" },
+      tierNames: {
+        "0": "Hội viên",
+        "1": "Đại biểu ngoài Hội",
+        "2": "Bác sĩ nội trú / Học viên",
+      },
+      tierDescriptions: {
+        "0": "Tham dự toàn bộ phiên khoa học\nTài liệu hội nghị & cấp chứng nhận CME",
+        "1": "Tham dự toàn bộ phiên khoa học\nTài liệu hội nghị & cấp chứng nhận CME",
+        "2": "Áp dụng cho BS nội trú, học viên sau ĐH, điều dưỡng (cần thẻ học viên)",
+      },
+    }));
+  };
+
   const emptyQuestionNumbers = questions
     .map((q, index) => ({ q, index }))
     .filter(({ q }) => q.type !== "image_banner" && q.type !== "face_checkin" && q.text.trim().length === 0)
     .map(({ index }) => index + 1);
 
+  const paymentValidationError = isCheckinEnabled ? validatePaymentDraft(paymentDraft, questions) : null;
+
   const validationMessage =
     title.trim().length === 0
       ? "Nhập tiêu đề form trước khi lưu."
-      : isCheckinEnabled && paymentEnabled && (!Number.isFinite(Number(paymentAmount)) || Number(paymentAmount) <= 0)
-        ? "Nhập phí đăng ký hợp lệ trước khi bật thanh toán."
+      : paymentValidationError
+        ? paymentValidationError
       : questions.length === 0
         ? "Cần ít nhất một câu hỏi."
         : emptyQuestionNumbers.length > 0
@@ -359,6 +795,20 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
       show_if: q.show_if ?? null,
       is_hall_selector: isCheckinEnabled ? q.is_hall_selector ?? false : false,
     }));
+    const validQuestionIds = new Set(questions.map((q) => q.id).filter(Boolean) as string[]);
+    const cleanedTheme: CheckinTheme = {
+      ...theme,
+      ...(theme.duplicateCheck
+        ? {
+            duplicateCheck: {
+              enabled: theme.duplicateCheck.enabled !== false,
+              autoDetectEmailPhone: theme.duplicateCheck.autoDetectEmailPhone !== false,
+              questionIds: (theme.duplicateCheck.questionIds ?? []).filter((id) => validQuestionIds.has(id)),
+              excludedQuestionIds: (theme.duplicateCheck.excludedQuestionIds ?? []).filter((id) => validQuestionIds.has(id)),
+            },
+          }
+        : {}),
+    };
     onSave({
       title: title.trim(),
       form_type: formType,
@@ -368,15 +818,9 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
       redirect_url: isCheckinEnabled ? redirectUrl.trim() || null : null,
       redirect_delay: Math.max(1, Math.min(30, redirectDelay)),
       checkin_pin: isCheckinEnabled ? checkinPin.trim() || null : null,
-      checkin_theme: isCheckinEnabled && Object.values(theme).some((v) => v !== undefined && v !== null && v !== "") ? theme : null,
+      checkin_theme: isCheckinEnabled && Object.values(cleanedTheme).some((v) => v !== undefined && v !== null && v !== "") ? cleanedTheme : null,
       scoring_config: isScoringEnabled ? cleanScoringConfig(scoring, questions) : null,
-      payment_config: isCheckinEnabled ? cleanPaymentConfig({
-        enabled: paymentEnabled,
-        amount: Number(paymentAmount),
-        itemName: paymentItemName,
-        description: paymentDescription,
-        expiresInMinutes: Number(paymentExpiresInMinutes),
-      }) : null,
+      payment_config: isCheckinEnabled ? buildPaymentConfigFromDraft(paymentDraft, questions) : null,
       vip_checkin_enabled: isCheckinEnabled && questions.some((q) => q.type === "face_checkin"),
       is_closed: isClosed,
       close_at: closeAt ? new Date(closeAt).toISOString() : null,
@@ -405,7 +849,7 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
     <motion.div
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="glass-strong rounded-2xl p-6"
+      className="glass-strong min-w-0 max-w-full rounded-2xl p-4 sm:p-6"
     >
       {/* Header */}
       <div className="flex items-center justify-between mb-5">
@@ -419,22 +863,22 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
       </div>
 
       <div className="mb-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
-        <label>
+        <label className="min-w-0">
           <span className="mb-2 block text-xs uppercase tracking-widest text-slate-500">Tiêu đề form</span>
           <input
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Nhập tiêu đề form..."
-            className="admin-field w-full rounded-xl px-4 py-3 admin-placeholder focus:outline-none transition-colors"
+            className="admin-field w-full min-w-0 rounded-xl px-4 py-3 admin-placeholder focus:outline-none transition-colors"
           />
         </label>
-        <label>
+        <label className="min-w-0">
           <span className="mb-2 block text-xs uppercase tracking-widest text-slate-500">Loại form</span>
           <select
             value={formType}
             onChange={(event) => setFormType(event.target.value as SurveyFormType)}
-            className="admin-field admin-dark-select w-full rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none"
+            className="admin-field admin-dark-select w-full min-w-0 max-w-full rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none"
             style={{ colorScheme: "light" }}
           >
             {Object.entries(FORM_TYPE_META).map(([value, meta]) => (
@@ -534,89 +978,631 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
       </div>
       )}
 
-      {visibleActiveTab === "payment" && isCheckinEnabled && (
-        <div className="mb-5 rounded-2xl border border-sky-100 bg-sky-50 p-4">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/20 bg-cyan-400/10 text-cyan-200">
-                <CreditCard size={18} />
+      {visibleActiveTab === "payment" && isCheckinEnabled && (() => {
+        const parsedDeadlineIso = fromVietnamDateTimeInput(paymentDraft.earlyBirdDeadline);
+        const formattedDeadline = formatEarlyBirdDeadlineDate(parsedDeadlineIso);
+        const hasDeadline = Boolean(parsedDeadlineIso);
+        const transferPreview = sanitizeVietQRPurpose(
+          formatBankTransferContent(
+            paymentDraft.transferTemplate || "{{name}} - Tham gia HNKH Hoi TMH Tp.HCM 2027",
+            "Nguyen Van A",
+            null,
+            { tierName: "Hoi vien", phone: "0912345678" },
+          ),
+        );
+        const hasCustomBin =
+          Boolean(paymentDraft.bankBin) &&
+          !VIETNAM_BANKS.some((b) => b.bin === paymentDraft.bankBin);
+
+        return (
+          <div className="mb-5 min-w-0 max-w-full rounded-2xl border border-sky-100 bg-sky-50 p-3 sm:p-4 space-y-4">
+            {/* Master toggle */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex min-w-0 items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-white text-sky-700">
+                  <CreditCard size={18} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-white">Thu phí & Thanh toán đăng ký</div>
+                  <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500">
+                    Hỗ trợ cổng <strong>PayOS tự động</strong> hoặc <strong>Chuyển khoản ngân hàng (VietQR)</strong> với bảng giá nhiều mức phí & mốc ưu đãi Early Bird.
+                  </p>
+                </div>
               </div>
-              <div>
-                <div className="text-sm font-semibold text-white">Thanh toán PayOS</div>
-                <p className="mt-1 max-w-xl text-xs leading-5 text-slate-400">
-                  Khi bật, người đăng ký sẽ được chuyển sang PayOS. QR check-in và email chỉ được cấp sau khi webhook xác nhận đã thanh toán.
-                </p>
+              <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={paymentDraft.enabled}
+                  onChange={(event) => patchPayment({ enabled: event.target.checked })}
+                  className="accent-sky-600"
+                />
+                Bật thanh toán
+              </label>
+            </div>
+
+            <div className={`min-w-0 space-y-4 ${paymentDraft.enabled ? "" : "pointer-events-none opacity-45"}`}>
+              {/* 1. Payment Method Switch */}
+              <div className="min-w-0">
+                <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Phương thức thu phí
+                </span>
+                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    disabled={!paymentDraft.enabled}
+                    onClick={() => patchPayment({ paymentMethod: "payos" })}
+                    className={`min-w-0 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                      paymentDraft.paymentMethod === "payos"
+                        ? "border-sky-500 bg-white ring-2 ring-sky-500/20"
+                        : "border-sky-100 bg-white/70 hover:bg-white"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                        <CreditCard size={14} className="shrink-0 text-sky-600" />
+                        PayOS tự động
+                      </span>
+                      {paymentDraft.paymentMethod === "payos" && (
+                        <span className="whitespace-nowrap rounded-full bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-on-brand">
+                          Đang chọn
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-4 text-slate-500">
+                      Tạo link & QR PayOS, webhook đối soát tự động và gửi ngay mã QR check-in.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!paymentDraft.enabled}
+                    onClick={() => patchPayment({ paymentMethod: "bank_transfer" })}
+                    className={`min-w-0 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                      paymentDraft.paymentMethod === "bank_transfer"
+                        ? "border-teal-600 bg-white ring-2 ring-teal-600/20"
+                        : "border-sky-100 bg-white/70 hover:bg-white"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                        <Landmark size={14} className="shrink-0 text-teal-600" />
+                        Chuyển khoản ngân hàng (VietQR)
+                      </span>
+                      {paymentDraft.paymentMethod === "bank_transfer" && (
+                        <span className="whitespace-nowrap rounded-full bg-teal-600 px-2 py-0.5 text-[10px] font-semibold text-on-brand">
+                          Đang chọn
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-4 text-slate-500">
+                      Hiển thị mã VietQR chuẩn Napas247 trực tiếp trên form; BTC xác nhận thủ công.
+                    </p>
+                  </button>
+                </div>
               </div>
+
+              {/* 2. Bank Transfer VietQR Settings */}
+              {paymentDraft.paymentMethod === "bank_transfer" && (
+                <div className="min-w-0 space-y-3 rounded-xl border border-teal-200 bg-white p-3.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-teal-800">
+                    <Landmark size={14} className="shrink-0" />
+                    Tài khoản nhận chuyển khoản (VietQR Napas247)
+                  </div>
+
+                  <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                    <label className="min-w-0 sm:col-span-2">
+                      <span className="mb-1 block text-xs font-medium text-slate-700">
+                        Ngân hàng thụ hưởng
+                      </span>
+                      <select
+                        disabled={!paymentDraft.enabled}
+                        value={paymentDraft.bankBin}
+                        onChange={(event) => {
+                          const bin = event.target.value;
+                          const bank = findBankByBin(bin);
+                          patchPayment({
+                            bankBin: bin,
+                            bankCode: bank?.code ?? "",
+                            bankName: bank?.shortName ?? "",
+                          });
+                        }}
+                        className="admin-field admin-dark-select w-full min-w-0 max-w-full rounded-xl px-3 py-2.5 text-sm focus:outline-none"
+                        style={{ colorScheme: "light" }}
+                      >
+                        <option value="">— Chọn ngân hàng —</option>
+                        {hasCustomBin && (
+                          <option value={paymentDraft.bankBin}>
+                            {paymentDraft.bankName || paymentDraft.bankCode || "Ngân hàng"} (BIN {paymentDraft.bankBin})
+                          </option>
+                        )}
+                        {VIETNAM_BANKS.map((bank) => (
+                          <option key={bank.bin} value={bank.bin}>
+                            {bank.shortName} ({bank.code} · {bank.bin}) — {bank.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="min-w-0">
+                      <span className="mb-1 block text-xs font-medium text-slate-700">
+                        Số tài khoản
+                      </span>
+                      <input
+                        value={paymentDraft.accountNumber}
+                        onChange={(event) => patchPayment({ accountNumber: event.target.value })}
+                        disabled={!paymentDraft.enabled}
+                        placeholder="VD: 129000141011"
+                        className="admin-field w-full min-w-0 rounded-xl px-3 py-2.5 font-mono text-sm admin-placeholder focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="min-w-0">
+                      <span className="mb-1 block text-xs font-medium text-slate-700">
+                        Tên chủ tài khoản
+                      </span>
+                      <input
+                        value={paymentDraft.accountName}
+                        onChange={(event) => patchPayment({ accountName: event.target.value })}
+                        disabled={!paymentDraft.enabled}
+                        placeholder="VD: HOI TAI MUI HONG TP. HO CHI MINH"
+                        className="admin-field w-full min-w-0 rounded-xl px-3 py-2.5 text-sm admin-placeholder focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-700">
+                        Mẫu nội dung chuyển khoản
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {[
+                          { token: "{{name}}", label: "+ {{name}}" },
+                          { token: "{{phone}}", label: "+ {{phone}}" },
+                          { token: "{{tier}}", label: "+ {{tier}}" },
+                        ].map((chip) => (
+                          <button
+                            key={chip.token}
+                            type="button"
+                            disabled={!paymentDraft.enabled}
+                            onClick={() => {
+                              const current = paymentDraft.transferTemplate.trim();
+                              const next = current
+                                ? current.includes(chip.token)
+                                  ? current
+                                  : `${current} ${chip.token}`
+                                : `${chip.token} - Tham gia HNKH`;
+                              patchPayment({ transferTemplate: next });
+                            }}
+                            className="whitespace-nowrap rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-teal-800 hover:bg-teal-100"
+                          >
+                            {chip.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      value={paymentDraft.transferTemplate}
+                      onChange={(event) => patchPayment({ transferTemplate: event.target.value })}
+                      disabled={!paymentDraft.enabled}
+                      placeholder="{{name}} - Tham gia HNKH Hoi TMH Tp.HCM 2027"
+                      className="admin-field w-full min-w-0 rounded-xl px-3 py-2.5 text-sm admin-placeholder focus:outline-none"
+                    />
+                    <p className="mt-1 break-words text-[11px] text-slate-500">
+                      Xem trước trên app ngân hàng (không dấu):{" "}
+                      <span className="break-words font-mono font-semibold text-teal-800">{transferPreview}</span>
+                    </p>
+                  </div>
+
+                  <label className="block min-w-0">
+                    <span className="mb-1 block text-xs font-medium text-slate-700">
+                      Ghi chú chuyển khoản (tuỳ chọn)
+                    </span>
+                    <textarea
+                      rows={2}
+                      value={paymentDraft.bankNote}
+                      onChange={(event) => patchPayment({ bankNote: event.target.value })}
+                      disabled={!paymentDraft.enabled}
+                      placeholder="VD: Công ty tài trợ vui lòng gửi danh sách đại biểu & ủy nhiệm chi về email btc@..."
+                      className="admin-field w-full min-w-0 rounded-xl px-3 py-2 text-xs admin-placeholder focus:outline-none"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {/* 3. Pricing Mode Switch */}
+              <div className="min-w-0">
+                <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Chế độ mức phí
+                </span>
+                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    disabled={!paymentDraft.enabled}
+                    onClick={() => patchPayment({ pricingMode: "fixed" })}
+                    className={`min-w-0 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                      paymentDraft.pricingMode === "fixed"
+                        ? "border-sky-500 bg-white ring-2 ring-sky-500/20"
+                        : "border-sky-100 bg-white/70 hover:bg-white"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold text-slate-900">Một mức phí cố định</div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">
+                      Áp dụng chung cho tất cả đại biểu đăng ký
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!paymentDraft.enabled}
+                    onClick={() =>
+                      patchPayment({
+                        pricingMode: "by_choice",
+                        tierQuestionId: paymentDraft.tierQuestionId || singleChoiceQuestions[0]?.id || "",
+                      })
+                    }
+                    className={`min-w-0 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                      paymentDraft.pricingMode === "by_choice"
+                        ? "border-sky-500 bg-white ring-2 ring-sky-500/20"
+                        : "border-sky-100 bg-white/70 hover:bg-white"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold text-slate-900">Nhiều mốc phí theo lựa chọn</div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">
+                      Mỗi đối tượng / gói vé một mức phí & quyền lợi riêng
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* 4. Early Bird Deadline Section */}
+              <div className="min-w-0 space-y-2.5 rounded-xl border border-amber-200 bg-white p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                    <Clock size={14} className="shrink-0" />
+                    Mốc ưu đãi đăng ký sớm (Early Bird — tuỳ chọn)
+                  </div>
+                  {paymentDraft.earlyBirdDeadline && (
+                    <button
+                      type="button"
+                      disabled={!paymentDraft.enabled}
+                      onClick={() => patchPayment({ earlyBirdDeadline: "", earlyBirdLabel: "" })}
+                      className="whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+                    >
+                      Bỏ mốc ưu đãi
+                    </button>
+                  )}
+                </div>
+                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                  <label className="min-w-0">
+                    <span className="mb-1 block text-xs font-medium text-slate-700">
+                      Thời điểm tăng giá (giờ VN GMT+7)
+                    </span>
+                    <input
+                      type="datetime-local"
+                      disabled={!paymentDraft.enabled}
+                      value={paymentDraft.earlyBirdDeadline}
+                      onChange={(event) => patchPayment({ earlyBirdDeadline: event.target.value })}
+                      className="admin-field w-full min-w-0 max-w-full rounded-xl px-3 py-2 text-xs focus:outline-none"
+                    />
+                  </label>
+                  <label className="min-w-0">
+                    <span className="mb-1 block text-xs font-medium text-slate-700">
+                      Nhãn hiển thị mốc ưu đãi (tuỳ chọn)
+                    </span>
+                    <input
+                      value={paymentDraft.earlyBirdLabel}
+                      onChange={(event) => patchPayment({ earlyBirdLabel: event.target.value })}
+                      disabled={!paymentDraft.enabled}
+                      placeholder="VD: Đăng ký sớm trước 01/02/2027"
+                      className="admin-field w-full min-w-0 rounded-xl px-3 py-2 text-xs admin-placeholder focus:outline-none"
+                    />
+                  </label>
+                </div>
+                {formattedDeadline && (
+                  <p className="text-[11px] text-amber-700">
+                    Mức phí ưu đãi áp dụng trước ngày <strong>{formattedDeadline}</strong> (GMT+7). Từ mốc này trở đi hệ thống tự động tính theo mức phí sau mốc.
+                  </p>
+                )}
+              </div>
+
+              {/* 5. Fixed vs By-Choice Pricing Details */}
+              {paymentDraft.pricingMode === "fixed" ? (
+                <div className={`grid min-w-0 gap-3 ${hasDeadline ? "sm:grid-cols-2" : ""}`}>
+                  <label className="min-w-0">
+                    <span className="mb-1.5 block text-xs font-medium text-slate-700">
+                      {hasDeadline ? "Phí trước mốc ưu đãi (VND)" : "Phí đăng ký (VND)"}
+                    </span>
+                    <input
+                      type="number"
+                      min={paymentDraft.paymentMethod === "payos" ? 2000 : 1000}
+                      step={50000}
+                      value={paymentDraft.amount}
+                      onChange={(event) => patchPayment({ amount: event.target.value })}
+                      disabled={!paymentDraft.enabled}
+                      placeholder="500000"
+                      className="admin-field w-full min-w-0 rounded-xl px-4 py-2.5 text-sm font-semibold admin-placeholder focus:outline-none disabled:cursor-not-allowed"
+                    />
+                  </label>
+                  {hasDeadline && (
+                    <label className="min-w-0">
+                      <span className="mb-1.5 block text-xs font-medium text-slate-700">
+                        Phí sau mốc ưu đãi (VND)
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        step={50000}
+                        value={paymentDraft.afterDeadlineAmount}
+                        onChange={(event) => patchPayment({ afterDeadlineAmount: event.target.value })}
+                        disabled={!paymentDraft.enabled}
+                        placeholder="Để trống = giữ nguyên"
+                        className="admin-field w-full min-w-0 rounded-xl px-4 py-2.5 text-sm font-semibold admin-placeholder focus:outline-none disabled:cursor-not-allowed"
+                      />
+                    </label>
+                  )}
+                </div>
+              ) : (
+                <div className="min-w-0 space-y-3 rounded-xl border border-sky-200 bg-white p-3.5">
+                  <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end">
+                    <label className="min-w-0 flex-1">
+                      <span className="mb-1 block text-xs font-semibold text-slate-700">
+                        Câu hỏi chọn gói phí / đối tượng
+                      </span>
+                      <select
+                        disabled={!paymentDraft.enabled || singleChoiceQuestions.length === 0}
+                        value={paymentDraft.tierQuestionId}
+                        onChange={(event) => patchPayment({ tierQuestionId: event.target.value })}
+                        className="admin-field admin-dark-select w-full min-w-0 max-w-full rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none"
+                        style={{ colorScheme: "light" }}
+                      >
+                        {singleChoiceQuestions.length === 0 ? (
+                          <option value="">Chưa có câu hỏi chọn 1 đáp án</option>
+                        ) : (
+                          singleChoiceQuestions.map((q) => (
+                            <option key={q.id} value={q.id}>
+                              {q.text} ({q.options?.length ?? 0} lựa chọn)
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={!paymentDraft.enabled}
+                      onClick={createThreeTierPricingQuestion}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-on-brand transition-colors hover:bg-sky-700 disabled:opacity-50"
+                    >
+                      <Sparkles size={13} />
+                      Tạo câu hỏi 3 mức phí
+                    </button>
+                  </div>
+
+                  {selectedTierQuestion?.options && selectedTierQuestion.options.length > 0 ? (
+                    <div className="min-w-0 space-y-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Cấu hình mức phí & quyền lợi theo từng lựa chọn (nhập 0 nếu miễn phí)
+                      </div>
+                      {selectedTierQuestion.options.map((opt, idx) => {
+                        const key = String(idx);
+                        const baseRaw = paymentDraft.tierAmounts[key] ?? "";
+                        const afterRaw = paymentDraft.tierAfterDeadlineAmounts[key] ?? "";
+                        const baseNum = Number(baseRaw) || 0;
+                        const afterNum = afterRaw.trim() !== "" ? Number(afterRaw) || 0 : null;
+                        return (
+                          <div
+                            key={`${selectedTierQuestion.id}-tier-${idx}`}
+                            className="min-w-0 space-y-2.5 rounded-xl border border-sky-100 bg-sky-50/50 p-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="min-w-0 break-words text-xs font-semibold text-slate-900">
+                                {String.fromCharCode(65 + idx)}. {opt || `Lựa chọn ${idx + 1}`}
+                              </span>
+                              <span className="whitespace-nowrap rounded-full border border-sky-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-sky-800">
+                                {formatVndCompact(baseNum)}
+                                {hasDeadline && afterNum !== null && afterNum !== baseNum
+                                  ? ` → ${formatVndCompact(afterNum)}`
+                                  : ""}
+                              </span>
+                            </div>
+
+                            <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                              <label className="min-w-0">
+                                <span className="mb-1 block text-[11px] font-medium text-slate-600">
+                                  {hasDeadline ? "Phí trước mốc (VND)" : "Mức phí cơ bản (VND)"}
+                                </span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={50000}
+                                  disabled={!paymentDraft.enabled}
+                                  value={baseRaw}
+                                  onChange={(event) =>
+                                    patchPayment({
+                                      tierAmounts: {
+                                        ...paymentDraft.tierAmounts,
+                                        [key]: event.target.value,
+                                      },
+                                    })
+                                  }
+                                  placeholder="0"
+                                  aria-label={`Mức phí cơ bản cho ${opt || `lựa chọn ${idx + 1}`}`}
+                                  className="admin-field w-full min-w-0 rounded-lg px-2.5 py-2 text-xs font-semibold tabular-nums focus:outline-none"
+                                />
+                              </label>
+
+                              {hasDeadline ? (
+                                <label className="min-w-0">
+                                  <span className="mb-1 block text-[11px] font-medium text-slate-600">
+                                    Phí sau mốc (để trống = không đổi)
+                                  </span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step={50000}
+                                    disabled={!paymentDraft.enabled}
+                                    value={afterRaw}
+                                    onChange={(event) =>
+                                      patchPayment({
+                                        tierAfterDeadlineAmounts: {
+                                          ...paymentDraft.tierAfterDeadlineAmounts,
+                                          [key]: event.target.value,
+                                        },
+                                      })
+                                    }
+                                    placeholder="Giữ nguyên mức cơ bản"
+                                    aria-label={`Mức phí sau mốc cho ${opt || `lựa chọn ${idx + 1}`}`}
+                                    className="admin-field w-full min-w-0 rounded-lg px-2.5 py-2 text-xs font-semibold tabular-nums focus:outline-none"
+                                  />
+                                </label>
+                              ) : (
+                                <label className="min-w-0">
+                                  <span className="mb-1 block text-[11px] font-medium text-slate-600">
+                                    Nhãn gói hiển thị
+                                  </span>
+                                  <input
+                                    disabled={!paymentDraft.enabled}
+                                    value={paymentDraft.tierNames[key] ?? ""}
+                                    onChange={(event) =>
+                                      patchPayment({
+                                        tierNames: {
+                                          ...paymentDraft.tierNames,
+                                          [key]: event.target.value,
+                                        },
+                                      })
+                                    }
+                                    placeholder={opt || `Gói ${idx + 1}`}
+                                    className="admin-field w-full min-w-0 rounded-lg px-2.5 py-2 text-xs admin-placeholder focus:outline-none"
+                                  />
+                                </label>
+                              )}
+                            </div>
+
+                            <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                              {hasDeadline && (
+                                <label className="min-w-0">
+                                  <span className="mb-1 block text-[11px] font-medium text-slate-600">
+                                    Nhãn gói hiển thị
+                                  </span>
+                                  <input
+                                    disabled={!paymentDraft.enabled}
+                                    value={paymentDraft.tierNames[key] ?? ""}
+                                    onChange={(event) =>
+                                      patchPayment({
+                                        tierNames: {
+                                          ...paymentDraft.tierNames,
+                                          [key]: event.target.value,
+                                        },
+                                      })
+                                    }
+                                    placeholder={opt || `Gói ${idx + 1}`}
+                                    className="admin-field w-full min-w-0 rounded-lg px-2.5 py-2 text-xs admin-placeholder focus:outline-none"
+                                  />
+                                </label>
+                              )}
+                              <label className={`min-w-0 ${hasDeadline ? "" : "sm:col-span-2"}`}>
+                                <span className="mb-1 block text-[11px] font-medium text-slate-600">
+                                  Nhãn nổi bật / Badge (tuỳ chọn)
+                                </span>
+                                <input
+                                  disabled={!paymentDraft.enabled}
+                                  value={paymentDraft.tierBadges[key] ?? ""}
+                                  onChange={(event) =>
+                                    patchPayment({
+                                      tierBadges: {
+                                        ...paymentDraft.tierBadges,
+                                        [key]: event.target.value,
+                                      },
+                                    })
+                                  }
+                                  placeholder="VD: Phổ biến / Ưu đãi hội viên"
+                                  className="admin-field w-full min-w-0 rounded-lg px-2.5 py-2 text-xs admin-placeholder focus:outline-none"
+                                />
+                              </label>
+                            </div>
+
+                            <label className="block min-w-0">
+                              <span className="mb-1 block text-[11px] font-medium text-slate-600">
+                                Quyền lợi gói (mỗi dòng 1 ý, tuỳ chọn)
+                              </span>
+                              <textarea
+                                rows={2}
+                                disabled={!paymentDraft.enabled}
+                                value={paymentDraft.tierDescriptions[key] ?? ""}
+                                onChange={(event) =>
+                                  patchPayment({
+                                    tierDescriptions: {
+                                      ...paymentDraft.tierDescriptions,
+                                      [key]: event.target.value,
+                                    },
+                                  })
+                                }
+                                placeholder={"Tham dự tất cả phiên báo cáo\nCấp chứng nhận CME"}
+                                className="admin-field w-full min-w-0 rounded-lg px-2.5 py-1.5 text-xs admin-placeholder focus:outline-none"
+                              />
+                            </label>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-amber-700">
+                      Chưa có câu hỏi chọn 1 đáp án. Bấm <strong>Tạo câu hỏi 3 mức phí</strong> hoặc thêm câu hỏi Lựa chọn (chọn 1) ở tab Câu hỏi.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* 6. Common Payment Metadata */}
+              <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                <label className="min-w-0">
+                  <span className="mb-1.5 block text-xs font-medium text-slate-700">Tên vé / gói mặc định</span>
+                  <input
+                    value={paymentDraft.itemName}
+                    onChange={(event) => patchPayment({ itemName: event.target.value })}
+                    disabled={!paymentDraft.enabled}
+                    placeholder="Vé tham dự HUNA 2026"
+                    className="admin-field w-full min-w-0 rounded-xl px-4 py-2.5 text-sm admin-placeholder focus:outline-none disabled:cursor-not-allowed"
+                  />
+                </label>
+                <label className="min-w-0">
+                  <span className="mb-1.5 block text-xs font-medium text-slate-700">Mô tả / tiền tố thanh toán</span>
+                  <input
+                    value={paymentDraft.description}
+                    onChange={(event) => patchPayment({ description: event.target.value })}
+                    disabled={!paymentDraft.enabled}
+                    placeholder="Phí đăng ký hội thảo"
+                    className="admin-field w-full min-w-0 rounded-xl px-4 py-2.5 text-sm admin-placeholder focus:outline-none disabled:cursor-not-allowed"
+                  />
+                </label>
+              </div>
+
+              {paymentDraft.paymentMethod === "payos" ? (
+                <>
+                  <label className="block sm:max-w-[220px]">
+                    <span className="mb-1.5 block text-xs font-medium text-slate-700">Hết hạn đơn PayOS sau (phút)</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={10080}
+                      value={paymentDraft.expiresInMinutes}
+                      onChange={(event) => patchPayment({ expiresInMinutes: event.target.value })}
+                      disabled={!paymentDraft.enabled}
+                      className="admin-field w-full rounded-xl px-4 py-2.5 text-sm admin-placeholder focus:outline-none disabled:cursor-not-allowed"
+                    />
+                  </label>
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800">
+                    Webhook PayOS cần trỏ về <span className="font-mono font-semibold">/api/payos/webhook</span>. Nếu chưa chạy file SQL payment hoặc chưa thêm biến môi trường PayOS trên Vercel, form sẽ báo lỗi khi tạo link thanh toán.
+                  </div>
+                </>
+              ) : (
+                <div className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-2.5 text-xs leading-5 text-teal-800">
+                  Mã VietQR sẽ hiển thị trực tiếp ngay khi đại biểu chọn gói và trên màn hình xác nhận. Sau khi kiểm tra sao kê ngân hàng, Ban tổ chức bấm <strong>Xác nhận CK</strong> trong danh sách đăng ký để tự động cấp và gửi email mã QR check-in.
+                </div>
+              )}
             </div>
-            <label className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
-              <input
-                type="checkbox"
-                checked={paymentEnabled}
-                onChange={(event) => setPaymentEnabled(event.target.checked)}
-                className="accent-cyan-500"
-              />
-              Bật thanh toán
-            </label>
           </div>
-
-          <div className={`grid gap-3 ${paymentEnabled ? "" : "opacity-45"}`}>
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_170px]">
-              <label>
-                <span className="mb-1.5 block text-xs font-medium text-slate-300">Tên vé / gói đăng ký</span>
-                <input
-                  value={paymentItemName}
-                  onChange={(event) => setPaymentItemName(event.target.value)}
-                  disabled={!paymentEnabled}
-                  placeholder="Vé tham dự HUNA 2026"
-                  className="admin-field w-full rounded-xl px-4 py-3 text-sm admin-placeholder focus:outline-none disabled:cursor-not-allowed"
-                />
-              </label>
-              <label>
-                <span className="mb-1.5 block text-xs font-medium text-slate-300">Phí đăng ký (VND)</span>
-                <input
-                  type="number"
-                  min={1000}
-                  step={1000}
-                  value={paymentAmount}
-                  onChange={(event) => setPaymentAmount(event.target.value)}
-                  disabled={!paymentEnabled}
-                  placeholder="500000"
-                  className="admin-field w-full rounded-xl px-4 py-3 text-sm font-semibold admin-placeholder focus:outline-none disabled:cursor-not-allowed"
-                />
-              </label>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_170px]">
-              <label>
-                <span className="mb-1.5 block text-xs font-medium text-slate-300">Mô tả nội bộ</span>
-                <input
-                  value={paymentDescription}
-                  onChange={(event) => setPaymentDescription(event.target.value)}
-                  disabled={!paymentEnabled}
-                  placeholder="Phí đăng ký hội thảo"
-                  className="admin-field w-full rounded-xl px-4 py-3 text-sm admin-placeholder focus:outline-none disabled:cursor-not-allowed"
-                />
-              </label>
-              <label>
-                <span className="mb-1.5 block text-xs font-medium text-slate-300">Hết hạn sau (phút)</span>
-                <input
-                  type="number"
-                  min={5}
-                  max={10080}
-                  value={paymentExpiresInMinutes}
-                  onChange={(event) => setPaymentExpiresInMinutes(event.target.value)}
-                  disabled={!paymentEnabled}
-                  className="admin-field w-full rounded-xl px-4 py-3 text-sm admin-placeholder focus:outline-none disabled:cursor-not-allowed"
-                />
-              </label>
-            </div>
-
-            <div className="rounded-xl border border-amber-400/20 bg-amber-400/10 px-3 py-3 text-xs leading-5 text-amber-100">
-              Webhook PayOS cần trỏ về <span className="font-mono text-amber-50">/api/payos/webhook</span>. Nếu chưa chạy file SQL payment hoặc chưa thêm biến môi trường PayOS trên Vercel, form sẽ báo lỗi khi tạo link thanh toán.
-            </div>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {visibleActiveTab === "checkin" && isCheckinEnabled && (
       <div className="mb-5 flex flex-col gap-1.5">
@@ -629,6 +1615,77 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
           />
           <p className="text-[10px] admin-subtle mt-1">Yêu cầu nhập PIN khi mở trang Danh sách (/attendees) và Quét (/scan). Chia PIN cho nhân viên canh quầy.</p>
         </CollapsibleSetting>
+        <div className="rounded-xl border border-white/8 bg-white/[0.02] px-3 py-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+            <ShieldCheck size={14} className="text-emerald-600" />
+            Kiểm tra trùng lặp theo thời gian thực
+          </div>
+          <label className="mt-2.5 flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              checked={normalizedDupCheck.enabled}
+              onChange={(e) => patchDuplicateCheck({ enabled: e.target.checked })}
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
+            />
+            <span>
+              <span className="block text-xs font-medium text-slate-800">
+                Kiểm tra trùng lặp ngay khi đại biểu nhập liệu
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-5 text-slate-500">
+                Cảnh báo ngay trên form nếu Email, SĐT hoặc số giấy tờ đã đăng ký trước đó (bảo mật, không lộ dữ liệu người khác).
+              </span>
+            </span>
+          </label>
+          <label className={`mt-2.5 flex items-start gap-2.5 pl-6 ${normalizedDupCheck.enabled ? "cursor-pointer" : "opacity-50"}`}>
+            <input
+              type="checkbox"
+              disabled={!normalizedDupCheck.enabled}
+              checked={normalizedDupCheck.autoDetectEmailPhone}
+              onChange={(e) => patchDuplicateCheck({ autoDetectEmailPhone: e.target.checked })}
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
+            />
+            <span>
+              <span className="block text-xs font-medium text-slate-700">
+                Tự động kiểm tra Email & SĐT
+              </span>
+              <span className="mt-0.5 block text-[11px] text-slate-500">
+                Tự động áp dụng cho câu hỏi loại Số điện thoại và câu hỏi có chữ Email (có thể tắt/bật riêng từng trường bên dưới hoặc trong tab Câu hỏi).
+              </span>
+            </span>
+          </label>
+          {candidateDupQuestions.length > 0 && (
+            <div className={`mt-3 border-t border-sky-100 pt-2.5 ${normalizedDupCheck.enabled ? "" : "opacity-50"}`}>
+              <span className="mb-1.5 block text-[11px] font-medium text-slate-600">
+                Bật/tắt nhanh từng trường ({candidateDupQuestions.filter((q) => isQuestionDuplicateChecked({ form_type: formType, checkin_theme: theme }, { id: q.id!, type: q.type, text: q.text })).length}/{candidateDupQuestions.length} đang bật):
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {candidateDupQuestions.map((q) => {
+                  const checked = isQuestionDuplicateChecked(
+                    { form_type: formType, checkin_theme: theme },
+                    { id: q.id!, type: q.type, text: q.text },
+                  );
+                  return (
+                    <button
+                      key={`dup-chip-${q._key}`}
+                      type="button"
+                      disabled={!normalizedDupCheck.enabled}
+                      aria-pressed={checked}
+                      onClick={() => handleToggleQuestionDuplicate(q)}
+                      className={`inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed ${
+                        checked
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                          : "border-slate-200 bg-slate-50 text-slate-600 hover:border-sky-300 hover:text-sky-800"
+                      }`}
+                    >
+                      <ShieldCheck size={11} className="shrink-0" />
+                      <span className="truncate">{q.text.trim() || getQuestionTypeName(q.type)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
         <div className="rounded-xl border border-white/8 bg-white/[0.02] px-3 py-3">
           <div className="text-xs font-medium text-slate-300">Face check-in VIP</div>
           <p className="mt-1 text-[11px] leading-5 text-slate-500">
@@ -890,6 +1947,21 @@ className="admin-field w-full rounded-xl px-4 py-2.5 text-sm admin-placeholder f
                   onDuplicate={() => duplicateQuestion(q._key)}
                   availableQuestionTypes={availableQuestionTypes}
                   allowHallSelector={isCheckinEnabled}
+                  showDuplicateCheck={isCheckinEnabled && Boolean(q.id) && isCandidateForDuplicateCheck(q)}
+                  duplicateCheckMasterEnabled={normalizedDupCheck.enabled}
+                  duplicateCheckActive={
+                    isCheckinEnabled && Boolean(q.id)
+                      ? isQuestionDuplicateChecked(
+                          { form_type: formType, checkin_theme: theme },
+                          { id: q.id!, type: q.type, text: q.text },
+                        )
+                      : false
+                  }
+                  duplicateCheckAuto={
+                    normalizedDupCheck.autoDetectEmailPhone &&
+                    isAutoDetectedDuplicateQuestion({ type: q.type, text: q.text })
+                  }
+                  onToggleDuplicateCheck={() => handleToggleQuestionDuplicate(q)}
                 />
               ))}
             </div>
@@ -1211,6 +2283,11 @@ function DraftItem({
   onDuplicate,
   availableQuestionTypes,
   allowHallSelector,
+  showDuplicateCheck,
+  duplicateCheckMasterEnabled,
+  duplicateCheckActive,
+  duplicateCheckAuto,
+  onToggleDuplicateCheck,
   elementRef,
 }: {
   question: DraftQuestion;
@@ -1222,10 +2299,16 @@ function DraftItem({
   onDuplicate: () => void;
   availableQuestionTypes: typeof QUESTION_TYPES;
   allowHallSelector: boolean;
+  showDuplicateCheck: boolean;
+  duplicateCheckMasterEnabled: boolean;
+  duplicateCheckActive: boolean;
+  duplicateCheckAuto: boolean;
+  onToggleDuplicateCheck: () => void;
   elementRef: (element: HTMLDivElement | null) => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: q._key });
   const style = { transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 30 : undefined };
+  const duplicateFieldKind = showDuplicateCheck ? detectDuplicateFieldKind({ type: q.type, text: q.text }) : null;
 
   return (
     <div
@@ -1254,7 +2337,7 @@ function DraftItem({
         </button>
 
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <select
               value={q.type}
               onChange={(e) => {
@@ -1268,8 +2351,8 @@ function DraftItem({
                 });
               }}
               onClick={(e) => e.stopPropagation()}
-               className="admin-dark-select text-[11px] sm:text-[10px] px-2 py-1 sm:px-1.5 sm:py-0.5 rounded font-semibold uppercase tracking-wider bg-sky-100 text-sky-700 border-none focus:outline-none cursor-pointer appearance-none"
-               style={{ colorScheme: "light" }}
+              className="admin-dark-select min-w-0 max-w-full text-[11px] sm:text-[10px] px-2 py-1 sm:px-1.5 sm:py-0.5 rounded font-semibold uppercase tracking-wider bg-sky-100 text-sky-700 border-none focus:outline-none cursor-pointer appearance-none"
+              style={{ colorScheme: "light" }}
             >
               {availableQuestionTypes.map((t) => (
                 <option key={t.type} value={t.type}>{t.label}</option>
@@ -1281,6 +2364,34 @@ function DraftItem({
               </span>
             )}
             {q.required && <span className="text-[10px] text-red-400">*</span>}
+            {showDuplicateCheck && (
+              <button
+                type="button"
+                disabled={!duplicateCheckMasterEnabled}
+                aria-pressed={duplicateCheckActive}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleDuplicateCheck();
+                }}
+                title={
+                  !duplicateCheckMasterEnabled
+                    ? "Đang tắt kiểm tra trùng lặp toàn form (bật lại ở tab Check-in)"
+                    : duplicateCheckActive
+                      ? duplicateCheckAuto
+                        ? "Đang tự động kiểm tra trùng lặp khi đại biểu nhập (bấm để tắt)"
+                        : "Đang bật kiểm tra trùng lặp khi đại biểu nhập (bấm để tắt)"
+                      : "Bấm để bật kiểm tra trùng lặp ngay khi đại biểu nhập trường này"
+                }
+                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                  duplicateCheckActive
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                    : "border-slate-200 bg-slate-50 text-slate-500 hover:border-sky-300 hover:text-sky-700"
+                }`}
+              >
+                <ShieldCheck size={10} />
+                Check trùng
+              </button>
+            )}
           </div>
           <p className="text-xs text-slate-400 truncate mt-0.5">
             {q.text || <span className="italic admin-subtle">Chưa có nội dung</span>}
@@ -1509,15 +2620,40 @@ function DraftItem({
               )}
 
               {q.type !== "section" && q.type !== "image_banner" && (
-                <label className="flex items-center gap-1.5 text-xs text-slate-500 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={q.required}
-                    onChange={(e) => onUpdate({ required: e.target.checked })}
-                    className="rounded"
-                  />
-                  Bắt buộc trả lời
-                </label>
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="flex items-center gap-1.5 text-xs text-slate-500 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={q.required}
+                      onChange={(e) => onUpdate({ required: e.target.checked })}
+                      className="rounded"
+                    />
+                    Bắt buộc trả lời
+                  </label>
+                  {showDuplicateCheck && (
+                    <label
+                      className={`flex items-center gap-1.5 text-xs ${
+                        duplicateCheckMasterEnabled ? "cursor-pointer text-slate-600" : "opacity-50 text-slate-400"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        disabled={!duplicateCheckMasterEnabled}
+                        checked={duplicateCheckActive}
+                        onChange={onToggleDuplicateCheck}
+                        className="rounded accent-emerald-600"
+                      />
+                      <span>
+                        Check trùng khi nhập
+                        {duplicateFieldKind ? (
+                          <span className="ml-1 text-[10px] text-slate-400">
+                            ({formatDuplicateFieldLabel(duplicateFieldKind, q.text)})
+                          </span>
+                        ) : null}
+                      </span>
+                    </label>
+                  )}
+                </div>
               )}
 
               {/* Conditional logic */}

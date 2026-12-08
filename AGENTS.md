@@ -946,6 +946,61 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
   - Browser E2E UI suite: `node scripts/test-hscc-portal-ui.cjs` (port 3111, optional
     `PLAYWRIGHT_CHANNEL=msedge`, `SCREENSHOT_DIR`; mocked auth/DB/PayOS APIs only).
 
+## Live Duplicate Check, 3-Tier Early-Bird Pricing & Local VietQR Bank Transfer
+
+- **Live Duplicate Check While Typing** (`src/lib/duplicate-check.ts`,
+  `src/lib/server/duplicate-check.ts`):
+  - Configured per registration form under `surveys.checkin_theme.duplicateCheck`
+    (`enabled`, `autoDetectEmailPhone`, `questionIds`, `excludedQuestionIds`;
+    enabled by default on registration forms for auto-detected phone and email
+    fields, with 1-click **Check trùng** toggles per candidate `text`/`phone`
+    question in `SurveyEditor` and `PortalRegistrationFieldsManager`).
+  - `PublicSurveyView` normalizes email, VN phone (`+84`/`84`/punctuation), and
+    CCCD/CMND/ID values and debounces (`500ms` + immediate `onBlur`, with
+    `AbortController` and sequence guard, skipped in `preview`) calls to
+    `POST /api/public/surveys/[id]/check-duplicate`. Rate-limited per IP
+    (30/min per survey, 120/min global) with strict question allowlisting and
+    zero PII in responses (`{ ok, duplicate, status?, fieldKind?, message? }`).
+  - Renders inline checking, emerald `"Chưa có đăng ký trùng"`, amber `pending`
+    warning, and red `paid`/`registered` alert that blocks double-submit and
+    clears stale form-level errors once fixed.
+  - Authoritative server-side enforcement runs on `POST /api/public/surveys/[id]/register`
+    (bank transfer & free forms) and `POST /api/payos/create-payment` (blocking
+    cross-email phone/CCCD duplicates with 409 while preserving same-email
+    pending PayOS resume), never leaking `responseId` or QR credentials.
+- **3-Tier Early-Bird Pricing & Local EMVCo VietQR Bank Transfer**
+  (`src/lib/payment-pricing.ts`, `src/lib/vietqr.ts`,
+  `src/components/survey/BankTransferVietQRCard.tsx`):
+  - Extends `surveys.payment_config` with `paymentMethod` (`"payos"` default or
+    `"bank_transfer"`), Vietnam GMT+7 `earlyBirdDeadline` / `earlyBirdLabel`,
+    fixed `afterDeadlineAmount`, per-option `tierAfterDeadlineAmounts` (blank =
+    unchanged), `tierDescriptions` benefits bullets, `tierBadges`, and `bankInfo`
+    (`VIETNAM_BANKS` 6-digit Napas247 BIN, account number/name, `transferTemplate`
+    with `{{name}}`/`{{phone}}`/`{{tier}}`, and sponsor `note`). No SQL migration
+    is required.
+  - `BankTransferVietQRCard` generates EMVCo Napas247 VietQR payloads with
+    CRC-16/CCITT-FALSE locally via `qrcode` (`data:image/png;base64,...`, zero
+    external `img.vietqr.io` requests), displays and copies bank-safe ASCII
+    transfer content matching the QR payload, updates dynamically on tier switch
+    and name input, and supports high-res PNG download.
+  - Paid `bank_transfer` submissions create `payment_status = "pending"` rows
+    via `POST /api/public/surveys/[id]/register` and display `"Đăng ký thành công
+    — Chờ xác nhận chuyển khoản"` with a locked VietQR card and NO premature
+    check-in QR or email. `POST /api/admin/forms/[id]/confirm-payment` (writable
+    admin+, wired to 1-click **Xác nhận CK** in `PortalRegistrationsManager`)
+    idempotently marks `pending → paid`, records optional FT reference/payer/bank,
+    and sends the check-in QR email once in-process.
+- Regression:
+  - Unit & API route suite: `node --test scripts/test-dup-pay-vietqr.cjs` (7
+    offline tests covering VietQR CRC/TLV, Early-Bird cutoff pricing, duplicate
+    normalization, check-duplicate/register/create-payment/confirm-payment APIs;
+    zero DB writes or emails).
+  - Browser E2E UI suite: `node scripts/test-dup-pay-ui.cjs` (port 3112,
+    optional `DUP_PAY_E2E_SPAWN=1`, `CHECKIN_TEST_DEPS`, `PLAYWRIGHT_CHANNEL=msedge`,
+    `SCREENSHOT_DIR`; 100% mocked APIs/auth across Desktop `1440×900` & Mobile
+    `390×844` covering live duplicate check, 3-tier Early Bird, local VietQR,
+    Form Editor, and Portal `Xác nhận CK`).
+
 ## Avoid
 
 - Adding `/host`, `/q`, `/r`, replay, host, item, poll, slide, or badge code
