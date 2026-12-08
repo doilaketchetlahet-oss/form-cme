@@ -12,31 +12,49 @@ interface Props {
   accent?: string;
 }
 
-const MAX_SIZE_MB = 5;
+const MAX_SIZE_MB = 10;
 const MAX_WIDTH = 1200;
 const QUALITY = 0.75;
 
 async function compressImage(file: File): Promise<Blob> {
   return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
-      const canvas = document.createElement("canvas");
-      let { width, height } = img;
-      if (width > MAX_WIDTH) {
-        height = (height * MAX_WIDTH) / width;
-        width = MAX_WIDTH;
+      try {
+        const canvas = document.createElement("canvas");
+        let { width, height } = img;
+        if (width > MAX_WIDTH) {
+          height = (height * MAX_WIDTH) / width;
+          width = MAX_WIDTH;
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(objectUrl);
+            resolve(blob ?? file);
+          },
+          "image/jpeg",
+          QUALITY
+        );
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
       }
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d")!;
-      ctx.drawImage(img, 0, 0, width, height);
-      canvas.toBlob(
-        (blob) => resolve(blob ?? file),
-        "image/jpeg",
-        QUALITY
-      );
     };
-    img.src = URL.createObjectURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+    img.src = objectUrl;
   });
 }
 
@@ -87,6 +105,7 @@ export function SurveyFileUpload({ surveyId, questionId, value, onChange, accent
       <div className="relative">
         <img src={value} alt="Uploaded" className="w-full max-h-48 object-cover rounded-xl border border-slate-200" />
         <button
+          type="button"
           onClick={handleRemove}
           className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 border border-slate-200 flex items-center justify-center text-slate-600 hover:text-red-500 shadow-sm"
         >

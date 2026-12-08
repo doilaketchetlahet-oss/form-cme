@@ -1379,7 +1379,9 @@ export function PublicSurveyView({
     if (paymentState) {
       if (paymentState.resolvedAmount === 0) return "Hoàn tất đăng ký (Miễn phí)";
       if (paymentState.paymentMethod === "bank_transfer") return "Hoàn tất đăng ký";
-      return "Tiếp tục thanh toán";
+      return paymentState.resolvedAmount !== null && paymentState.resolvedAmount > 0
+        ? `Tiếp tục thanh toán · ${formatVnd(paymentState.resolvedAmount)}`
+        : "Tiếp tục thanh toán";
     }
     if (survey?.form_type === "poster_scoring") return "Gửi điểm";
     return embedded ? "Hoàn tất đăng ký" : "Gửi khảo sát";
@@ -1533,6 +1535,26 @@ export function PublicSurveyView({
           <h2 className="text-2xl font-bold" style={{ color: isDark ? "#f8fafc" : "#1e293b" }}>
             {survey!.title}
           </h2>
+          {survey!.checkin_theme?.description?.trim() && (
+            <div
+              className="mt-3 rounded-2xl border px-4 py-3.5 text-sm leading-6 whitespace-pre-line break-words"
+              style={
+                isDark
+                  ? {
+                      backgroundColor: "rgba(15, 23, 42, 0.68)",
+                      borderColor: "rgba(148, 163, 184, 0.25)",
+                      color: "#cbd5e1",
+                    }
+                  : {
+                      backgroundColor: "#ffffff",
+                      borderColor: "#e2e8f0",
+                      color: "#475569",
+                    }
+              }
+            >
+              {survey!.checkin_theme.description.trim()}
+            </div>
+          )}
         </div>
       )}
 
@@ -1548,20 +1570,51 @@ export function PublicSurveyView({
             (dupStateForQ.status === "paid" || dupStateForQ.status === "registered");
 
           if (q.type === "section") {
+            const sectionBody = q.options?.[0]?.trim() || "";
+            const hasMultilineBody = sectionBody.includes("\n");
             return (
-              <div key={q.id} className="pt-4 pb-1">
-                <h3 className="text-lg font-bold" style={{ color: isDark ? "#f8fafc" : "#1e293b" }}>
+              <div
+                key={q.id}
+                data-question-id={q.id}
+                className={
+                  hasMultilineBody
+                    ? "rounded-2xl border p-5 shadow-sm"
+                    : "pt-4 pb-1"
+                }
+                style={
+                  hasMultilineBody
+                    ? isDark
+                      ? {
+                          backgroundColor: "rgba(30, 41, 59, 0.72)",
+                          borderColor: "rgba(148, 163, 184, 0.28)",
+                        }
+                      : {
+                          backgroundColor: "#f8fafc",
+                          borderColor: "#cbd5e1",
+                        }
+                    : undefined
+                }
+              >
+                <h3
+                  className="text-base sm:text-lg font-bold whitespace-pre-line break-words leading-snug"
+                  style={{ color: isDark ? "#f8fafc" : "#1e293b" }}
+                >
                   {q.text}
                 </h3>
-                {q.options?.[0] && (
-                  <p className="text-sm mt-1" style={{ color: isDark ? "#cbd5e1" : "#475569" }}>
-                    {q.options[0]}
+                {sectionBody && (
+                  <p
+                    className="text-sm mt-2 leading-6 whitespace-pre-line break-words"
+                    style={{ color: isDark ? "#cbd5e1" : "#334155" }}
+                  >
+                    {sectionBody}
                   </p>
                 )}
-                <div
-                  className="mt-3 h-px"
-                  style={{ backgroundColor: isDark ? "rgba(148, 163, 184, 0.25)" : "#e2e8f0" }}
-                />
+                {!hasMultilineBody && (
+                  <div
+                    className="mt-3 h-px"
+                    style={{ backgroundColor: isDark ? "rgba(148, 163, 184, 0.25)" : "#e2e8f0" }}
+                  />
+                )}
               </div>
             );
           }
@@ -1748,8 +1801,10 @@ export function PublicSurveyView({
                           <>
                             <Sparkles size={13} className="shrink-0" />
                             <span>
-                              Đang áp dụng ưu đãi đăng ký sớm
-                              {paymentState.deadlineLabel ? ` (${paymentState.deadlineLabel})` : ""}
+                              {paymentState.deadlineLabel &&
+                              /ưu đãi đăng ký sớm/i.test(paymentState.deadlineLabel)
+                                ? `Đang áp dụng ${paymentState.deadlineLabel.charAt(0).toLowerCase()}${paymentState.deadlineLabel.slice(1)}`
+                                : `Đang áp dụng ưu đãi đăng ký sớm${paymentState.deadlineLabel ? ` (${paymentState.deadlineLabel})` : ""}`}
                             </span>
                           </>
                         ) : (

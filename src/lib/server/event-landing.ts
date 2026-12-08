@@ -199,6 +199,7 @@ function sanitizePublicSurveyRow(raw: Record<string, unknown>): Survey {
   const rawTheme = (raw.checkin_theme ?? null) as CheckinTheme | null;
   const safeTheme: CheckinTheme | null = rawTheme
     ? {
+        description: rawTheme.description ?? null,
         qr: rawTheme.qr,
         sessionConfig: rawTheme.sessionConfig ?? null,
         sessionsEnabled: rawTheme.sessionsEnabled,

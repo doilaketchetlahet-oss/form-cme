@@ -173,7 +173,9 @@ export function HsccRegistrationSection({
                           }}
                         >
                           <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          Ưu đãi đăng ký sớm{deadlineLabel ? ` · ${deadlineLabel}` : ""}
+                          {deadlineLabel && /ưu đãi đăng ký sớm/i.test(deadlineLabel)
+                            ? deadlineLabel
+                            : `Ưu đãi đăng ký sớm${deadlineLabel ? ` · ${deadlineLabel}` : ""}`}
                         </span>
                       ) : null}
                       {isBankTransfer ? (

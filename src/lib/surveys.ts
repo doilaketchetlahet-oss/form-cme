@@ -119,6 +119,7 @@ export interface CheckinTheme {
   sessionsEnabled?: boolean;
   sessionConfig?: CheckinSessionConfig | null;
   duplicateCheck?: DuplicateCheckConfig | null;
+  description?: string | null;
 }
 
 export interface QRBranding {
