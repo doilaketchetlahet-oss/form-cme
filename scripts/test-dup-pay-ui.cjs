@@ -682,26 +682,26 @@ async function testPublicEntForm(browser, viewport, labelTag) {
       `${labelTag}: submit must be blocked while paid duplicate alert is active`,
     );
 
-    // 3. Change phone to fresh 0987654321 → emerald "Chưa có đăng ký trùng" appears on all 3 checked fields
+    // 3. Change phone to fresh 0987654321 → emerald "Hợp lệ" appears on all 3 checked fields
     await phoneCard.locator('input').fill('0987654321');
     await phoneCard.locator('[data-duplicate-feedback="clear"]').waitFor({ timeout: 5000 });
     assert.ok(
       (await phoneCard.locator('[data-duplicate-feedback="clear"]').innerText()).includes(
-        'Chưa có đăng ký trùng',
+        'Hợp lệ',
       ),
-      `${labelTag}: expected emerald "Chưa có đăng ký trùng" on phone`,
+      `${labelTag}: expected emerald "Hợp lệ" on phone`,
     );
     assert.ok(
       (await emailCard.locator('[data-duplicate-feedback="clear"]').innerText()).includes(
-        'Chưa có đăng ký trùng',
+        'Hợp lệ',
       ),
-      `${labelTag}: expected emerald "Chưa có đăng ký trùng" on email`,
+      `${labelTag}: expected emerald "Hợp lệ" on email`,
     );
     assert.ok(
       (await cccdCard.locator('[data-duplicate-feedback="clear"]').innerText()).includes(
-        'Chưa có đăng ký trùng',
+        'Hợp lệ',
       ),
-      `${labelTag}: expected emerald "Chưa có đăng ký trùng" on CCCD`,
+      `${labelTag}: expected emerald "Hợp lệ" on CCCD`,
     );
 
     // 4. Verify Tier 1 VietQR Card details (local data-URL PNG, amount, account, accountName, dynamic content)

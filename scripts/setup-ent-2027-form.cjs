@@ -295,7 +295,6 @@ const PAYMENT_CONFIG = {
     "2": "Đại biểu dự trực tuyến",
   },
   tierBadges: {
-    "0": "Phổ biến",
     "1": "BS nội trú 2027",
     "2": "Trực tuyến",
   },

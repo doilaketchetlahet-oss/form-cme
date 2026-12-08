@@ -961,7 +961,7 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
     `POST /api/public/surveys/[id]/check-duplicate`. Rate-limited per IP
     (30/min per survey, 120/min global) with strict question allowlisting and
     zero PII in responses (`{ ok, duplicate, status?, fieldKind?, message? }`).
-  - Renders inline checking, emerald `"Chưa có đăng ký trùng"`, amber `pending`
+  - Renders inline checking, emerald `"Hợp lệ"`, amber `pending`
     warning, and red `paid`/`registered` alert that blocks double-submit and
     clears stale form-level errors once fixed.
   - Authoritative server-side enforcement runs on `POST /api/public/surveys/[id]/register`

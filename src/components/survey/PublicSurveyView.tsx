@@ -1413,7 +1413,7 @@ export function PublicSurveyView({
           style={{ color: isDark ? "#34d399" : "#059669" }}
         >
           <CheckCircle2 size={13} className="shrink-0" />
-          <span>Chưa có đăng ký trùng</span>
+          <span>Hợp lệ</span>
         </div>
       );
     }
