@@ -43,6 +43,10 @@ const DETERMINISTIC_IDS = {
 
 const SURVEY_TITLE = "ĐĂNG KÝ HỘI NGHỊ THƯỜNG NIÊN - HỘI TMH TP.HCM 2027";
 const EVENT_NAME = "Hội nghị Thường niên Hội Tai Mũi Họng TP.HCM 2027";
+const EVENT_HERO_DESCRIPTION =
+  "Cập nhật tiến bộ lâm sàng, trao đổi chuyên môn Tai Mũi Họng và cấp chứng chỉ đào tạo liên tục (CME).";
+const EVENT_REGISTRATION_SUBTITLE =
+  "Đăng ký trực tuyến để giữ chỗ, hoàn tất lệ phí qua PayOS và bổ sung thông tin cấp chứng chỉ CME. Công ty tài trợ gửi danh sách qua email hoitaimuihong@gmail.com.";
 const SURVEY_DESCRIPTION = [
   "Trân trọng kính mời Quý Đại biểu quan tâm đăng ký tham dự Hội nghị thường niên Hội TMH Tp.HCM 2027",
   "Thời gian: 08h00 – 17h00 Thứ Bảy 06/03/2027",
@@ -351,13 +355,13 @@ function mergeHsccConfig(existing) {
       eyebrow: "Hội nghị Khoa học Thường niên · Hội Tai Mũi Họng TP.HCM",
       titleLine1: EVENT_NAME,
       titleLine2: "",
-      dateLabel: "06/03/2027",
+      dateLabel: "06/03/2027 (08h00 – 17h00)",
       startDate: "2027-03-06",
       endDate: "2027-03-06",
       countdownTargetIso: "2027-03-06T08:00:00+07:00",
       venueName: "TTC PALACE",
       venueCity: "Phan Thiết",
-      description: SURVEY_DESCRIPTION,
+      description: EVENT_HERO_DESCRIPTION,
     },
     navbar: {
       ...navbar,
@@ -369,7 +373,7 @@ function mergeHsccConfig(existing) {
       ...registration,
       mode: "embedded_form",
       sectionTitle: SURVEY_TITLE,
-      sectionSubtitle: SURVEY_DESCRIPTION,
+      sectionSubtitle: EVENT_REGISTRATION_SUBTITLE,
       email: "hoitaimuihong@gmail.com",
     },
     footer: {
@@ -529,7 +533,7 @@ async function main() {
     .from("events")
     .update({
       name: EVENT_NAME,
-      description: SURVEY_DESCRIPTION,
+      description: EVENT_HERO_DESCRIPTION,
       event_date: "2027-03-06",
       event_end_date: "2027-03-06",
       venue_name: "TTC PALACE - Phan Thiết",
