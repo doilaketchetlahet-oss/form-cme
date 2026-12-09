@@ -1,6 +1,10 @@
 "use client";
 
-import type { HsccEditableElementId, HsccSiteConfig } from "@/lib/hscc";
+import type {
+  HsccEditableElementId,
+  HsccRegisterCardConfig,
+  HsccSiteConfig,
+} from "@/lib/hscc";
 import type { Survey, SurveyQuestion } from "@/lib/surveys";
 import { buildHsccThemeStyle, normalizeBasePath } from "./edit-utils";
 import { HsccNavbar } from "./HsccNavbar";
@@ -14,8 +18,12 @@ export interface HsccRegisterPagePreviewProps {
   basePath: string;
   primarySurvey?: Survey | null;
   primarySurveyQuestions?: SurveyQuestion[];
+  canWrite?: boolean;
   activeElement?: HsccEditableElementId | null;
   onSelectElement?: (elementId: HsccEditableElementId) => void;
+  onUpdateRegisterCard?: (
+    updater: (current: HsccRegisterCardConfig) => HsccRegisterCardConfig,
+  ) => void;
 }
 
 export function HsccRegisterPagePreview({
@@ -25,8 +33,10 @@ export function HsccRegisterPagePreview({
   basePath,
   primarySurvey = null,
   primarySurveyQuestions = [],
+  canWrite = false,
   activeElement = null,
   onSelectElement,
+  onUpdateRegisterCard,
 }: HsccRegisterPagePreviewProps) {
   const themeStyle = buildHsccThemeStyle(config);
   const homeHref = normalizeBasePath(basePath) || "/";
@@ -65,8 +75,10 @@ export function HsccRegisterPagePreview({
             config={config}
             homeHref={homeHref}
             editMode
+            canEditInline={canWrite}
             activeElement={activeElement}
             onSelectElement={onSelectElement}
+            onUpdateCard={onUpdateRegisterCard}
           />
 
           {/* Compact preview of the embedded form underneath */}

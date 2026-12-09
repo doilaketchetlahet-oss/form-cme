@@ -541,7 +541,7 @@ test("registration.headerCard defaults cleanly for legacy configs and sanitizes 
   assert.equal(hc.customBadges[1].href, "https://example.vn/cme");
   assert.equal(new Set(hc.customBadges.map((b) => b.id)).size, hscc.MAX_HSCC_REGISTER_CARD_BADGES);
 
-  // Valid banner_top / cover_overlay / banner_only round-trip
+  // Valid banner_top / cover_overlay / banner_only + multiline title + custom pill ordering round-trip
   const valid = hscc.sanitizeHsccConfig(
     {
       registration: {
@@ -551,6 +551,11 @@ test("registration.headerCard defaults cleanly for legacy configs and sanitizes 
           bannerHeight: "auto",
           align: "center",
           overlayOpacity: 10,
+          title: "ĐĂNG KÝ HỘI NGHỊ THƯỜNG NIÊN\r\nHỘI TMH TP.HCM 2027",
+          pillsPosition: "above_subtitle",
+          pillsLayout: "compact_row",
+          customBadges: [{ id: "cme1", icon: "award", text: "Cấp 4 tiết CME" }],
+          pillOrder: ["venue", "badge:cme1", "date", "invalid_key", "venue"],
         },
       },
     },
@@ -561,6 +566,19 @@ test("registration.headerCard defaults cleanly for legacy configs and sanitizes 
   assert.equal(valid.registration.headerCard.bannerHeight, "auto");
   assert.equal(valid.registration.headerCard.align, "center");
   assert.equal(valid.registration.headerCard.overlayOpacity, 20);
+  assert.equal(
+    valid.registration.headerCard.title,
+    "ĐĂNG KÝ HỘI NGHỊ THƯỜNG NIÊN\nHỘI TMH TP.HCM 2027",
+  );
+  assert.equal(valid.registration.headerCard.pillsPosition, "above_subtitle");
+  assert.equal(valid.registration.headerCard.pillsLayout, "compact_row");
+  assert.deepEqual(valid.registration.headerCard.pillOrder, [
+    "venue",
+    "badge:cme1",
+    "date",
+    "hotline",
+    "email",
+  ]);
 });
 
 // ─── 2. Program Ranking, Overview Multi-Track Grouping & Search Helpers ──────

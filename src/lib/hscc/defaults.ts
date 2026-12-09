@@ -38,6 +38,9 @@ export function buildDefaultHsccRegisterCardConfig(): HsccRegisterCardConfig {
     showEmail: true,
     showBackButton: true,
     backButtonLabel: "Về trang hội nghị",
+    pillsPosition: "below_subtitle",
+    pillsLayout: "wrap",
+    pillOrder: ["date", "venue", "hotline", "email"],
     customBadges: [],
   };
 }

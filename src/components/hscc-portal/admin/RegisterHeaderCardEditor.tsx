@@ -21,11 +21,14 @@ import {
   formatVietnamDateRange,
   HSCC_DEFAULT_ASSETS,
   MAX_HSCC_REGISTER_CARD_BADGES,
+  resolveRegisterCardPillOrder,
   type HsccRegisterCardBadge,
   type HsccRegisterCardBadgeIcon,
   type HsccRegisterCardBannerHeight,
   type HsccRegisterCardConfig,
   type HsccRegisterCardLayout,
+  type HsccRegisterCardPillsLayout,
+  type HsccRegisterCardPillsPosition,
   type HsccSiteConfig,
 } from "@/lib/hscc";
 import { uploadPortalAsset } from "./portal-api";
@@ -73,6 +76,25 @@ const BANNER_HEIGHT_OPTIONS: Array<{
   { id: "compact", label: "Gọn" },
   { id: "medium", label: "Vừa" },
   { id: "tall", label: "Cao" },
+];
+
+const PILLS_POSITION_OPTIONS: Array<{
+  id: HsccRegisterCardPillsPosition;
+  label: string;
+}> = [
+  { id: "above_title", label: "Trên tiêu đề" },
+  { id: "above_subtitle", label: "Giữa tiêu đề & mô tả" },
+  { id: "below_subtitle", label: "Dưới mô tả" },
+];
+
+const PILLS_LAYOUT_OPTIONS: Array<{
+  id: HsccRegisterCardPillsLayout;
+  label: string;
+}> = [
+  { id: "wrap", label: "Tự xuống dòng" },
+  { id: "compact_row", label: "1 hàng gọn" },
+  { id: "stack", label: "Xếp dọc" },
+  { id: "grid_2", label: "Lưới 2 cột" },
 ];
 
 const BADGE_ICON_OPTIONS: Array<{
@@ -221,12 +243,18 @@ export function RegisterHeaderCardEditor({
   const inheritedVenue = [draft.hero.venueName?.trim(), draft.hero.venueCity?.trim()]
     .filter(Boolean)
     .join(" - ");
+  const inheritedEyebrow = draft.hero.eyebrow?.trim() || "";
+  const inheritedTitle = draft.registration.sectionTitle?.trim() || "Đăng ký tham dự hội nghị";
+  const inheritedSubtitle = draft.registration.sectionSubtitle?.trim() || "";
 
   const usesBanner =
     card.layout === "banner_top" ||
     card.layout === "cover_overlay" ||
     card.layout === "banner_only";
   const isBannerOnly = card.layout === "banner_only";
+
+  const pillOrder = resolveRegisterCardPillOrder(card.pillOrder, card.customBadges);
+  const customBadgeMap = new Map(card.customBadges.map((b) => [`badge:${b.id}`, b]));
 
   const handleUploadBanner = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -244,6 +272,18 @@ export function RegisterHeaderCardEditor({
     }
   };
 
+  const handleMovePill = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= pillOrder.length) return;
+    onUpdateCard((cur) => {
+      const normalized = resolveRegisterCardPillOrder(cur.pillOrder, cur.customBadges);
+      const next = [...normalized];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return { ...cur, pillOrder: next };
+    });
+  };
+
   const handleAddBadge = () => {
     if (!canWrite || card.customBadges.length >= MAX_HSCC_REGISTER_CARD_BADGES) return;
     const next: HsccRegisterCardBadge = {
@@ -251,10 +291,18 @@ export function RegisterHeaderCardEditor({
       icon: "award",
       text: "Cấp chứng chỉ CME",
     };
-    onUpdateCard((cur) => ({
-      ...cur,
-      customBadges: [...cur.customBadges, next],
-    }));
+    onUpdateCard((cur) => {
+      const nextBadges = [...cur.customBadges, next];
+      const nextOrder = [
+        ...resolveRegisterCardPillOrder(cur.pillOrder, cur.customBadges),
+        `badge:${next.id}`,
+      ];
+      return {
+        ...cur,
+        customBadges: nextBadges,
+        pillOrder: nextOrder,
+      };
+    });
   };
 
   const handleUpdateBadge = (
@@ -267,22 +315,18 @@ export function RegisterHeaderCardEditor({
     }));
   };
 
-  const handleMoveBadge = (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    if (target < 0 || target >= card.customBadges.length) return;
-    onUpdateCard((cur) => {
-      const next = [...cur.customBadges];
-      const [moved] = next.splice(index, 1);
-      next.splice(target, 0, moved);
-      return { ...cur, customBadges: next };
-    });
-  };
-
   const handleRemoveBadge = (id: string) => {
-    onUpdateCard((cur) => ({
-      ...cur,
-      customBadges: cur.customBadges.filter((b) => b.id !== id),
-    }));
+    onUpdateCard((cur) => {
+      const nextBadges = cur.customBadges.filter((b) => b.id !== id);
+      const nextOrder = resolveRegisterCardPillOrder(cur.pillOrder, nextBadges).filter(
+        (key) => key !== `badge:${id}`,
+      );
+      return {
+        ...cur,
+        customBadges: nextBadges,
+        pillOrder: nextOrder,
+      };
+    });
   };
 
   const resetCustomColors = () => {
@@ -319,7 +363,7 @@ export function RegisterHeaderCardEditor({
           <div>
             <h3 className="text-sm font-black text-slate-950">Card đầu trang /dang-ky</h3>
             <p className="text-[11px] text-slate-500">
-              Tuỳ chỉnh toàn diện thẻ giới thiệu hiển thị phía trên biểu mẫu đăng ký.
+              Bạn có thể bấm gõ trực tiếp chữ (Enter để xuống dòng) hoặc kéo thả thẻ ngay trên khung xem trước bên phải.
             </p>
           </div>
           <button
@@ -600,12 +644,12 @@ export function RegisterHeaderCardEditor({
         ) : null}
       </div>
 
-      {/* 2. Content Overrides */}
+      {/* 2. Content Overrides (with multi-line Enter support!) */}
       {card.visible && !isBannerOnly ? (
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <h3 className="text-sm font-black text-slate-950">Nội dung riêng cho trang /dang-ky</h3>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            Để trống bất kỳ ô nào nếu muốn tự động lấy theo nội dung trang chủ / mục Đăng ký.
+            Hỗ trợ nhấn <strong>Enter để xuống dòng</strong> ở mọi ô (hoặc bấm trực tiếp vào chữ trên khung xem trước bên phải để gõ).
           </p>
 
           <div className="mt-3 space-y-3">
@@ -613,62 +657,106 @@ export function RegisterHeaderCardEditor({
             <div>
               <div className="mb-1 flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-700">Dòng nhãn nhỏ (Eyebrow)</span>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-                  <input
-                    type="checkbox"
-                    disabled={!canWrite}
-                    checked={card.showEyebrow}
-                    onChange={(e) =>
-                      onUpdateCard((cur) => ({ ...cur, showEyebrow: e.target.checked }))
-                    }
-                    className="h-3.5 w-3.5 rounded accent-teal-600"
-                  />
-                  Hiển thị
-                </label>
+                <div className="flex items-center gap-2">
+                  {card.showEyebrow && !card.eyebrow && inheritedEyebrow ? (
+                    <button
+                      type="button"
+                      disabled={!canWrite}
+                      onClick={() =>
+                        onUpdateCard((cur) => ({ ...cur, eyebrow: inheritedEyebrow }))
+                      }
+                      className="text-[11px] font-bold text-sky-700 hover:underline disabled:opacity-50"
+                    >
+                      Nạp chữ hiện tại
+                    </button>
+                  ) : null}
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                    <input
+                      type="checkbox"
+                      disabled={!canWrite}
+                      checked={card.showEyebrow}
+                      onChange={(e) =>
+                        onUpdateCard((cur) => ({ ...cur, showEyebrow: e.target.checked }))
+                      }
+                      className="h-3.5 w-3.5 rounded accent-teal-600"
+                    />
+                    Hiện
+                  </label>
+                </div>
               </div>
               {card.showEyebrow ? (
-                <input
-                  type="text"
+                <textarea
+                  rows={1}
                   disabled={!canWrite}
                   value={card.eyebrow}
                   onChange={(e) => onUpdateCard((cur) => ({ ...cur, eyebrow: e.target.value }))}
-                  placeholder={draft.hero.eyebrow || "VD: HỘI NGHỊ KHOA HỌC THƯỜNG NIÊN"}
+                  placeholder={inheritedEyebrow || "VD: HỘI NGHỊ KHOA HỌC THƯỜNG NIÊN"}
                   maxLength={200}
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
+                  className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
                 />
               ) : null}
             </div>
 
-            {/* Title */}
-            <label className="block">
-              <span className="mb-1 block text-xs font-bold text-slate-700">Tiêu đề chính</span>
-              <input
-                type="text"
+            {/* Title (multi-line textarea!) */}
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700">
+                  Tiêu đề chính <span className="font-normal text-slate-400">(Enter xuống dòng)</span>
+                </span>
+                {!card.title && inheritedTitle ? (
+                  <button
+                    type="button"
+                    disabled={!canWrite}
+                    onClick={() =>
+                      onUpdateCard((cur) => ({ ...cur, title: inheritedTitle }))
+                    }
+                    className="text-[11px] font-bold text-sky-700 hover:underline disabled:opacity-50"
+                  >
+                    Nạp tiêu đề hiện tại để sửa
+                  </button>
+                ) : null}
+              </div>
+              <textarea
+                rows={2}
                 disabled={!canWrite}
                 value={card.title}
                 onChange={(e) => onUpdateCard((cur) => ({ ...cur, title: e.target.value }))}
-                placeholder={draft.registration.sectionTitle || "Đăng ký tham dự hội nghị"}
-                maxLength={200}
-                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
+                placeholder={inheritedTitle}
+                maxLength={260}
+                className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold leading-5 text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
               />
-            </label>
+            </div>
 
             {/* Subtitle */}
             <div>
               <div className="mb-1 flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-700">Mô tả / Hướng dẫn ngắn</span>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-                  <input
-                    type="checkbox"
-                    disabled={!canWrite}
-                    checked={card.showSubtitle}
-                    onChange={(e) =>
-                      onUpdateCard((cur) => ({ ...cur, showSubtitle: e.target.checked }))
-                    }
-                    className="h-3.5 w-3.5 rounded accent-teal-600"
-                  />
-                  Hiển thị
-                </label>
+                <div className="flex items-center gap-2">
+                  {card.showSubtitle && !card.subtitle && inheritedSubtitle ? (
+                    <button
+                      type="button"
+                      disabled={!canWrite}
+                      onClick={() =>
+                        onUpdateCard((cur) => ({ ...cur, subtitle: inheritedSubtitle }))
+                      }
+                      className="text-[11px] font-bold text-sky-700 hover:underline disabled:opacity-50"
+                    >
+                      Nạp chữ hiện tại
+                    </button>
+                  ) : null}
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                    <input
+                      type="checkbox"
+                      disabled={!canWrite}
+                      checked={card.showSubtitle}
+                      onChange={(e) =>
+                        onUpdateCard((cur) => ({ ...cur, showSubtitle: e.target.checked }))
+                      }
+                      className="h-3.5 w-3.5 rounded accent-teal-600"
+                    />
+                    Hiện
+                  </label>
+                </div>
               </div>
               {card.showSubtitle ? (
                 <textarea
@@ -677,8 +765,7 @@ export function RegisterHeaderCardEditor({
                   value={card.subtitle}
                   onChange={(e) => onUpdateCard((cur) => ({ ...cur, subtitle: e.target.value }))}
                   placeholder={
-                    draft.registration.sectionSubtitle
-                    || "Nhập mô tả ngắn hiển thị ngay dưới tiêu đề..."
+                    inheritedSubtitle || "Nhập mô tả ngắn hiển thị ngay dưới tiêu đề..."
                   }
                   maxLength={800}
                   className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs leading-5 text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
@@ -705,176 +792,300 @@ export function RegisterHeaderCardEditor({
         </div>
       ) : null}
 
-      {/* 3. Info Pills & Custom Badges */}
+      {/* 3. Info Pills Position, Layout & Unified Ordering */}
       {card.visible && !isBannerOnly ? (
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h3 className="text-sm font-black text-slate-950">Thẻ thông tin hiển thị (Pills)</h3>
-          <p className="mt-0.5 text-[11px] text-slate-500">
-            Bật/tắt các thẻ ngày giờ, địa điểm, liên hệ hoặc thêm thẻ thông tin tuỳ chỉnh.
-          </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-slate-950">Vị trí & Thứ tự các thẻ thông tin</h3>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Chọn vị trí khối thẻ, kiểu sắp xếp, bấm <strong>↑ ↓</strong> hoặc kéo thả trực tiếp trên bản xem trước để đổi thứ tự.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!canWrite || card.customBadges.length >= MAX_HSCC_REGISTER_CARD_BADGES}
+              onClick={handleAddBadge}
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-2.5 text-[11px] font-bold text-white hover:bg-slate-800 disabled:opacity-40"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Thêm thẻ
+            </button>
+          </div>
 
-          <div className="mt-3 space-y-2">
-            <ToggleRow
-              label="Ngày giờ sự kiện"
-              desc={inheritedDate || "Lấy từ Thời gian & Địa điểm"}
-              checked={card.showDate}
-              disabled={!canWrite}
-              onToggle={() => onUpdateCard((cur) => ({ ...cur, showDate: !cur.showDate }))}
-            />
-            {card.showDate ? (
-              <input
-                type="text"
-                disabled={!canWrite}
-                value={card.customDateLabel}
-                onChange={(e) =>
-                  onUpdateCard((cur) => ({ ...cur, customDateLabel: e.target.value }))
-                }
-                placeholder={`Để trống dùng mặc định: ${inheritedDate}`}
-                maxLength={140}
-                className="h-8 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
-              />
-            ) : null}
+          {/* Position & Arrangement selectors */}
+          <div className="mt-3 space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/80 p-3">
+            <div>
+              <span className="mb-1 block text-[11px] font-bold text-slate-700">
+                Vị trí khối thẻ trên Card
+              </span>
+              <div className="grid grid-cols-3 gap-1">
+                {PILLS_POSITION_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={!canWrite}
+                    onClick={() => onUpdateCard((cur) => ({ ...cur, pillsPosition: opt.id }))}
+                    className={`rounded-md border px-2 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                      (card.pillsPosition ?? "below_subtitle") === opt.id
+                        ? "border-teal-600 bg-teal-600 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-            <ToggleRow
-              label="Địa điểm tổ chức"
-              desc={inheritedVenue || "Lấy từ Thời gian & Địa điểm"}
-              checked={card.showVenue}
-              disabled={!canWrite}
-              onToggle={() => onUpdateCard((cur) => ({ ...cur, showVenue: !cur.showVenue }))}
-            />
-            {card.showVenue ? (
-              <input
-                type="text"
-                disabled={!canWrite}
-                value={card.customVenueLabel}
-                onChange={(e) =>
-                  onUpdateCard((cur) => ({ ...cur, customVenueLabel: e.target.value }))
-                }
-                placeholder={`Để trống dùng mặc định: ${inheritedVenue || "Địa điểm"}`}
-                maxLength={220}
-                className="h-8 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
-              />
-            ) : null}
-
-            <div className="grid grid-cols-2 gap-2">
-              <ToggleRow
-                label="Hotline BTC"
-                checked={card.showHotline}
-                disabled={!canWrite}
-                onToggle={() =>
-                  onUpdateCard((cur) => ({ ...cur, showHotline: !cur.showHotline }))
-                }
-              />
-              <ToggleRow
-                label="Email BTC"
-                checked={card.showEmail}
-                disabled={!canWrite}
-                onToggle={() =>
-                  onUpdateCard((cur) => ({ ...cur, showEmail: !cur.showEmail }))
-                }
-              />
+            <div>
+              <span className="mb-1 block text-[11px] font-bold text-slate-700">
+                Kiểu sắp xếp các thẻ
+              </span>
+              <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+                {PILLS_LAYOUT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={!canWrite}
+                    onClick={() => onUpdateCard((cur) => ({ ...cur, pillsLayout: opt.id }))}
+                    className={`rounded-md border px-2 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                      (card.pillsLayout ?? "wrap") === opt.id
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* Custom Badges */}
-          <div className="mt-4 border-t border-slate-200 pt-3.5">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-slate-800">
-                Thẻ thông tin tuỳ chỉnh ({card.customBadges.length}/{MAX_HSCC_REGISTER_CARD_BADGES})
-              </span>
-              <button
-                type="button"
-                disabled={!canWrite || card.customBadges.length >= MAX_HSCC_REGISTER_CARD_BADGES}
-                onClick={handleAddBadge}
-                className="inline-flex h-7 items-center gap-1 rounded-lg bg-slate-900 px-2.5 text-[11px] font-bold text-white hover:bg-slate-800 disabled:opacity-40"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Thêm thẻ
-              </button>
-            </div>
-
-            {card.customBadges.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-center text-[11px] text-slate-500">
-                Chưa có thẻ tuỳ chỉnh. Bấm <strong>Thêm thẻ</strong> để gắn thêm thông tin (VD: Cấp 4 tiết CME, Hạn Early Bird, Link công văn...).
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {card.customBadges.map((badge, idx) => (
-                  <div
-                    key={badge.id}
-                    className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5"
+          {/* Unified Reorderable List of Built-in + Custom Pills */}
+          <div className="mt-3 space-y-2">
+            {pillOrder.map((key, idx) => {
+              const reorderButtons = (
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={!canWrite || idx === 0}
+                    onClick={() => handleMovePill(idx, -1)}
+                    title="Đưa lên trước"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                   >
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        aria-label="Chọn icon thẻ"
-                        disabled={!canWrite}
-                        value={badge.icon}
-                        onChange={(e) =>
-                          handleUpdateBadge(badge.id, {
-                            icon: e.target.value as HsccRegisterCardBadgeIcon,
-                          })
-                        }
-                        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-800 focus:border-sky-500 focus:outline-none disabled:opacity-50"
-                      >
-                        {BADGE_ICON_OPTIONS.map((opt) => (
-                          <option key={opt.id} value={opt.id}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                    <ArrowUp className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canWrite || idx === pillOrder.length - 1}
+                    onClick={() => handleMovePill(idx, 1)}
+                    title="Đưa xuống sau"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                  >
+                    <ArrowDown className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+
+              if (key === "date") {
+                return (
+                  <div
+                    key={key}
+                    className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex min-w-0 cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          disabled={!canWrite}
+                          checked={card.showDate}
+                          onChange={(e) =>
+                            onUpdateCard((cur) => ({ ...cur, showDate: e.target.checked }))
+                          }
+                          className="h-3.5 w-3.5 shrink-0 rounded accent-teal-600"
+                        />
+                        <span className="truncate text-xs font-bold text-slate-900">
+                          Thời gian
+                        </span>
+                        <span className="truncate text-[11px] text-slate-500">
+                          ({card.customDateLabel.trim() || inheritedDate || "Chưa có"})
+                        </span>
+                      </label>
+                      {reorderButtons}
+                    </div>
+                    {card.showDate ? (
                       <input
                         type="text"
                         disabled={!canWrite}
-                        value={badge.text}
+                        value={card.customDateLabel}
                         onChange={(e) =>
-                          handleUpdateBadge(badge.id, { text: e.target.value })
+                          onUpdateCard((cur) => ({ ...cur, customDateLabel: e.target.value }))
                         }
-                        placeholder="Nội dung thẻ..."
-                        maxLength={120}
-                        className="h-8 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-100"
+                        placeholder={`Ghi đè chữ thời gian (mặc định: ${inheritedDate})`}
+                        maxLength={140}
+                        className="h-7 w-full rounded-md border border-slate-200 bg-white px-2.5 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-100"
                       />
-                      <button
-                        type="button"
-                        disabled={!canWrite || idx === 0}
-                        onClick={() => handleMoveBadge(idx, -1)}
-                        title="Đưa lên"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-                      >
-                        <ArrowUp className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canWrite || idx === card.customBadges.length - 1}
-                        onClick={() => handleMoveBadge(idx, 1)}
-                        title="Đưa xuống"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-                      >
-                        <ArrowDown className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canWrite}
-                        onClick={() => handleRemoveBadge(badge.id)}
-                        title="Xoá thẻ"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-40"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
+                    ) : null}
+                  </div>
+                );
+              }
+
+              if (key === "venue") {
+                return (
+                  <div
+                    key={key}
+                    className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex min-w-0 cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          disabled={!canWrite}
+                          checked={card.showVenue}
+                          onChange={(e) =>
+                            onUpdateCard((cur) => ({ ...cur, showVenue: e.target.checked }))
+                          }
+                          className="h-3.5 w-3.5 shrink-0 rounded accent-teal-600"
+                        />
+                        <span className="truncate text-xs font-bold text-slate-900">
+                          Địa điểm
+                        </span>
+                        <span className="truncate text-[11px] text-slate-500">
+                          ({card.customVenueLabel.trim() || inheritedVenue || "Chưa có"})
+                        </span>
+                      </label>
+                      {reorderButtons}
                     </div>
+                    {card.showVenue ? (
+                      <input
+                        type="text"
+                        disabled={!canWrite}
+                        value={card.customVenueLabel}
+                        onChange={(e) =>
+                          onUpdateCard((cur) => ({ ...cur, customVenueLabel: e.target.value }))
+                        }
+                        placeholder={`Ghi đè chữ địa điểm (mặc định: ${inheritedVenue || "Địa điểm"})`}
+                        maxLength={220}
+                        className="h-7 w-full rounded-md border border-slate-200 bg-white px-2.5 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-100"
+                      />
+                    ) : null}
+                  </div>
+                );
+              }
+
+              if (key === "hotline") {
+                return (
+                  <div
+                    key={key}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2"
+                  >
+                    <label className="flex min-w-0 cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        disabled={!canWrite}
+                        checked={card.showHotline}
+                        onChange={(e) =>
+                          onUpdateCard((cur) => ({ ...cur, showHotline: e.target.checked }))
+                        }
+                        className="h-3.5 w-3.5 shrink-0 rounded accent-teal-600"
+                      />
+                      <span className="truncate text-xs font-bold text-slate-900">Hotline BTC</span>
+                      <span className="truncate text-[11px] text-slate-500">
+                        ({draft.registration.hotline?.trim() || "Chưa cấu hình"})
+                      </span>
+                    </label>
+                    {reorderButtons}
+                  </div>
+                );
+              }
+
+              if (key === "email") {
+                return (
+                  <div
+                    key={key}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2"
+                  >
+                    <label className="flex min-w-0 cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        disabled={!canWrite}
+                        checked={card.showEmail}
+                        onChange={(e) =>
+                          onUpdateCard((cur) => ({ ...cur, showEmail: e.target.checked }))
+                        }
+                        className="h-3.5 w-3.5 shrink-0 rounded accent-teal-600"
+                      />
+                      <span className="truncate text-xs font-bold text-slate-900">Email BTC</span>
+                      <span className="truncate text-[11px] text-slate-500">
+                        ({draft.registration.email?.trim() || "Chưa cấu hình"})
+                      </span>
+                    </label>
+                    {reorderButtons}
+                  </div>
+                );
+              }
+
+              const badge = customBadgeMap.get(key);
+              if (!badge) return null;
+              return (
+                <div
+                  key={key}
+                  className="space-y-1.5 rounded-lg border border-teal-200 bg-teal-50/40 p-2.5"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label="Chọn icon thẻ"
+                      disabled={!canWrite}
+                      value={badge.icon}
+                      onChange={(e) =>
+                        handleUpdateBadge(badge.id, {
+                          icon: e.target.value as HsccRegisterCardBadgeIcon,
+                        })
+                      }
+                      className="h-7 rounded-md border border-slate-200 bg-white px-1.5 text-[11px] font-semibold text-slate-800 focus:border-sky-500 focus:outline-none disabled:opacity-50"
+                    >
+                      {BADGE_ICON_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
                     <input
                       type="text"
                       disabled={!canWrite}
-                      value={badge.href ?? ""}
+                      value={badge.text}
                       onChange={(e) =>
-                        handleUpdateBadge(badge.id, { href: e.target.value })
+                        handleUpdateBadge(badge.id, { text: e.target.value })
                       }
-                      placeholder="Link khi bấm vào (tuỳ chọn, VD: https://..., tel:..., mailto:...)"
-                      className="h-7 w-full rounded-md border border-slate-200 bg-white px-2.5 text-[11px] text-slate-700 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-100"
+                      placeholder="Nội dung thẻ..."
+                      maxLength={120}
+                      className="h-7 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-100"
                     />
+                    {reorderButtons}
+                    <button
+                      type="button"
+                      disabled={!canWrite}
+                      onClick={() => handleRemoveBadge(badge.id)}
+                      title="Xoá thẻ"
+                      className="inline-flex h-6 w-6 items-center justify-center rounded border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
                   </div>
-                ))}
-              </div>
-            )}
+                  <input
+                    type="text"
+                    disabled={!canWrite}
+                    value={badge.href ?? ""}
+                    onChange={(e) =>
+                      handleUpdateBadge(badge.id, { href: e.target.value })
+                    }
+                    placeholder="Link khi bấm vào (tuỳ chọn, VD: https://..., tel:..., mailto:...)"
+                    className="h-7 w-full rounded-md border border-slate-200 bg-white px-2.5 text-[11px] text-slate-700 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-100"
+                  />
+                </div>
+              );
+            })}
           </div>
         </div>
       ) : null}

@@ -67,6 +67,19 @@ export type HsccRegisterCardBannerHeight = "auto" | "compact" | "medium" | "tall
 
 export type HsccRegisterCardAlign = "left" | "center";
 
+export type HsccRegisterCardPillsPosition =
+  | "below_subtitle"
+  | "above_subtitle"
+  | "above_title";
+
+export type HsccRegisterCardPillsLayout =
+  | "wrap"
+  | "compact_row"
+  | "stack"
+  | "grid_2";
+
+export type HsccRegisterCardBuiltinPillKey = "date" | "venue" | "hotline" | "email";
+
 export type HsccRegisterCardBadgeIcon =
   | "calendar"
   | "map_pin"
@@ -130,6 +143,12 @@ export interface HsccRegisterCardConfig {
   /** Back-to-landing button visibility and label above the card. */
   showBackButton: boolean;
   backButtonLabel: string;
+  /** Placement of metadata pills relative to title and subtitle. */
+  pillsPosition: HsccRegisterCardPillsPosition;
+  /** Visual arrangement of metadata pills. */
+  pillsLayout: HsccRegisterCardPillsLayout;
+  /** Order of built-in pills ("date" | "venue" | "hotline" | "email") and custom badges ("badge:<id>"). */
+  pillOrder: string[];
   /** Up to 8 additional custom info badges/pills (with optional link). */
   customBadges: HsccRegisterCardBadge[];
 }

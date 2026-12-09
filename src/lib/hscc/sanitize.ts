@@ -10,8 +10,11 @@ import type {
   HsccRegisterCardBadge,
   HsccRegisterCardBadgeIcon,
   HsccRegisterCardBannerHeight,
+  HsccRegisterCardBuiltinPillKey,
   HsccRegisterCardConfig,
   HsccRegisterCardLayout,
+  HsccRegisterCardPillsLayout,
+  HsccRegisterCardPillsPosition,
   HsccSeedInput,
   HsccSiteConfig,
   HsccSponsorItem,
@@ -22,6 +25,12 @@ import type {
 export const MAX_HSCC_CONFIG_BYTES = 256 * 1024;
 export const MAX_HSCC_SPONSORS = 40;
 export const MAX_HSCC_REGISTER_CARD_BADGES = 8;
+export const BUILTIN_REGISTER_PILL_KEYS: readonly HsccRegisterCardBuiltinPillKey[] = [
+  "date",
+  "venue",
+  "hotline",
+  "email",
+];
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -44,6 +53,18 @@ const VALID_BANNER_HEIGHTS = new Set<HsccRegisterCardBannerHeight>([
   "tall",
 ]);
 const VALID_CARD_ALIGNS = new Set<HsccRegisterCardAlign>(["left", "center"]);
+const VALID_PILLS_POSITIONS = new Set<HsccRegisterCardPillsPosition>([
+  "below_subtitle",
+  "above_subtitle",
+  "above_title",
+]);
+const VALID_PILLS_LAYOUTS = new Set<HsccRegisterCardPillsLayout>([
+  "wrap",
+  "compact_row",
+  "stack",
+  "grid_2",
+]);
+const VALID_BUILTIN_PILL_KEYS = new Set<string>(BUILTIN_REGISTER_PILL_KEYS);
 const VALID_BADGE_ICONS = new Set<HsccRegisterCardBadgeIcon>([
   "calendar",
   "map_pin",
@@ -219,6 +240,42 @@ function sanitizeRegisterCardBadges(rawBadges: unknown): HsccRegisterCardBadge[]
   return badges;
 }
 
+export function resolveRegisterCardPillOrder(
+  rawOrder: unknown,
+  customBadges: readonly HsccRegisterCardBadge[],
+): string[] {
+  const validBadgeKeys = new Set(customBadges.map((b) => `badge:${b.id}`));
+  const result: string[] = [];
+  const seen = new Set<string>();
+
+  if (Array.isArray(rawOrder)) {
+    for (const item of rawOrder) {
+      if (typeof item !== "string") continue;
+      const key = item.trim();
+      if (!key || seen.has(key)) continue;
+      if (VALID_BUILTIN_PILL_KEYS.has(key) || validBadgeKeys.has(key)) {
+        seen.add(key);
+        result.push(key);
+      }
+    }
+  }
+
+  for (const key of BUILTIN_REGISTER_PILL_KEYS) {
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(key);
+    }
+  }
+  for (const badge of customBadges) {
+    const key = `badge:${badge.id}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(key);
+    }
+  }
+  return result;
+}
+
 export function sanitizeHsccRegisterCard(
   rawCard: unknown,
   fallbackCard: HsccRegisterCardConfig = buildDefaultHsccRegisterCardConfig(),
@@ -237,10 +294,23 @@ export function sanitizeHsccRegisterCard(
     typeof c.align === "string" && VALID_CARD_ALIGNS.has(c.align as HsccRegisterCardAlign)
       ? (c.align as HsccRegisterCardAlign)
       : fallbackCard.align;
+  const pillsPosition: HsccRegisterCardPillsPosition =
+    typeof c.pillsPosition === "string" &&
+    VALID_PILLS_POSITIONS.has(c.pillsPosition as HsccRegisterCardPillsPosition)
+      ? (c.pillsPosition as HsccRegisterCardPillsPosition)
+      : fallbackCard.pillsPosition;
+  const pillsLayout: HsccRegisterCardPillsLayout =
+    typeof c.pillsLayout === "string" &&
+    VALID_PILLS_LAYOUTS.has(c.pillsLayout as HsccRegisterCardPillsLayout)
+      ? (c.pillsLayout as HsccRegisterCardPillsLayout)
+      : fallbackCard.pillsLayout;
   const rawOverlay = Number(c.overlayOpacity);
   const overlayOpacity = Number.isFinite(rawOverlay)
     ? Math.max(20, Math.min(85, Math.round(rawOverlay)))
     : fallbackCard.overlayOpacity;
+
+  const customBadges = sanitizeRegisterCardBadges(c.customBadges);
+  const pillOrder = resolveRegisterCardPillOrder(c.pillOrder, customBadges);
 
   return {
     visible: cleanBool(c.visible, fallbackCard.visible),
@@ -259,8 +329,8 @@ export function sanitizeHsccRegisterCard(
     pillTextColor: sanitizeOptionalHexColor(c.pillTextColor),
     overlayOpacity,
     showEyebrow: cleanBool(c.showEyebrow, fallbackCard.showEyebrow),
-    eyebrow: cleanStr(c.eyebrow, fallbackCard.eyebrow, 200),
-    title: cleanStr(c.title, fallbackCard.title, 200),
+    eyebrow: cleanMultiline(c.eyebrow, fallbackCard.eyebrow, 200),
+    title: cleanMultiline(c.title, fallbackCard.title, 260),
     showSubtitle: cleanBool(c.showSubtitle, fallbackCard.showSubtitle),
     subtitle: cleanMultiline(c.subtitle, fallbackCard.subtitle, 800),
     noticeText: cleanMultiline(c.noticeText, fallbackCard.noticeText, 600),
@@ -272,7 +342,10 @@ export function sanitizeHsccRegisterCard(
     showEmail: cleanBool(c.showEmail, fallbackCard.showEmail),
     showBackButton: cleanBool(c.showBackButton, fallbackCard.showBackButton),
     backButtonLabel: cleanStr(c.backButtonLabel, fallbackCard.backButtonLabel, 60) || "Về trang hội nghị",
-    customBadges: sanitizeRegisterCardBadges(c.customBadges),
+    pillsPosition,
+    pillsLayout,
+    pillOrder,
+    customBadges,
   };
 }
 

@@ -2725,8 +2725,10 @@ export function PortalDesignEditor({ initialGroup }: { initialGroup?: string } =
                       basePath={`/e/${effectiveSlug || data.event.slug || ""}`}
                       primarySurvey={primarySurvey}
                       primarySurveyQuestions={primarySurveyQuestions}
+                      canWrite={canWrite}
                       activeElement={activeElement}
                       onSelectElement={handleSelectElement}
+                      onUpdateRegisterCard={handleUpdateRegisterCard}
                     />
                   ) : (
                     <HsccPublicSite
