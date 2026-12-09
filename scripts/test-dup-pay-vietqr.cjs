@@ -1246,3 +1246,53 @@ test("POST /api/admin/forms/[id]/confirm-payment rejects viewer (403), confirms 
     assert.equal(dbState.survey_responses[0].paid_at, firstPaidAt);
   });
 });
+
+// ─── 8. Inline "Khác" (Other) Choice Option Tests ─────────────────────────────
+
+test("choice-other.ts & decoders: inline Other text formats cleanly across reports, attendance, and emails", () => {
+  const { load } = createTsLoader();
+  const choiceOther = load("src/lib/choice-other.ts");
+  const reportExport = load("src/lib/report-export.ts");
+  const attendanceDisplay = load("src/lib/attendance-display.ts");
+  const emailTemplate = load("src/lib/email-template.ts");
+
+  const opts = ["BS", "THS BS", "KHÁC"];
+  const q = { id: "q-role", text: "CHỨC DANH", type: "choice", options: opts };
+
+  assert.equal(choiceOther.getChoiceOtherOptionIndex(opts), 2);
+  assert.equal(choiceOther.isChoiceOtherSelected(2, opts), true);
+  assert.equal(choiceOther.isChoiceOtherSelected(0, opts), false);
+  assert.equal(choiceOther.isChoiceOtherSelected([0, 2], opts), true);
+  assert.equal(choiceOther.isOtherLikeOptionLabel("KHÁC"), true);
+  assert.equal(choiceOther.isOtherLikeOptionLabel("Other"), true);
+  assert.equal(choiceOther.isOtherLikeOptionLabel("BS CK2"), false);
+
+  const answers = {
+    "q-role": 2,
+    "q-role__other": "Dược sĩ CK1",
+  };
+
+  assert.equal(
+    choiceOther.formatChoiceOptionsWithOther([2], opts, choiceOther.getChoiceOtherText(answers, "q-role")),
+    "KHÁC: Dược sĩ CK1",
+  );
+  assert.equal(
+    choiceOther.formatChoiceOptionsWithOther([0, 2], opts, "Dược sĩ CK1"),
+    "BS, KHÁC: Dược sĩ CK1",
+  );
+  assert.equal(reportExport.reportAnswer(2, q, answers), "KHÁC: Dược sĩ CK1");
+  assert.equal(reportExport.reportAnswer(0, q, answers), "BS");
+  assert.equal(attendanceDisplay.formatAttendanceAnswer(2, q, answers), "KHÁC: Dược sĩ CK1");
+
+  const merged = emailTemplate.buildMergeValues(
+    {
+      answers,
+      questions: [q],
+      surveyTitle: "Hội nghị TMH",
+    },
+    false,
+  );
+  assert.equal(merged.chuc_danh, "KHÁC: Dược sĩ CK1");
+  // Fallback name extraction must never treat __other text as attendee name when no name question exists
+  assert.equal(emailTemplate.findAttendeeName({ "q-role": 2, "q-role__other": "Dược sĩ CK1" }, []), "");
+});

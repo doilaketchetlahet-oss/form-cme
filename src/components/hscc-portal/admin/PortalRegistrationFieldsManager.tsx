@@ -53,6 +53,7 @@ import {
   formatBankTransferContent,
   formatEarlyBirdDeadlineDate,
 } from "@/lib/payment-pricing";
+import { isOtherLikeOptionLabel } from "@/lib/choice-other";
 import {
   VIETNAM_BANKS,
   findBankByBin,
@@ -334,6 +335,7 @@ export function PortalRegistrationFieldsManager() {
   const [questions, setQuestions] = useState<LocalQuestion[]>([]);
   const [duplicateCheck, setDuplicateCheck] = useState<DuplicateCheckConfig | null>(null);
   const [choiceDisplayStyles, setChoiceDisplayStyles] = useState<Record<string, ChoiceDisplayStyle>>({});
+  const [choiceOtherEnabled, setChoiceOtherEnabled] = useState<Record<string, boolean>>({});
   const [payment, setPayment] = useState<PaymentDraft>({
     enabled: false,
     paymentMethod: "payos",
@@ -404,6 +406,14 @@ export function PortalRegistrationFieldsManager() {
         }
       }
       setChoiceDisplayStyles(hydratedStyles);
+      const rawChoiceOther = survey.checkin_theme?.choiceOtherEnabled;
+      const hydratedOther: Record<string, boolean> = {};
+      if (rawChoiceOther && typeof rawChoiceOther === "object") {
+        for (const [k, v] of Object.entries(rawChoiceOther)) {
+          if (v === true) hydratedOther[k] = true;
+        }
+      }
+      setChoiceOtherEnabled(hydratedOther);
       setPayment(
         buildPaymentDraft(
           survey.payment_config,
@@ -612,6 +622,31 @@ export function PortalRegistrationFieldsManager() {
     setDirty(true);
   };
 
+  const handleToggleChoiceOther = (question: LocalQuestion) => {
+    if (!canWrite || question.type !== "choice") return;
+    const currentlyOn = Boolean(choiceOtherEnabled[question.id]);
+    if (!currentlyOn) {
+      const opts = question.options ?? [];
+      if (opts.length === 0 || !isOtherLikeOptionLabel(opts[opts.length - 1])) {
+        setQuestions((prev) =>
+          prev.map((q) =>
+            q.id === question.id ? { ...q, options: [...(q.options ?? []), "Khác"] } : q,
+          ),
+        );
+      }
+    }
+    setChoiceOtherEnabled((prev) => {
+      const next = { ...prev };
+      if (currentlyOn) {
+        delete next[question.id];
+      } else {
+        next[question.id] = true;
+      }
+      return next;
+    });
+    setDirty(true);
+  };
+
   const handleDeleteQuestion = async (question: LocalQuestion) => {
     if (!canWrite) return;
     if (questions.length <= 1) {
@@ -651,7 +686,17 @@ export function PortalRegistrationFieldsManager() {
     required: boolean;
     options: string[] | null;
     displayAsDropdown: boolean;
+    allowOtherInput: boolean;
   }) => {
+    const isChoiceSimple =
+      draftField.simpleType === "single_choice" || draftField.simpleType === "multiple_choice";
+    let finalOptions = draftField.options;
+    if (isChoiceSimple && draftField.allowOtherInput) {
+      const opts = finalOptions ?? [];
+      if (opts.length === 0 || !isOtherLikeOptionLabel(opts[opts.length - 1])) {
+        finalOptions = [...opts, "Khác"];
+      }
+    }
     let targetId = draftField.id;
     if (draftField.id) {
       setQuestions((prev) =>
@@ -664,7 +709,7 @@ export function PortalRegistrationFieldsManager() {
               text: draftField.label,
               type: mapped.type,
               allow_multiple: mapped.allow_multiple,
-              options: mapped.type === "choice" ? draftField.options : null,
+              options: mapped.type === "choice" ? finalOptions : null,
               required: draftField.required,
             };
           }
@@ -683,7 +728,7 @@ export function PortalRegistrationFieldsManager() {
         position: questions.length,
         type: mapped.type,
         text: draftField.label,
-        options: mapped.type === "choice" ? draftField.options : null,
+        options: mapped.type === "choice" ? finalOptions : null,
         required: draftField.required,
         allow_multiple: mapped.allow_multiple,
         show_if: null,
@@ -698,6 +743,15 @@ export function PortalRegistrationFieldsManager() {
         const next = { ...prev };
         if (isSingleChoice && draftField.displayAsDropdown) {
           next[finalId] = "dropdown";
+        } else {
+          delete next[finalId];
+        }
+        return next;
+      });
+      setChoiceOtherEnabled((prev) => {
+        const next = { ...prev };
+        if (isChoiceSimple && draftField.allowOtherInput) {
+          next[finalId] = true;
         } else {
           delete next[finalId];
         }
@@ -908,6 +962,7 @@ export function PortalRegistrationFieldsManager() {
     }));
 
     const validQuestionIds = new Set(questions.map((q) => q.id));
+    const choiceIds = new Set(questions.filter((q) => q.type === "choice").map((q) => q.id));
     const singleChoiceIds = new Set(
       questions
         .filter((q) => q.type === "choice" && !q.allow_multiple)
@@ -919,11 +974,22 @@ export function PortalRegistrationFieldsManager() {
         cleanedChoiceStyles[qId] = "dropdown";
       }
     }
+    const cleanedChoiceOther: Record<string, boolean> = {};
+    for (const [qId, enabled] of Object.entries(choiceOtherEnabled)) {
+      if (enabled && choiceIds.has(qId)) {
+        cleanedChoiceOther[qId] = true;
+      }
+    }
     const baseTheme: CheckinTheme = { ...(loadedSurvey.checkin_theme ?? {}) };
     if (Object.keys(cleanedChoiceStyles).length > 0) {
       baseTheme.choiceDisplayStyles = cleanedChoiceStyles;
     } else {
       delete baseTheme.choiceDisplayStyles;
+    }
+    if (Object.keys(cleanedChoiceOther).length > 0) {
+      baseTheme.choiceOtherEnabled = cleanedChoiceOther;
+    } else {
+      delete baseTheme.choiceOtherEnabled;
     }
     if (duplicateCheck) {
       baseTheme.duplicateCheck = {
@@ -2111,6 +2177,26 @@ export function PortalRegistrationFieldsManager() {
                             {choiceDisplayStyles[question.id] === "dropdown" ? "Dropdown" : "Ô chọn"}
                           </button>
                         ) : null}
+                        {question.type === "choice" && !isTierDriver ? (
+                          <button
+                            type="button"
+                            disabled={!canWrite}
+                            aria-pressed={Boolean(choiceOtherEnabled[question.id])}
+                            onClick={() => handleToggleChoiceOther(question)}
+                            title={
+                              choiceOtherEnabled[question.id]
+                                ? "Đang cho phép đại biểu tự nhập ở dòng cuối (Khác) — bấm để tắt"
+                                : "Bấm để cho phép đại biểu tự nhập khi chọn dòng cuối (Khác)"
+                            }
+                            className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                              choiceOtherEnabled[question.id]
+                                ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                : "border-slate-200 bg-slate-50 text-slate-500 hover:border-amber-300 hover:text-amber-800"
+                            }`}
+                          >
+                            + Khác tự nhập
+                          </button>
+                        ) : null}
                       </div>
                     </td>
 
@@ -2213,6 +2299,7 @@ export function PortalRegistrationFieldsManager() {
           initialDropdown={Boolean(
             editingQuestion && choiceDisplayStyles[editingQuestion.id] === "dropdown",
           )}
+          initialAllowOther={Boolean(editingQuestion && choiceOtherEnabled[editingQuestion.id])}
           onClose={() => {
             setModalOpen(false);
             setEditingQuestion(null);
@@ -2227,11 +2314,13 @@ export function PortalRegistrationFieldsManager() {
 function SimpleFieldModal({
   question,
   initialDropdown,
+  initialAllowOther,
   onClose,
   onSave,
 }: {
   question: LocalQuestion | null;
   initialDropdown: boolean;
+  initialAllowOther: boolean;
   onClose: () => void;
   onSave: (draft: {
     id?: string;
@@ -2241,6 +2330,7 @@ function SimpleFieldModal({
     required: boolean;
     options: string[] | null;
     displayAsDropdown: boolean;
+    allowOtherInput: boolean;
   }) => void;
 }) {
   const inferred = question ? inferSimpleFieldType(question) : "text";
@@ -2251,6 +2341,7 @@ function SimpleFieldModal({
   const [required, setRequired] = useState(question ? question.required : true);
   const [optionsText, setOptionsText] = useState((question?.options ?? []).join("\n"));
   const [displayAsDropdown, setDisplayAsDropdown] = useState(initialDropdown);
+  const [allowOtherInput, setAllowOtherInput] = useState(initialAllowOther);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const needsOptions =
@@ -2285,6 +2376,7 @@ function SimpleFieldModal({
       required,
       options: parsedOptions,
       displayAsDropdown: !isAdvancedReadonlyType && simpleType === "single_choice" && displayAsDropdown,
+      allowOtherInput: needsOptions && allowOtherInput,
     });
   };
 
@@ -2398,6 +2490,23 @@ function SimpleFieldModal({
                   </span>
                 </label>
               ) : null}
+
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3.5 py-2.5">
+                <input
+                  type="checkbox"
+                  checked={allowOtherInput}
+                  onChange={(e) => setAllowOtherInput(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded accent-amber-600"
+                />
+                <span>
+                  <span className="block text-xs font-bold text-slate-900">
+                    Cho phép tự nhập ở dòng cuối (&ldquo;Khác&rdquo;)
+                  </span>
+                  <span className="block text-[11px] text-slate-600">
+                    Giống Google Form: khi chọn dòng cuối cùng sẽ mở ô để đại biểu tự nhập (tự thêm dòng &ldquo;Khác&rdquo; nếu chưa có).
+                  </span>
+                </span>
+              </label>
             </div>
           ) : null}
 

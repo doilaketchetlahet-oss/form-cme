@@ -16,6 +16,7 @@ import { arrivalSummary, canAttendSession, normalizeSessionConfig, sessionLabel,
 import { recordGeneralCheckin, recordGeneralCheckinBulk, recordSessionCheckin } from "@/lib/session-checkin-client";
 import { fetchBrandedQrPng, qrExportLabel, uniqueQrFilename } from "@/lib/qr-export";
 import { assignedHallForDisplay, attendanceQuestionPriority, formatAttendanceAnswer } from "@/lib/attendance-display";
+import { formatChoiceOptionsWithOther, getChoiceOtherText } from "@/lib/choice-other";
 import { startAttendeeSync } from "@/lib/attendee-sync";
 
 // Temporary pause: restore this flag to re-enable both controls and handlers.
@@ -453,8 +454,9 @@ function AttendeesInner({ surveyId }: { surveyId: string }) {
     const meta = questionMeta[qid];
     if (value == null || value === "") return "";
     if (meta?.type === "choice" && meta.options) {
-      const indexes = Array.isArray(value) ? value : [value];
-      return indexes.map((i) => meta.options![Number(i)] ?? "").filter(Boolean).join(", ");
+      const rawItems = Array.isArray(value) ? value : [value];
+      const indexes = rawItems.map((i) => Number(i)).filter((n) => Number.isInteger(n) && meta.options?.[n] !== undefined);
+      return formatChoiceOptionsWithOther(indexes, meta.options, getChoiceOtherText(r.answers, qid));
     }
     if (Array.isArray(value)) return value.join(", ");
     return String(value);

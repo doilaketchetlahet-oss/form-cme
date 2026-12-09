@@ -45,6 +45,14 @@ import {
   type TierPricingInfo,
 } from "@/lib/payment-pricing";
 import { findAttendeeName } from "@/lib/email-template";
+import {
+  CHOICE_OTHER_SUFFIX,
+  choiceOtherKey,
+  getChoiceOtherOptionIndex,
+  isChoiceOtherEnabled,
+  isChoiceOtherKey,
+  isChoiceOtherSelected,
+} from "@/lib/choice-other";
 import { QRCodeView } from "@/components/ui/QRCodeView";
 import { BankTransferVietQRCard } from "@/components/survey/BankTransferVietQRCard";
 import { buildPublicUrl } from "@/lib/site-url";
@@ -752,6 +760,14 @@ export function PublicSurveyView({
         if (a === undefined || a === "") return true;
         if (Array.isArray(a) && a.length === 0) return true;
         if (q.type === "phone" && typeof a === "string" && !VN_PHONE_RE.test(a)) return true;
+        if (
+          q.type === "choice" &&
+          isChoiceOtherEnabled(survey?.checkin_theme, q.id) &&
+          isChoiceOtherSelected(a, q.options)
+        ) {
+          const otherVal = answers[choiceOtherKey(q.id)];
+          if (typeof otherVal !== "string" || !otherVal.trim()) return true;
+        }
         return false;
       })
       .map((q) => q.id);
@@ -888,6 +904,21 @@ export function PublicSurveyView({
 
     const normalized: Record<string, string | number | number[]> = {};
     for (const [qId, val] of Object.entries(answers)) {
+      if (isChoiceOtherKey(qId)) {
+        const baseId = qId.slice(0, -CHOICE_OTHER_SUFFIX.length);
+        const baseQ = questions.find((x) => x.id === baseId);
+        const trimmedOther = typeof val === "string" ? val.trim() : "";
+        if (
+          baseQ &&
+          baseQ.type === "choice" &&
+          trimmedOther &&
+          isChoiceOtherEnabled(survey?.checkin_theme, baseId) &&
+          isChoiceOtherSelected(answers[baseId], baseQ.options)
+        ) {
+          normalized[qId] = trimmedOther;
+        }
+        continue;
+      }
       const q = questions.find((x) => x.id === qId);
       normalized[qId] = q ? normalizeAnswer(val, q.type) : val;
     }
@@ -916,7 +947,8 @@ export function PublicSurveyView({
 
     let emailAnswer = "";
     let nameAnswer = findAttendeeName(normalized, questions);
-    for (const val of Object.values(normalized)) {
+    for (const [key, val] of Object.entries(normalized)) {
+      if (isChoiceOtherKey(key)) continue;
       const s = String(val ?? "").trim();
       if (!emailAnswer && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) emailAnswer = s;
       else if (!nameAnswer && typeof val === "string" && val.length > 1 && val.length < 50 && !/[@\d]/.test(val)) {
@@ -1801,6 +1833,21 @@ export function PublicSurveyView({
                   selectedChoiceIdx !== null
                     ? CHOICE_COLORS[selectedChoiceIdx % CHOICE_COLORS.length]
                     : accent;
+                const allowOtherInput = Boolean(
+                  isChoiceOtherEnabled(survey?.checkin_theme, q.id) &&
+                    (q.options?.length ?? 0) > 0,
+                );
+                const otherOptionIdx = allowOtherInput ? getChoiceOtherOptionIndex(q.options) : -1;
+                const otherSelected =
+                  allowOtherInput && isChoiceOtherSelected(answers[q.id], q.options);
+                const otherKey = choiceOtherKey(q.id);
+                const otherText =
+                  typeof answers[otherKey] === "string" ? (answers[otherKey] as string) : "";
+                const otherOptionLabel =
+                  otherOptionIdx >= 0 ? (q.options?.[otherOptionIdx] ?? "Khác") : "Khác";
+                const isOtherMissing = Boolean(
+                  showValidation && q.required && otherSelected && !otherText.trim(),
+                );
 
                 return (
                   <div className="flex flex-col gap-2.5">
@@ -1870,8 +1917,13 @@ export function PublicSurveyView({
                             const nextVal = e.target.value;
                             if (nextVal === "") {
                               clearAnswer(q.id);
+                              if (allowOtherInput) clearAnswer(otherKey);
                             } else {
-                              setAnswer(q.id, Number(nextVal));
+                              const nextIdx = Number(nextVal);
+                              setAnswer(q.id, nextIdx);
+                              if (allowOtherInput && nextIdx !== otherOptionIdx) {
+                                clearAnswer(otherKey);
+                              }
                             }
                           }}
                           style={{
@@ -2079,8 +2131,13 @@ export function PublicSurveyView({
                           const nextVal = e.target.value;
                           if (nextVal === "") {
                             clearAnswer(q.id);
+                            if (allowOtherInput) clearAnswer(otherKey);
                           } else {
-                            setAnswer(q.id, Number(nextVal));
+                            const nextIdx = Number(nextVal);
+                            setAnswer(q.id, nextIdx);
+                            if (allowOtherInput && nextIdx !== otherOptionIdx) {
+                              clearAnswer(otherKey);
+                            }
                           }
                         }}
                         style={{
@@ -2123,12 +2180,18 @@ export function PublicSurveyView({
                           onClick={() => {
                             if (q.allow_multiple) {
                               const current = Array.isArray(val) ? val : [];
-                              setAnswer(
-                                q.id,
-                                current.includes(oi) ? current.filter((v) => v !== oi) : [...current, oi],
-                              );
+                              const nextArr = current.includes(oi)
+                                ? current.filter((v) => v !== oi)
+                                : [...current, oi];
+                              setAnswer(q.id, nextArr);
+                              if (allowOtherInput && !nextArr.includes(otherOptionIdx)) {
+                                clearAnswer(otherKey);
+                              }
                             } else {
                               setAnswer(q.id, oi);
+                              if (allowOtherInput && oi !== otherOptionIdx) {
+                                clearAnswer(otherKey);
+                              }
                             }
                           }}
                           className={`flex w-full min-w-0 text-left rounded-xl border transition-all active:scale-[0.99] ${
@@ -2319,6 +2382,46 @@ export function PublicSurveyView({
                         </button>
                       );
                     }))}
+
+                    {otherSelected && (
+                      <motion.div
+                        key={`${q.id}-other-input`}
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.16 }}
+                        className="mt-1 space-y-1.5"
+                      >
+                        <label className="block">
+                          <span
+                            className="mb-1 block text-xs font-semibold"
+                            style={{ color: isDark ? "#cbd5e1" : "#475569" }}
+                          >
+                            Nhập nội dung khác ({otherOptionLabel})
+                            {q.required && <span className="ml-1 text-red-500">*</span>}
+                          </span>
+                          <input
+                            type="text"
+                            data-choice-other-input={q.id}
+                            value={otherText}
+                            onChange={(e) => setAnswer(otherKey, e.target.value)}
+                            placeholder="Nhập câu trả lời của bạn..."
+                            maxLength={200}
+                            style={
+                              isOtherMissing
+                                ? { ...inputSurfaceStyle, borderColor: "#ef4444" }
+                                : inputSurfaceStyle
+                            }
+                            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 transition-all focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                          />
+                        </label>
+                        {isOtherMissing && (
+                          <p className="flex items-center gap-1.5 text-xs font-medium text-red-500">
+                            <AlertCircle size={12} />
+                            Vui lòng ghi rõ nội dung cho mục &ldquo;{otherOptionLabel}&rdquo;
+                          </p>
+                        )}
+                      </motion.div>
+                    )}
                   </div>
                 );
               })()}

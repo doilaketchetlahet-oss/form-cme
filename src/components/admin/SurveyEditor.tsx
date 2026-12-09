@@ -29,6 +29,7 @@ import {
   formatBankTransferContent,
   formatEarlyBirdDeadlineDate,
 } from "@/lib/payment-pricing";
+import { isOtherLikeOptionLabel } from "@/lib/choice-other";
 import {
   VIETNAM_BANKS,
   findBankByBin,
@@ -799,6 +800,11 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
       is_hall_selector: isCheckinEnabled ? q.is_hall_selector ?? false : false,
     }));
     const validQuestionIds = new Set(questions.map((q) => q.id).filter(Boolean) as string[]);
+    const choiceIds = new Set(
+      questions
+        .filter((q) => q.id && q.type === "choice")
+        .map((q) => q.id as string),
+    );
     const singleChoiceIds = new Set(
       questions
         .filter((q) => q.id && q.type === "choice" && !q.allow_multiple)
@@ -810,12 +816,25 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
         cleanedChoiceStyles[qId] = "dropdown";
       }
     }
+    const cleanedChoiceOther: Record<string, boolean> = {};
+    for (const [qId, enabled] of Object.entries(theme.choiceOtherEnabled ?? {})) {
+      if (enabled && choiceIds.has(qId)) {
+        cleanedChoiceOther[qId] = true;
+      }
+    }
     const hasChoiceStyles = Object.keys(cleanedChoiceStyles).length > 0;
-    const { choiceDisplayStyles: _ignoredChoiceStyles, ...themeWithoutChoiceStyles } = theme;
+    const hasChoiceOther = Object.keys(cleanedChoiceOther).length > 0;
+    const {
+      choiceDisplayStyles: _ignoredChoiceStyles,
+      choiceOtherEnabled: _ignoredChoiceOther,
+      ...themeWithoutChoiceMeta
+    } = theme;
     void _ignoredChoiceStyles;
+    void _ignoredChoiceOther;
     const cleanedTheme: CheckinTheme = {
-      ...themeWithoutChoiceStyles,
+      ...themeWithoutChoiceMeta,
       ...(hasChoiceStyles ? { choiceDisplayStyles: cleanedChoiceStyles } : {}),
+      ...(hasChoiceOther ? { choiceOtherEnabled: cleanedChoiceOther } : {}),
       ...(theme.duplicateCheck
         ? {
             duplicateCheck: {
@@ -831,8 +850,11 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
       ? Object.values(cleanedTheme).some((v) => v !== undefined && v !== null && v !== "")
         ? cleanedTheme
         : null
-      : hasChoiceStyles
-        ? { choiceDisplayStyles: cleanedChoiceStyles }
+      : hasChoiceStyles || hasChoiceOther
+        ? {
+            ...(hasChoiceStyles ? { choiceDisplayStyles: cleanedChoiceStyles } : {}),
+            ...(hasChoiceOther ? { choiceOtherEnabled: cleanedChoiceOther } : {}),
+          }
         : null;
     onSave({
       title: title.trim(),
@@ -2051,6 +2073,35 @@ className="admin-field w-full rounded-xl px-4 py-2.5 text-sm admin-placeholder f
                       };
                     });
                   }}
+                  isChoiceOtherEnabled={Boolean(
+                    q.id && q.type === "choice" && theme.choiceOtherEnabled?.[q.id],
+                  )}
+                  onToggleChoiceOther={() => {
+                    if (!q.id || q.type !== "choice") return;
+                    const qId = q.id;
+                    const currentlyOn = Boolean(theme.choiceOtherEnabled?.[qId]);
+                    if (!currentlyOn) {
+                      const opts = q.options ?? [];
+                      const lastOpt = opts[opts.length - 1];
+                      if (opts.length === 0 || !isOtherLikeOptionLabel(lastOpt)) {
+                        updateQuestion(q._key, { options: [...opts, "Khác"] });
+                      }
+                    }
+                    setTheme((prev) => {
+                      const nextMap: Record<string, boolean> = {
+                        ...(prev.choiceOtherEnabled ?? {}),
+                      };
+                      if (currentlyOn) {
+                        delete nextMap[qId];
+                      } else {
+                        nextMap[qId] = true;
+                      }
+                      return {
+                        ...prev,
+                        choiceOtherEnabled: Object.keys(nextMap).length > 0 ? nextMap : undefined,
+                      };
+                    });
+                  }}
                 />
               ))}
             </div>
@@ -2379,6 +2430,8 @@ function DraftItem({
   onToggleDuplicateCheck,
   isChoiceDropdown,
   onToggleChoiceDropdown,
+  isChoiceOtherEnabled,
+  onToggleChoiceOther,
   elementRef,
 }: {
   question: DraftQuestion;
@@ -2397,6 +2450,8 @@ function DraftItem({
   onToggleDuplicateCheck: () => void;
   isChoiceDropdown: boolean;
   onToggleChoiceDropdown: () => void;
+  isChoiceOtherEnabled: boolean;
+  onToggleChoiceOther: () => void;
   elementRef: (element: HTMLDivElement | null) => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: q._key });
@@ -2478,6 +2533,12 @@ function DraftItem({
                 <ChevronDown size={10} />
                 {isChoiceDropdown ? "Dropdown" : "Ô chọn"}
               </button>
+            )}
+            {q.type === "choice" && isChoiceOtherEnabled && (
+              <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                <Pencil size={9} />
+                Khác: tự nhập
+              </span>
             )}
             {q.required && <span className="text-[10px] text-red-400">*</span>}
             {showDuplicateCheck && (
@@ -2730,6 +2791,36 @@ function DraftItem({
                       </div>
                     </div>
                   )}
+
+                  {/* Inline custom "Other" text input toggle */}
+                  <div
+                    onClick={onToggleChoiceOther}
+                    className="flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-all mt-2"
+                    style={{
+                      background: isChoiceOtherEnabled ? "rgba(245,158,11,0.08)" : "rgba(255,255,255,0.02)",
+                      border: `1px solid ${isChoiceOtherEnabled ? "rgba(245,158,11,0.35)" : "rgba(255,255,255,0.06)"}`,
+                    }}
+                  >
+                    <Pencil size={14} className={isChoiceOtherEnabled ? "text-amber-500" : "text-slate-500"} />
+                    <div className="flex-1">
+                      <div className="text-xs font-medium text-white">
+                        Cho phép tự nhập ở dòng cuối (&ldquo;{q.options?.[Math.max(0, (q.options?.length ?? 1) - 1)] || "Khác"}&rdquo;)
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Giống Google Form: chọn mục cuối sẽ hiện ô để người dùng tự nhập nội dung
+                      </div>
+                    </div>
+                    <div
+                      className="relative w-9 h-5 rounded-full transition-colors flex-shrink-0"
+                      style={{ background: isChoiceOtherEnabled ? "#f59e0b" : "rgba(255,255,255,0.1)" }}
+                    >
+                      <motion.div
+                        animate={{ x: isChoiceOtherEnabled ? 18 : 2 }}
+                        transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                        className="absolute top-0.5 w-4 h-4 rounded-full bg-white"
+                      />
+                    </div>
+                  </div>
 
                   {/* Hall selector toggle */}
                   {allowHallSelector && (

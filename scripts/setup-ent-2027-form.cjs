@@ -30,7 +30,6 @@ const PRESERVED_IDS = {
 // Deterministic UUIDs for newly added questions so re-runs are 100% idempotent
 const DETERMINISTIC_IDS = {
   titleRole: "e2027a01-4c7e-4b01-9f01-000000000001",
-  titleRoleOther: "e2027a02-4c7e-4b02-9f02-000000000002",
   gender: "e2027a03-4c7e-4b03-9f03-000000000003",
   birthDay: "e2027a06-4c7e-4b06-9f06-000000000006",
   birthMonth: "e2027a07-4c7e-4b07-9f07-000000000007",
@@ -102,25 +101,9 @@ const QUESTIONS = [
     is_hall_selector: false,
   },
   {
-    id: DETERMINISTIC_IDS.titleRoleOther,
-    survey_id: SURVEY_ID,
-    position: 2,
-    type: "text",
-    text: "CHỨC DANH KHÁC (Vui lòng ghi rõ)",
-    options: null,
-    required: false,
-    allow_multiple: false,
-    show_if: {
-      question_id: DETERMINISTIC_IDS.titleRole,
-      operator: "eq",
-      value: 9,
-    },
-    is_hall_selector: false,
-  },
-  {
     id: DETERMINISTIC_IDS.gender,
     survey_id: SURVEY_ID,
-    position: 3,
+    position: 2,
     type: "choice",
     text: "GIỚI TÍNH",
     options: ["NAM", "NỮ"],
@@ -132,7 +115,7 @@ const QUESTIONS = [
   {
     id: PRESERVED_IDS.email,
     survey_id: SURVEY_ID,
-    position: 4,
+    position: 3,
     type: "text",
     text: "EMAIL",
     options: null,
@@ -144,7 +127,7 @@ const QUESTIONS = [
   {
     id: PRESERVED_IDS.phone,
     survey_id: SURVEY_ID,
-    position: 5,
+    position: 4,
     type: "phone",
     text: "SỐ ĐIỆN THOẠI",
     options: null,
@@ -156,7 +139,7 @@ const QUESTIONS = [
   {
     id: DETERMINISTIC_IDS.birthDay,
     survey_id: SURVEY_ID,
-    position: 6,
+    position: 5,
     type: "text",
     text: "NGÀY SINH",
     options: null,
@@ -168,7 +151,7 @@ const QUESTIONS = [
   {
     id: DETERMINISTIC_IDS.birthMonth,
     survey_id: SURVEY_ID,
-    position: 7,
+    position: 6,
     type: "text",
     text: "THÁNG SINH",
     options: null,
@@ -180,7 +163,7 @@ const QUESTIONS = [
   {
     id: DETERMINISTIC_IDS.birthYear,
     survey_id: SURVEY_ID,
-    position: 8,
+    position: 7,
     type: "text",
     text: "NĂM SINH",
     options: null,
@@ -192,7 +175,7 @@ const QUESTIONS = [
   {
     id: PRESERVED_IDS.workplace,
     survey_id: SURVEY_ID,
-    position: 9,
+    position: 8,
     type: "text",
     text: "CƠ QUAN CÔNG TÁC (Ghi đầy đủ tên cơ quan công tác được in trên chứng nhận CME)",
     options: null,
@@ -204,7 +187,7 @@ const QUESTIONS = [
   {
     id: DETERMINISTIC_IDS.tier,
     survey_id: SURVEY_ID,
-    position: 10,
+    position: 9,
     type: "choice",
     text: "HÌNH THỨC THAM DỰ & LỆ PHÍ THAM DỰ HỘI NGHỊ",
     options: [
@@ -220,7 +203,7 @@ const QUESTIONS = [
   {
     id: DETERMINISTIC_IDS.mailingAddress,
     survey_id: SURVEY_ID,
-    position: 11,
+    position: 10,
     type: "text",
     text: "ĐỊA CHỈ NHẬN THƯ — Vui lòng ghi rõ địa chỉ sau sáp nhập (Số nhà, đường, phường, tỉnh/thành)",
     options: null,
@@ -232,7 +215,7 @@ const QUESTIONS = [
   {
     id: DETERMINISTIC_IDS.degreeUpload,
     survey_id: SURVEY_ID,
-    position: 12,
+    position: 11,
     type: "file_upload",
     text: "QUÝ ĐẠI BIỂU VUI LÒNG CUNG CẤP HÌNH ẢNH BẰNG CẤP HOẶC CHỨNG CHỈ HÀNH NGHỀ ĐỂ BỔ SUNG HỒ SƠ CẤP CME THEO QUY ĐỊNH CỦA HIỆP HỘI Y HỌC",
     options: null,
@@ -244,7 +227,7 @@ const QUESTIONS = [
   {
     id: DETERMINISTIC_IDS.cmeConditionsSection,
     survey_id: SURVEY_ID,
-    position: 13,
+    position: 12,
     type: "section",
     text: "ĐIỀU KIỆN CẤP CME (THEO QUY ĐỊNH HIỆP HỘI Y HỌC)",
     options: [CME_CONDITIONS_BULLETS],
@@ -256,7 +239,7 @@ const QUESTIONS = [
   {
     id: DETERMINISTIC_IDS.cmeConfirmation,
     survey_id: SURVEY_ID,
-    position: 14,
+    position: 13,
     type: "choice",
     text: "XÁC NHẬN ĐIỀU KIỆN CẤP CME",
     options: [
@@ -463,6 +446,9 @@ async function main() {
       [DETERMINISTIC_IDS.titleRole]: "dropdown",
       [DETERMINISTIC_IDS.gender]: "dropdown",
     },
+    choiceOtherEnabled: {
+      [DETERMINISTIC_IDS.titleRole]: true,
+    },
   };
 
   const nextHsccConfig = mergeHsccConfig(eventRow.hscc_config);
@@ -609,6 +595,7 @@ async function main() {
   }));
   console.log("DuplicateCheck:", JSON.stringify(verifySurvey.checkin_theme?.duplicateCheck));
   console.log("ChoiceDisplayStyles:", JSON.stringify(verifySurvey.checkin_theme?.choiceDisplayStyles));
+  console.log("ChoiceOtherEnabled:", JSON.stringify(verifySurvey.checkin_theme?.choiceOtherEnabled));
   console.log("Questions count:", verifyQuestions.length, "| Existing survey_responses intact:", respCount);
   console.log("Event:", JSON.stringify(verifyEvent));
 }

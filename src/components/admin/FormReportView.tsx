@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
+import { formatChoiceOptionsWithOther, getChoiceOtherText } from "@/lib/choice-other";
 import {
   ArrowLeft,
   BarChart3,
@@ -548,7 +549,7 @@ function ResponseModal({
                 {questions.map((question) => (
                   <div key={question.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
                     <div className="text-xs text-slate-500 mb-1">{question.text}</div>
-                    <div className="text-sm font-medium text-slate-900 break-words">{formatAnswer(response.answers[question.id], question)}</div>
+                    <div className="text-sm font-medium text-slate-900 break-words">{formatAnswer(response.answers[question.id], question, response.answers)}</div>
                   </div>
                 ))}
               </div>
@@ -691,11 +692,24 @@ function getPreviewAnswer(response: SurveyResponse, questions: SurveyQuestion[])
   return questions.map((question) => answerToPlainText(response.answers[question.id])).find(Boolean) ?? "";
 }
 
-function formatAnswer(value: SurveyResponse["answers"][string] | undefined, question: SurveyQuestion) {
+function formatAnswer(
+  value: SurveyResponse["answers"][string] | undefined,
+  question: SurveyQuestion,
+  answers?: SurveyResponse["answers"],
+) {
   if (value === undefined || value === null || value === "") return "-";
   if (question.type === "choice") {
-    const indexes = Array.isArray(value) ? value : [value];
-    return indexes
+    const rawItems = Array.isArray(value) ? value : [value];
+    if (question.options) {
+      const otherText = getChoiceOtherText(answers, question.id);
+      const validIndexes = rawItems
+        .map((item) => Number(item))
+        .filter((n) => Number.isInteger(n) && question.options?.[n] !== undefined);
+      if (validIndexes.length === rawItems.length) {
+        return formatChoiceOptionsWithOther(validIndexes, question.options, otherText) || "-";
+      }
+    }
+    return rawItems
       .map((item) => question.options?.[Number(item)] ?? answerToPlainText(item))
       .filter(Boolean)
       .join(", ") || "-";

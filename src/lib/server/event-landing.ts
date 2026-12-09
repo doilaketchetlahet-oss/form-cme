@@ -205,6 +205,7 @@ function sanitizePublicSurveyRow(raw: Record<string, unknown>): Survey {
         sessionsEnabled: rawTheme.sessionsEnabled,
         duplicateCheck: rawTheme.duplicateCheck ?? null,
         choiceDisplayStyles: rawTheme.choiceDisplayStyles ?? null,
+        choiceOtherEnabled: rawTheme.choiceOtherEnabled ?? null,
       }
     : null;
 

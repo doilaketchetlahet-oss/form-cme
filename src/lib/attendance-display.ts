@@ -26,12 +26,24 @@ export function assignedHallForDisplay(questions: DisplayQuestion[], response: P
   return "";
 }
 
-export function formatAttendanceAnswer(value: unknown, question: Pick<DisplayQuestion, "type" | "options">): string {
+export function formatAttendanceAnswer(
+  value: unknown,
+  question: Pick<DisplayQuestion, "type" | "options"> & { id?: string },
+  answers?: Record<string, unknown> | null,
+): string {
   if (value == null || value === "") return "Chưa có thông tin";
   if (question.type === "choice" && question.options) {
     const indexes = Array.isArray(value) ? value : typeof value === "number" ? [value] : [];
     if (!indexes.length || indexes.some((index) => !Number.isInteger(index) || !question.options?.[index])) return "Lựa chọn không hợp lệ";
-    return indexes.map((index) => question.options![index]).join(", ");
+    const rawOther = question.id && answers ? answers[`${question.id}__other`] : "";
+    const otherText = typeof rawOther === "string" ? rawOther.trim() : "";
+    const lastIdx = question.options.length - 1;
+    return indexes
+      .map((index) => {
+        const label = question.options![index];
+        return otherText && index === lastIdx ? `${label}: ${otherText}` : label;
+      })
+      .join(", ");
   }
   return typeof value === "string" || typeof value === "number" ? String(value) : "";
 }
@@ -46,7 +58,7 @@ export function attendanceDetails(questions: DisplayQuestion[], response: Pick<S
   }
   const ordered = [...questions].sort((a, b) => attendanceQuestionPriority(a) - attendanceQuestionPriority(b));
   return [...ordered.filter((q) => !q.is_hall_selector && !["section", "image_banner", "face_checkin"].includes(q.type)).flatMap((q) => {
-    const value = formatAttendanceAnswer(response.answers[q.id], q);
+    const value = formatAttendanceAnswer(response.answers[q.id], q, response.answers);
     return value && !/^https?:/i.test(value) ? [{ label: q.text, value }] : [];
   }), ...summary];
 }

@@ -125,6 +125,8 @@ export interface CheckinTheme {
   duplicateCheck?: DuplicateCheckConfig | null;
   /** Per-question display style for single-choice questions ("list" | "dropdown"). */
   choiceDisplayStyles?: Record<string, ChoiceDisplayStyle> | null;
+  /** Per-question toggle enabling inline custom text input when the last option ("Khác") is selected. */
+  choiceOtherEnabled?: Record<string, boolean> | null;
   description?: string | null;
 }
 

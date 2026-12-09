@@ -361,14 +361,23 @@ export function escapeHtml(value: string) {
     .replace(/'/g, "&#39;");
 }
 
-function formatAnswer(value: unknown, question?: EmailMergeQuestion): string {
+function formatAnswer(
+  value: unknown,
+  question?: EmailMergeQuestion,
+  answers?: Record<string, unknown>,
+): string {
   if (value == null) return "";
+  const rawOther = question?.id && answers ? answers[`${question.id}__other`] : "";
+  const otherText = typeof rawOther === "string" ? rawOther.trim() : "";
   if (Array.isArray(value)) {
-    return value.map((item) => formatAnswer(item, question)).filter(Boolean).join(", ");
+    return value.map((item) => formatAnswer(item, question, answers)).filter(Boolean).join(", ");
   }
   if (question?.options && (typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value)))) {
-    const option = question.options[Number(value)];
-    if (option) return option;
+    const idx = Number(value);
+    const option = question.options[idx];
+    if (option) {
+      return otherText && idx === question.options.length - 1 ? `${option}: ${otherText}` : option;
+    }
   }
   return String(value);
 }
@@ -392,7 +401,7 @@ export function findAttendeeName(answers: Record<string, unknown> = {}, question
   // Postgres JSONB key order is unrelated to the form's field order.
   const values = questions.length
     ? questions.filter((question) => question.id && !SKIP_QUESTION_TYPES.has(question.type)).map((question) => answers[question.id!])
-    : Object.values(answers);
+    : Object.entries(answers).filter(([key]) => !key.endsWith("__other")).map(([, v]) => v);
   for (const value of values) {
     if (typeof value !== "string") continue;
     const text = value.trim();
@@ -420,7 +429,7 @@ export function buildMergeValues(input: EmailMergeInput, html = true): Record<st
     let key = slugifyEmailField(question.text || `cau_${index + 1}`);
     if (used.has(key)) key = `${key}_${index + 1}`;
     used.add(key);
-    values[key] = wrap(formatAnswer(input.answers?.[question.id], question));
+    values[key] = wrap(formatAnswer(input.answers?.[question.id], question, input.answers));
     values[`q_${question.id.slice(0, 8)}`] = values[key];
   });
 

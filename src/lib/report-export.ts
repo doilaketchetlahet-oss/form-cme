@@ -14,7 +14,11 @@ function reportQuestions(analytics: SurveyAnalytics) {
   return [...analytics.questions].filter((question) => !["section", "image_banner"].includes(question.type)).sort((a, b) => a.position - b.position);
 }
 
-export function reportAnswer(value: unknown, question: Pick<SurveyQuestion, "type" | "options">): ReportCell {
+export function reportAnswer(
+  value: unknown,
+  question: Pick<SurveyQuestion, "type" | "options"> & { id?: string },
+  answers?: Record<string, unknown> | null,
+): ReportCell {
   if (value == null || value === "") return "";
   if (["signature", "face_checkin"].includes(question.type)) return "Đã cung cấp";
   if (question.type === "choice") {
@@ -22,7 +26,15 @@ export function reportAnswer(value: unknown, question: Pick<SurveyQuestion, "typ
     if (!values.length) return "";
     const indexes = values.map((item) => typeof item === "number" ? item : /^\d+$/.test(String(item)) ? Number(item) : NaN);
     if (indexes.some((index) => !Number.isInteger(index) || question.options?.[index] === undefined)) return "Lựa chọn không hợp lệ";
-    return indexes.map((index) => question.options![index]).join(", ");
+    const rawOther = question.id && answers ? answers[`${question.id}__other`] : "";
+    const otherText = typeof rawOther === "string" ? rawOther.trim() : "";
+    const lastIdx = question.options!.length - 1;
+    return indexes
+      .map((index) => {
+        const label = question.options![index];
+        return otherText && index === lastIdx ? `${label}: ${otherText}` : label;
+      })
+      .join(", ");
   }
   if (question.type === "date" && typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value.split("-").reverse().join("/");
   if (["rating", "nps"].includes(question.type) && Number.isFinite(Number(value))) return Number(value);
@@ -46,7 +58,7 @@ export function filterReportResponses(analytics: SurveyAnalytics, filters: Repor
     if (hasHall && filters.hall && response.hall !== filters.hall) return false;
     if (!needle) return true;
     return normalizeSearch([response.id, response.email ?? "", hasHall ? response.hall ?? "" : "",
-      ...questions.map((question) => reportAnswer(response.answers[question.id], question))].join(" ")).includes(needle);
+      ...questions.map((question) => reportAnswer(response.answers[question.id], question, response.answers))].join(" ")).includes(needle);
   });
 }
 
@@ -106,7 +118,7 @@ export function buildReportExport(analytics: SurveyAnalytics, responses: SurveyR
   const columns: { label: string; kind: ReportExportTable["kinds"][number]; value: (response: SurveyResponse, index: number) => ReportCell }[] = [
     { label: "STT", kind: "number", value: (_, index) => index + 1 },
     ...questions.map((question) => ({ label: question.text, kind: ["rating", "nps"].includes(question.type) ? "number" as const : "text" as const,
-      value: (response: SurveyResponse) => question.is_hall_selector && response.hall ? response.hall : reportAnswer(response.answers[question.id], question) })),
+      value: (response: SurveyResponse) => question.is_hall_selector && response.hall ? response.hall : reportAnswer(response.answers[question.id], question, response.answers) })),
     { label: "Thời gian đăng ký", kind: "date", value: (response) => reportDate(response.submitted_at) },
     { label: "Check-in", kind: "status", value: (response) => arrivalSummary(response, config).checked_in ? "Đã check-in" : "Chưa check-in" },
     { label: "Thời gian check-in", kind: "date", value: (response) => reportDate(arrivalSummary(response, config).checked_in_at) },
