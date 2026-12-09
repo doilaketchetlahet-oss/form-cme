@@ -16,6 +16,7 @@ export const HSCC_ELEMENT_LABELS: Record<HsccEditableElementId, string> = {
   "program-header": "Chương trình hội nghị",
   "speakers-section": "Khu vực Diễn giả",
   "registration-section": "Khu vực Đăng ký",
+  "register-header-card": "Card đầu trang /dang-ky",
   "sponsors-section": "Đơn vị Tài trợ",
   "footer-section": "Chân trang (Footer)",
 };

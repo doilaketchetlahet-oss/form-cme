@@ -10,6 +10,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ClipboardList,
   Copy,
   ExternalLink,
   Eye,
@@ -36,6 +37,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  buildDefaultHsccRegisterCardConfig,
   formatVietnamDateRange,
   HSCC_DEFAULT_ASSETS,
   HSCC_THEME_PRESET_LIST,
@@ -45,6 +47,7 @@ import {
   type HsccPortalAdminPayload,
   type HsccPortalPatchAction,
   type HsccPortalPatchPayload,
+  type HsccRegisterCardConfig,
   type HsccSiteConfig,
   type HsccSponsorItem,
   type HsccThemePresetId,
@@ -60,14 +63,24 @@ import type { Survey, SurveyQuestion } from "@/lib/surveys";
 import { useConfirm } from "@/lib/ui/confirm";
 import { HSCC_ELEMENT_LABELS } from "../edit-utils";
 import { HsccPublicSite } from "../HsccPublicSite";
+import { HsccRegisterPagePreview } from "../HsccRegisterPagePreview";
 import {
   PortalApiError,
   portalFetchJson,
   uploadPortalAsset,
 } from "./portal-api";
 import { useEventPortal } from "./PortalContext";
+import { RegisterHeaderCardEditor } from "./RegisterHeaderCardEditor";
 
-type EditorGroupId = "navbar" | "hero" | "meta" | "sections" | "theme_domain";
+type EditorGroupId =
+  | "navbar"
+  | "hero"
+  | "meta"
+  | "sections"
+  | "register_card"
+  | "theme_domain";
+
+type PreviewPageMode = "home" | "register";
 
 type DomainVerifyResult = {
   ok: boolean;
@@ -108,8 +121,11 @@ const EDITOR_GROUPS: Array<{
   { id: "hero", shortLabel: "Hero đầu trang", title: "Hero đầu trang", icon: ImageIcon },
   { id: "meta", shortLabel: "Thời gian & Địa điểm", title: "Thời gian & Địa điểm", icon: CalendarDays },
   { id: "sections", shortLabel: "Mục & Tài trợ", title: "Các mục hiển thị, Tài trợ & Chân trang", icon: Layers },
+  { id: "register_card", shortLabel: "Card /dang-ky", title: "Tuỳ chỉnh Card đầu trang /dang-ky", icon: ClipboardList },
   { id: "theme_domain", shortLabel: "Màu, Zalo & Domain", title: "Màu sắc, Chia sẻ Zalo & Tên miền", icon: Palette },
 ];
+
+const VALID_EDITOR_GROUP_IDS = new Set<EditorGroupId>(EDITOR_GROUPS.map((g) => g.id));
 
 const ELEMENT_TARGET_MAP: Record<
   HsccEditableElementId,
@@ -128,6 +144,7 @@ const ELEMENT_TARGET_MAP: Record<
   "program-header": { group: "sections", fieldKey: "sections-toggles" },
   "speakers-section": { group: "sections", fieldKey: "sections-toggles" },
   "registration-section": { group: "sections", fieldKey: "registration-section" },
+  "register-header-card": { group: "register_card", fieldKey: "register-header-card" },
   "sponsors-section": { group: "sections", fieldKey: "sponsors-section" },
   "footer-section": { group: "sections", fieldKey: "footer-section" },
 };
@@ -361,15 +378,23 @@ function ColorPickerRow({
   );
 }
 
-export function PortalDesignEditor() {
+export function PortalDesignEditor({ initialGroup }: { initialGroup?: string } = {}) {
   const { eventId, data, loading, error, canWrite, refresh, setData } = useEventPortal();
   const confirm = useConfirm();
+
+  const resolvedInitialGroup: EditorGroupId =
+    initialGroup && VALID_EDITOR_GROUP_IDS.has(initialGroup as EditorGroupId)
+      ? (initialGroup as EditorGroupId)
+      : "hero";
 
   const [draftOverride, setDraftOverride] = useState<HsccSiteConfig | null>(null);
   const [slugOverride, setSlugOverride] = useState<string | null>(null);
   const [domainOverride, setDomainOverride] = useState<string | null>(null);
 
-  const [activeGroup, setActiveGroup] = useState<EditorGroupId>("hero");
+  const [activeGroup, setActiveGroup] = useState<EditorGroupId>(resolvedInitialGroup);
+  const [previewPage, setPreviewPage] = useState<PreviewPageMode>(
+    resolvedInitialGroup === "register_card" ? "register" : "home",
+  );
   const [activeElement, setActiveElement] = useState<HsccEditableElementId | null>(null);
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
 
@@ -470,11 +495,36 @@ export function PortalDesignEditor() {
     [canWrite, data?.draftConfig],
   );
 
+  const handleUpdateRegisterCard = useCallback(
+    (updater: (current: HsccRegisterCardConfig) => HsccRegisterCardConfig) => {
+      updateDraft((cur) => ({
+        ...cur,
+        registration: {
+          ...cur.registration,
+          headerCard: updater(cur.registration.headerCard ?? buildDefaultHsccRegisterCardConfig()),
+        },
+      }));
+    },
+    [updateDraft],
+  );
+
+  const handleSelectGroup = useCallback((groupId: EditorGroupId) => {
+    setActiveGroup(groupId);
+    if (groupId === "register_card") {
+      setPreviewPage("register");
+    } else if (groupId === "hero" || groupId === "meta" || groupId === "sections") {
+      setPreviewPage("home");
+    }
+  }, []);
+
   const handleSelectElement = useCallback((elementId: HsccEditableElementId) => {
     setActiveElement(elementId);
     const target = ELEMENT_TARGET_MAP[elementId];
     if (!target) return;
     setActiveGroup(target.group);
+    if (target.group === "register_card") {
+      setPreviewPage("register");
+    }
 
     window.setTimeout(() => {
       const container = fieldRefs.current[target.fieldKey];
@@ -763,16 +813,24 @@ export function PortalDesignEditor() {
   const isPublished = data.event.landing_status === "published" && data.event.landing_enabled;
   const hasUnpublished = data.hasUnpublishedChanges || hasLocalChanges;
   const effectiveSlug = (slugValidation.ok ? slugValidation.slug : data.event.slug) || "";
-  const previewHref =
+  const basePreviewHref =
     data.previewUrl ||
     (data.event.slug && data.previewToken
       ? `/e/${data.event.slug}?preview=${encodeURIComponent(data.previewToken)}`
       : "");
-  const liveHref = data.event.custom_domain
+  const previewHref =
+    previewPage === "register" && data.event.slug && data.previewToken
+      ? `/e/${data.event.slug}/dang-ky?preview=${encodeURIComponent(data.previewToken)}`
+      : basePreviewHref;
+  const baseLiveHref = data.event.custom_domain
     ? `https://${data.event.custom_domain}`
     : data.event.slug
       ? `/e/${data.event.slug}`
       : "";
+  const liveHref =
+    previewPage === "register" && baseLiveHref
+      ? `${baseLiveHref.replace(/\/+$/, "")}/dang-ky`
+      : baseLiveHref;
   const publicShareHost =
     data.event.custom_domain ||
     (() => {
@@ -954,7 +1012,7 @@ export function PortalDesignEditor() {
             aria-label="Nhóm phần tử giao diện"
             className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-sm sm:grid-cols-3 xl:grid-cols-2"
           >
-            {EDITOR_GROUPS.map((group, idx) => {
+            {EDITOR_GROUPS.map((group) => {
               const Icon = group.icon;
               const isSelected = activeGroup === group.id;
               return (
@@ -963,12 +1021,12 @@ export function PortalDesignEditor() {
                   type="button"
                   role="tab"
                   aria-selected={isSelected}
-                  onClick={() => setActiveGroup(group.id)}
+                  onClick={() => handleSelectGroup(group.id)}
                   className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold transition ${
                     isSelected
                       ? "bg-slate-900 text-white shadow-sm"
                       : "bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-950"
-                  } ${idx === 4 ? "col-span-2 sm:col-span-1 xl:col-span-2" : ""}`}
+                  }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{group.shortLabel}</span>
@@ -1883,6 +1941,19 @@ export function PortalDesignEditor() {
                         />
                       </label>
                     </div>
+
+                    <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-2 text-[11px]">
+                      <span className="font-semibold text-sky-900">
+                        Tuỳ chỉnh ảnh bìa, màu sắc, ẩn/hiện thẻ trên trang /dang-ky?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectGroup("register_card")}
+                        className="shrink-0 font-extrabold text-sky-700 hover:underline"
+                      >
+                        Mở Card /dang-ky →
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -2150,7 +2221,20 @@ export function PortalDesignEditor() {
               </>
             ) : null}
 
-            {/* GROUP 5: THEME, ZALO SEO & CUSTOM DOMAIN */}
+            {/* GROUP 5: REGISTRATION HEADER CARD (/dang-ky) */}
+            {activeGroup === "register_card" ? (
+              <div ref={registerFieldRef("register-header-card")}>
+                <RegisterHeaderCardEditor
+                  eventId={eventId}
+                  draft={draft}
+                  canWrite={canWrite}
+                  isHighlighted={activeFieldKey === "register-header-card"}
+                  onUpdateCard={handleUpdateRegisterCard}
+                />
+              </div>
+            ) : null}
+
+            {/* GROUP 6: THEME, ZALO SEO & CUSTOM DOMAIN */}
             {activeGroup === "theme_domain" ? (
               <>
                 {/* Theme Palettes & 3 Simple Color Pickers */}
@@ -2562,35 +2646,66 @@ export function PortalDesignEditor() {
                 ) : null}
               </div>
 
-              <div
-                className="inline-flex shrink-0 items-center rounded-lg border border-slate-200 bg-white p-0.5"
-                role="group"
-                aria-label="Chế độ xem trước màn hình"
-              >
-                <button
-                  type="button"
-                  onClick={() => setPreviewDevice("desktop")}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold transition ${
-                    previewDevice === "desktop"
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-600 hover:text-slate-950"
-                  }`}
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="inline-flex shrink-0 items-center rounded-lg border border-slate-200 bg-white p-0.5"
+                  role="group"
+                  aria-label="Chọn trang xem trước"
                 >
-                  <Monitor className="h-3.5 w-3.5" />
-                  Desktop
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewDevice("mobile")}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold transition ${
-                    previewDevice === "mobile"
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-600 hover:text-slate-950"
-                  }`}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewPage("home")}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-bold transition ${
+                      previewPage === "home"
+                        ? "bg-teal-700 text-white"
+                        : "text-slate-600 hover:text-slate-950"
+                    }`}
+                  >
+                    Trang chủ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewPage("register")}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-bold transition ${
+                      previewPage === "register"
+                        ? "bg-teal-700 text-white"
+                        : "text-slate-600 hover:text-slate-950"
+                    }`}
+                  >
+                    Trang /dang-ky
+                  </button>
+                </div>
+
+                <div
+                  className="inline-flex shrink-0 items-center rounded-lg border border-slate-200 bg-white p-0.5"
+                  role="group"
+                  aria-label="Chế độ xem trước màn hình"
                 >
-                  <Smartphone className="h-3.5 w-3.5" />
-                  Mobile
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice("desktop")}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold transition ${
+                      previewDevice === "desktop"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-950"
+                    }`}
+                  >
+                    <Monitor className="h-3.5 w-3.5" />
+                    Desktop
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice("mobile")}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold transition ${
+                      previewDevice === "mobile"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-950"
+                    }`}
+                  >
+                    <Smartphone className="h-3.5 w-3.5" />
+                    Mobile
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -2602,21 +2717,34 @@ export function PortalDesignEditor() {
                 }`}
               >
                 <div className="relative max-h-[calc(100dvh-13rem)] w-full overflow-y-auto overflow-x-hidden">
-                  <HsccPublicSite
-                    eventId={eventId}
-                    eventSlug={effectiveSlug || data.event.slug || ""}
-                    eventName={data.event.name}
-                    config={draft}
-                    speakers={data.speakers}
-                    sessionGroups={data.sessionGroups}
-                    sessions={data.sessions}
-                    basePath={`/e/${effectiveSlug || data.event.slug || ""}`}
-                    primarySurvey={primarySurvey}
-                    primarySurveyQuestions={primarySurveyQuestions}
-                    editMode
-                    activeElement={activeElement}
-                    onSelectElement={handleSelectElement}
-                  />
+                  {previewPage === "register" ? (
+                    <HsccRegisterPagePreview
+                      eventId={eventId}
+                      eventName={data.event.name}
+                      config={draft}
+                      basePath={`/e/${effectiveSlug || data.event.slug || ""}`}
+                      primarySurvey={primarySurvey}
+                      primarySurveyQuestions={primarySurveyQuestions}
+                      activeElement={activeElement}
+                      onSelectElement={handleSelectElement}
+                    />
+                  ) : (
+                    <HsccPublicSite
+                      eventId={eventId}
+                      eventSlug={effectiveSlug || data.event.slug || ""}
+                      eventName={data.event.name}
+                      config={draft}
+                      speakers={data.speakers}
+                      sessionGroups={data.sessionGroups}
+                      sessions={data.sessions}
+                      basePath={`/e/${effectiveSlug || data.event.slug || ""}`}
+                      primarySurvey={primarySurvey}
+                      primarySurveyQuestions={primarySurveyQuestions}
+                      editMode
+                      activeElement={activeElement}
+                      onSelectElement={handleSelectElement}
+                    />
+                  )}
                 </div>
               </div>
             </div>

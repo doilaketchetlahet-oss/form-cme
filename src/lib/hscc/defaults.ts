@@ -1,10 +1,46 @@
 import { formatVietnamDateRange, OVERVIEW_HALL_NAME } from "./program";
 import type {
+  HsccRegisterCardConfig,
   HsccSeedInput,
   HsccSiteConfig,
   HsccThemePreset,
   HsccThemePresetId,
 } from "./types";
+
+export function buildDefaultHsccRegisterCardConfig(): HsccRegisterCardConfig {
+  return {
+    visible: true,
+    layout: "classic",
+    bannerImageUrl: "",
+    bannerHeight: "medium",
+    align: "left",
+    showAccentBar: false,
+    bgColor: "",
+    bgGradientTo: "",
+    borderColor: "",
+    eyebrowColor: "",
+    titleColor: "",
+    subtitleColor: "",
+    pillBgColor: "",
+    pillTextColor: "",
+    overlayOpacity: 55,
+    showEyebrow: true,
+    eyebrow: "",
+    title: "",
+    showSubtitle: true,
+    subtitle: "",
+    noticeText: "",
+    showDate: true,
+    customDateLabel: "",
+    showVenue: true,
+    customVenueLabel: "",
+    showHotline: true,
+    showEmail: true,
+    showBackButton: true,
+    backButtonLabel: "Về trang hội nghị",
+    customBadges: [],
+  };
+}
 
 export const HSCC_DEFAULT_ASSETS = {
   heroImage: "/hscc/images/invite-bg.jpg",
@@ -204,6 +240,7 @@ export function buildDefaultHsccConfig(seed: HsccSeedInput): HsccSiteConfig {
       showInlineForm: false,
       hotline: "",
       email: seed.contactEmail?.trim() || "",
+      headerCard: buildDefaultHsccRegisterCardConfig(),
     },
     sponsors: {
       heading: "Đơn vị đồng hành & Tài trợ",

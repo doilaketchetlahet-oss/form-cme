@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, CalendarDays, Eye, Mail, MapPin, Phone } from "lucide-react";
-import { formatVietnamDateRange, sanitizeHsccUrl } from "@/lib/hscc";
+import { ArrowLeft, Eye } from "lucide-react";
+import { sanitizeHsccUrl } from "@/lib/hscc";
 import { loadPublicHsccPortal } from "@/lib/server/hscc-portal";
 import { getCanonicalSiteUrl } from "@/lib/site-url";
 import { PublicSurveyView } from "@/components/survey/PublicSurveyView";
 import { HsccNavbar } from "@/components/hscc-portal/HsccNavbar";
+import { HsccRegisterHeaderCard } from "@/components/hscc-portal/HsccRegisterHeaderCard";
 import { HsccSiteFooter } from "@/components/hscc-portal/HsccSiteFooter";
 import { buildHsccThemeStyle, normalizeBasePath } from "@/components/hscc-portal/edit-utils";
 
@@ -105,18 +106,14 @@ export default async function PublicHsccRegisterPage({
   }
 
   const themeStyle = buildHsccThemeStyle(portal.config);
-  const dateLabel =
-    portal.config.hero.dateLabel?.trim()
-    || formatVietnamDateRange(portal.config.hero.startDate, portal.config.hero.endDate);
-  const venueLabel = [portal.config.hero.venueName?.trim(), portal.config.hero.venueCity?.trim()]
-    .filter(Boolean)
-    .join(" - ");
+  const headerCard = portal.config.registration.headerCard;
+  const hasTopHeaderContent = headerCard.visible || headerCard.showBackButton;
 
   return (
     <div
       data-lp-root="true"
       data-hscc-site="true"
-      className="hscc-site-root flex min-h-screen flex-col"
+      className="@container hscc-site-root flex min-h-screen flex-col"
       style={themeStyle}
     >
       {portal.isPreview ? (
@@ -152,92 +149,12 @@ export default async function PublicHsccRegisterPage({
         className="hscc-medical-soft-bg flex-1 px-4 py-8 sm:px-6 lg:px-8"
       >
         <div className="mx-auto max-w-3xl">
-          <Link
-            href={homeHref}
-            className="inline-flex items-center gap-2 rounded-full border bg-white px-4 py-2 text-sm font-bold shadow-sm transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22]"
-            style={{
-              borderColor: "var(--hscc-card-border)",
-              color: "var(--hscc-ink)",
-            }}
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Về trang hội nghị
-          </Link>
-
-          {/* Event Summary Banner */}
-          <section
-            className="mt-6 rounded-2xl border bg-white p-6 shadow-sm sm:p-8"
-            style={{ borderColor: "var(--hscc-card-border)" }}
-          >
-            {portal.config.hero.eyebrow ? (
-              <p
-                className="hscc-title text-xs uppercase sm:text-sm"
-                style={{ color: "var(--hscc-blue)" }}
-              >
-                {portal.config.hero.eyebrow}
-              </p>
-            ) : null}
-            <h1
-              className="hscc-title mt-2 text-2xl uppercase leading-tight sm:text-3xl"
-              style={{ color: "var(--hscc-crimson)" }}
-            >
-              {portal.config.registration.sectionTitle || "Đăng ký tham dự hội nghị"}
-            </h1>
-            {portal.config.registration.sectionSubtitle ? (
-              <p
-                className="mt-3 whitespace-pre-line text-sm font-medium leading-6"
-                style={{ color: "var(--hscc-ink)" }}
-              >
-                {portal.config.registration.sectionSubtitle}
-              </p>
-            ) : null}
-
-            <div
-              className="mt-4 flex flex-wrap gap-3 text-xs font-bold sm:text-sm"
-              style={{ color: "var(--hscc-primary-dark)" }}
-            >
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 tabular-nums"
-                style={{ backgroundColor: "var(--hscc-soft-surface)" }}
-              >
-                <CalendarDays className="h-4 w-4 text-[#ef8b22]" aria-hidden="true" />
-                {dateLabel}
-              </span>
-              {venueLabel ? (
-                <span
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1"
-                  style={{ backgroundColor: "var(--hscc-soft-surface)" }}
-                >
-                  <MapPin className="h-4 w-4 text-[#ef8b22]" aria-hidden="true" />
-                  {venueLabel}
-                </span>
-              ) : null}
-              {portal.config.registration.hotline ? (
-                <a
-                  href={`tel:${portal.config.registration.hotline.replace(/\s+/g, "")}`}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 transition hover:opacity-80"
-                  style={{ backgroundColor: "var(--hscc-soft-surface)" }}
-                >
-                  <Phone className="h-4 w-4 text-[#ef8b22]" aria-hidden="true" />
-                  {portal.config.registration.hotline}
-                </a>
-              ) : null}
-              {portal.config.registration.email ? (
-                <a
-                  href={`mailto:${portal.config.registration.email}`}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 transition hover:opacity-80"
-                  style={{ backgroundColor: "var(--hscc-soft-surface)" }}
-                >
-                  <Mail className="h-4 w-4 text-[#ef8b22]" aria-hidden="true" />
-                  {portal.config.registration.email}
-                </a>
-              ) : null}
-            </div>
-          </section>
+          {/* Customizable Event Summary Header Card */}
+          <HsccRegisterHeaderCard config={portal.config} homeHref={homeHref} />
 
           {/* Embedded Registration Form + PayOS Checkout */}
           <section
-            className="mt-6 rounded-2xl border bg-white p-5 shadow-sm sm:p-8"
+            className={`${hasTopHeaderContent ? "mt-6" : ""} rounded-2xl border bg-white p-5 shadow-sm sm:p-8`}
             style={{ borderColor: "var(--hscc-card-border)" }}
           >
             {portal.primarySurvey ? (

@@ -461,6 +461,108 @@ test("sanitizeHsccConfig strips XSS URLs, guards hex colors, enforces sponsor/by
   assert.equal(hscc.slugifySpeakerName("PGS.TS.BS. Đặng Minh Đức"), "pgs-ts-bs-dang-minh-duc");
 });
 
+test("registration.headerCard defaults cleanly for legacy configs and sanitizes custom layout, colors, banner, and badges", () => {
+  const { load } = createTsLoader();
+  const hscc = load("src/lib/hscc/index.ts");
+
+  // Legacy config without headerCard inherits exact classic defaults
+  const legacy = hscc.sanitizeHsccConfig(
+    {
+      registration: {
+        sectionTitle: "Đăng ký Hội nghị TMH 2027",
+      },
+    },
+    { name: "Hội nghị TMH 2027" },
+  );
+  assert.equal(legacy.registration.headerCard.visible, true);
+  assert.equal(legacy.registration.headerCard.layout, "classic");
+  assert.equal(legacy.registration.headerCard.align, "left");
+  assert.equal(legacy.registration.headerCard.showDate, true);
+  assert.equal(legacy.registration.headerCard.showVenue, true);
+  assert.equal(legacy.registration.headerCard.showBackButton, true);
+  assert.equal(legacy.registration.headerCard.backButtonLabel, "Về trang hội nghị");
+  assert.deepEqual(legacy.registration.headerCard.customBadges, []);
+
+  // Dirty headerCard input is strictly sanitized
+  const dirty = hscc.sanitizeHsccConfig(
+    {
+      registration: {
+        headerCard: {
+          visible: true,
+          layout: "hacked_layout",
+          bannerImageUrl: "javascript:alert(1)",
+          bannerHeight: "giant",
+          align: "justify",
+          showAccentBar: true,
+          bgColor: "#F0FDF4",
+          bgGradientTo: "not-a-color",
+          titleColor: "#14532D",
+          overlayOpacity: 999,
+          showEyebrow: false,
+          eyebrow: "  Hội nghị 2027  ",
+          title: "  Tiêu đề riêng /dang-ky  ",
+          noticeText: "  Lưu ý quan trọng\r\nDòng 2  ",
+          showDate: false,
+          customDateLabel: "06/03/2027",
+          showBackButton: true,
+          backButtonLabel: "  ",
+          customBadges: Array.from({ length: 12 }, (_, i) => ({
+            id: "same-id",
+            icon: i === 0 ? "award" : "invalid_icon",
+            text: i === 1 ? "   " : `Thẻ ${i + 1}`,
+            href: i === 0 ? "javascript:alert(9)" : "https://example.vn/cme",
+          })),
+        },
+      },
+    },
+    { name: "Hội nghị TMH 2027" },
+  );
+
+  const hc = dirty.registration.headerCard;
+  assert.equal(hc.layout, "classic");
+  assert.equal(hc.bannerImageUrl, "");
+  assert.equal(hc.bannerHeight, "medium");
+  assert.equal(hc.align, "left");
+  assert.equal(hc.showAccentBar, true);
+  assert.equal(hc.bgColor, "#f0fdf4");
+  assert.equal(hc.bgGradientTo, "");
+  assert.equal(hc.titleColor, "#14532d");
+  assert.equal(hc.overlayOpacity, 85);
+  assert.equal(hc.showEyebrow, false);
+  assert.equal(hc.eyebrow, "Hội nghị 2027");
+  assert.equal(hc.title, "Tiêu đề riêng /dang-ky");
+  assert.equal(hc.noticeText, "Lưu ý quan trọng\nDòng 2");
+  assert.equal(hc.showDate, false);
+  assert.equal(hc.backButtonLabel, "Về trang hội nghị");
+  assert.equal(hc.customBadges.length, hscc.MAX_HSCC_REGISTER_CARD_BADGES);
+  assert.equal(hc.customBadges[0].icon, "award");
+  assert.equal(hc.customBadges[0].href, undefined);
+  assert.equal(hc.customBadges[1].icon, "info");
+  assert.equal(hc.customBadges[1].href, "https://example.vn/cme");
+  assert.equal(new Set(hc.customBadges.map((b) => b.id)).size, hscc.MAX_HSCC_REGISTER_CARD_BADGES);
+
+  // Valid banner_top / cover_overlay / banner_only round-trip
+  const valid = hscc.sanitizeHsccConfig(
+    {
+      registration: {
+        headerCard: {
+          layout: "cover_overlay",
+          bannerImageUrl: "https://cdn.example.vn/banner.webp",
+          bannerHeight: "auto",
+          align: "center",
+          overlayOpacity: 10,
+        },
+      },
+    },
+    { name: "Hội nghị TMH 2027" },
+  );
+  assert.equal(valid.registration.headerCard.layout, "cover_overlay");
+  assert.equal(valid.registration.headerCard.bannerImageUrl, "https://cdn.example.vn/banner.webp");
+  assert.equal(valid.registration.headerCard.bannerHeight, "auto");
+  assert.equal(valid.registration.headerCard.align, "center");
+  assert.equal(valid.registration.headerCard.overlayOpacity, 20);
+});
+
 // ─── 2. Program Ranking, Overview Multi-Track Grouping & Search Helpers ──────
 
 test("program.ts ranks sessions faithfully, groups parallel overview tracks, and normalizes Vietnamese search", () => {

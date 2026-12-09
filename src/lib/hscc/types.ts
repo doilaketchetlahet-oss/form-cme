@@ -23,6 +23,7 @@ export type HsccEditableElementId =
   | "program-header"
   | "speakers-section"
   | "registration-section"
+  | "register-header-card"
   | "sponsors-section"
   | "footer-section";
 
@@ -54,6 +55,83 @@ export interface HsccSponsorItem {
   tier?: string;
   logoUrl: string;
   websiteUrl?: string;
+}
+
+export type HsccRegisterCardLayout =
+  | "classic"
+  | "banner_top"
+  | "cover_overlay"
+  | "banner_only";
+
+export type HsccRegisterCardBannerHeight = "auto" | "compact" | "medium" | "tall";
+
+export type HsccRegisterCardAlign = "left" | "center";
+
+export type HsccRegisterCardBadgeIcon =
+  | "calendar"
+  | "map_pin"
+  | "phone"
+  | "mail"
+  | "award"
+  | "clock"
+  | "info"
+  | "link"
+  | "sparkles"
+  | "none";
+
+export interface HsccRegisterCardBadge {
+  id: string;
+  icon: HsccRegisterCardBadgeIcon;
+  text: string;
+  href?: string;
+}
+
+export interface HsccRegisterCardConfig {
+  /** Toggle visibility of the entire header card above the registration form. */
+  visible: boolean;
+  /** Visual layout style of the header card on /dang-ky. */
+  layout: HsccRegisterCardLayout;
+  /** Optional banner or background cover image URL. */
+  bannerImageUrl: string;
+  /** Height preset for banner_top / banner_only images. */
+  bannerHeight: HsccRegisterCardBannerHeight;
+  /** Text alignment inside the card body. */
+  align: HsccRegisterCardAlign;
+  /** Optional colored accent strip along the top edge of the card. */
+  showAccentBar: boolean;
+  /** Optional custom colors (empty string inherits from portal theme). */
+  bgColor: string;
+  bgGradientTo: string;
+  borderColor: string;
+  eyebrowColor: string;
+  titleColor: string;
+  subtitleColor: string;
+  pillBgColor: string;
+  pillTextColor: string;
+  /** Dark scrim opacity percentage (20-85) for cover_overlay layout. */
+  overlayOpacity: number;
+  /** Toggle and optional custom override for eyebrow text (blank inherits hero.eyebrow). */
+  showEyebrow: boolean;
+  eyebrow: string;
+  /** Optional custom title for /dang-ky (blank inherits registration.sectionTitle). */
+  title: string;
+  /** Toggle and optional custom subtitle (blank inherits registration.sectionSubtitle). */
+  showSubtitle: boolean;
+  subtitle: string;
+  /** Optional highlighted notice / instruction box beneath the subtitle. */
+  noticeText: string;
+  /** Built-in metadata pill toggles and optional text overrides. */
+  showDate: boolean;
+  customDateLabel: string;
+  showVenue: boolean;
+  customVenueLabel: string;
+  showHotline: boolean;
+  showEmail: boolean;
+  /** Back-to-landing button visibility and label above the card. */
+  showBackButton: boolean;
+  backButtonLabel: string;
+  /** Up to 8 additional custom info badges/pills (with optional link). */
+  customBadges: HsccRegisterCardBadge[];
 }
 
 export interface HsccSiteConfig {
@@ -102,6 +180,7 @@ export interface HsccSiteConfig {
     showInlineForm: boolean;
     hotline: string;
     email: string;
+    headerCard: HsccRegisterCardConfig;
   };
   sponsors: {
     heading: string;

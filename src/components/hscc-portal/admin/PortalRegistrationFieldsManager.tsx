@@ -14,6 +14,7 @@ import {
   ExternalLink,
   FileEdit,
   Landmark,
+  LayoutTemplate,
   Loader2,
   Lock,
   MapPin,
@@ -1298,6 +1299,14 @@ export function PortalRegistrationFieldsManager() {
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Link
+            href={`/admin/events/${eventId}/portal/design?group=register_card`}
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-3.5 text-xs font-bold text-teal-900 transition hover:border-teal-300 hover:bg-teal-100/80"
+          >
+            <LayoutTemplate className="h-3.5 w-3.5" />
+            Tuỳ chỉnh Card /dang-ky
+          </Link>
+
           <Link
             href={`/admin/forms/${surveyId}`}
             className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-900"

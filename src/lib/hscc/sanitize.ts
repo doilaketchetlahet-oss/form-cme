@@ -1,7 +1,17 @@
 import { slugifyVietnamese } from "@/lib/landing/slug";
-import { buildDefaultHsccConfig, HSCC_THEME_PRESETS } from "./defaults";
+import {
+  buildDefaultHsccConfig,
+  buildDefaultHsccRegisterCardConfig,
+  HSCC_THEME_PRESETS,
+} from "./defaults";
 import { formatVietnamDateRange } from "./program";
 import type {
+  HsccRegisterCardAlign,
+  HsccRegisterCardBadge,
+  HsccRegisterCardBadgeIcon,
+  HsccRegisterCardBannerHeight,
+  HsccRegisterCardConfig,
+  HsccRegisterCardLayout,
   HsccSeedInput,
   HsccSiteConfig,
   HsccSponsorItem,
@@ -11,6 +21,7 @@ import type {
 
 export const MAX_HSCC_CONFIG_BYTES = 256 * 1024;
 export const MAX_HSCC_SPONSORS = 40;
+export const MAX_HSCC_REGISTER_CARD_BADGES = 8;
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -19,6 +30,31 @@ const VALID_PRESETS = new Set<HsccThemePresetId>([
   "royal-navy",
   "crimson-gala",
   "ocean-teal",
+]);
+const VALID_CARD_LAYOUTS = new Set<HsccRegisterCardLayout>([
+  "classic",
+  "banner_top",
+  "cover_overlay",
+  "banner_only",
+]);
+const VALID_BANNER_HEIGHTS = new Set<HsccRegisterCardBannerHeight>([
+  "auto",
+  "compact",
+  "medium",
+  "tall",
+]);
+const VALID_CARD_ALIGNS = new Set<HsccRegisterCardAlign>(["left", "center"]);
+const VALID_BADGE_ICONS = new Set<HsccRegisterCardBadgeIcon>([
+  "calendar",
+  "map_pin",
+  "phone",
+  "mail",
+  "award",
+  "clock",
+  "info",
+  "link",
+  "sparkles",
+  "none",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -43,6 +79,13 @@ export function sanitizeHexColor(raw: unknown, fallback: string): string {
   if (typeof raw !== "string") return fallback;
   const trimmed = raw.trim();
   return HEX_COLOR_RE.test(trimmed) ? trimmed.toLowerCase() : fallback;
+}
+
+export function sanitizeOptionalHexColor(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  return HEX_COLOR_RE.test(trimmed) ? trimmed.toLowerCase() : "";
 }
 
 /**
@@ -148,6 +191,91 @@ function sanitizeSponsors(rawItems: unknown): HsccSponsorItem[] {
   return items;
 }
 
+function sanitizeRegisterCardBadges(rawBadges: unknown): HsccRegisterCardBadge[] {
+  if (!Array.isArray(rawBadges)) return [];
+  const badges: HsccRegisterCardBadge[] = [];
+  const seenIds = new Set<string>();
+  for (let idx = 0; idx < rawBadges.length && badges.length < MAX_HSCC_REGISTER_CARD_BADGES; idx++) {
+    const entry = rawBadges[idx];
+    if (!isRecord(entry)) continue;
+    const text = cleanStr(entry.text, "", 120);
+    if (!text) continue;
+    const rawId = cleanStr(entry.id, `badge-${idx + 1}`, 48).replace(/[^a-zA-Z0-9_-]/g, "");
+    let id = rawId || `badge-${idx + 1}`;
+    if (seenIds.has(id)) id = `${id}-${idx + 1}`;
+    seenIds.add(id);
+    const icon: HsccRegisterCardBadgeIcon =
+      typeof entry.icon === "string" && VALID_BADGE_ICONS.has(entry.icon as HsccRegisterCardBadgeIcon)
+        ? (entry.icon as HsccRegisterCardBadgeIcon)
+        : "info";
+    const href = sanitizeHsccUrl(entry.href);
+    badges.push({
+      id,
+      icon,
+      text,
+      ...(href ? { href } : {}),
+    });
+  }
+  return badges;
+}
+
+export function sanitizeHsccRegisterCard(
+  rawCard: unknown,
+  fallbackCard: HsccRegisterCardConfig = buildDefaultHsccRegisterCardConfig(),
+): HsccRegisterCardConfig {
+  const c = isRecord(rawCard) ? rawCard : {};
+  const layout: HsccRegisterCardLayout =
+    typeof c.layout === "string" && VALID_CARD_LAYOUTS.has(c.layout as HsccRegisterCardLayout)
+      ? (c.layout as HsccRegisterCardLayout)
+      : fallbackCard.layout;
+  const bannerHeight: HsccRegisterCardBannerHeight =
+    typeof c.bannerHeight === "string" &&
+    VALID_BANNER_HEIGHTS.has(c.bannerHeight as HsccRegisterCardBannerHeight)
+      ? (c.bannerHeight as HsccRegisterCardBannerHeight)
+      : fallbackCard.bannerHeight;
+  const align: HsccRegisterCardAlign =
+    typeof c.align === "string" && VALID_CARD_ALIGNS.has(c.align as HsccRegisterCardAlign)
+      ? (c.align as HsccRegisterCardAlign)
+      : fallbackCard.align;
+  const rawOverlay = Number(c.overlayOpacity);
+  const overlayOpacity = Number.isFinite(rawOverlay)
+    ? Math.max(20, Math.min(85, Math.round(rawOverlay)))
+    : fallbackCard.overlayOpacity;
+
+  return {
+    visible: cleanBool(c.visible, fallbackCard.visible),
+    layout,
+    bannerImageUrl: sanitizeHsccImageUrl(c.bannerImageUrl, fallbackCard.bannerImageUrl),
+    bannerHeight,
+    align,
+    showAccentBar: cleanBool(c.showAccentBar, fallbackCard.showAccentBar),
+    bgColor: sanitizeOptionalHexColor(c.bgColor),
+    bgGradientTo: sanitizeOptionalHexColor(c.bgGradientTo),
+    borderColor: sanitizeOptionalHexColor(c.borderColor),
+    eyebrowColor: sanitizeOptionalHexColor(c.eyebrowColor),
+    titleColor: sanitizeOptionalHexColor(c.titleColor),
+    subtitleColor: sanitizeOptionalHexColor(c.subtitleColor),
+    pillBgColor: sanitizeOptionalHexColor(c.pillBgColor),
+    pillTextColor: sanitizeOptionalHexColor(c.pillTextColor),
+    overlayOpacity,
+    showEyebrow: cleanBool(c.showEyebrow, fallbackCard.showEyebrow),
+    eyebrow: cleanStr(c.eyebrow, fallbackCard.eyebrow, 200),
+    title: cleanStr(c.title, fallbackCard.title, 200),
+    showSubtitle: cleanBool(c.showSubtitle, fallbackCard.showSubtitle),
+    subtitle: cleanMultiline(c.subtitle, fallbackCard.subtitle, 800),
+    noticeText: cleanMultiline(c.noticeText, fallbackCard.noticeText, 600),
+    showDate: cleanBool(c.showDate, fallbackCard.showDate),
+    customDateLabel: cleanStr(c.customDateLabel, fallbackCard.customDateLabel, 140),
+    showVenue: cleanBool(c.showVenue, fallbackCard.showVenue),
+    customVenueLabel: cleanStr(c.customVenueLabel, fallbackCard.customVenueLabel, 220),
+    showHotline: cleanBool(c.showHotline, fallbackCard.showHotline),
+    showEmail: cleanBool(c.showEmail, fallbackCard.showEmail),
+    showBackButton: cleanBool(c.showBackButton, fallbackCard.showBackButton),
+    backButtonLabel: cleanStr(c.backButtonLabel, fallbackCard.backButtonLabel, 60) || "Về trang hội nghị",
+    customBadges: sanitizeRegisterCardBadges(c.customBadges),
+  };
+}
+
 export function sanitizeHsccConfig(
   raw: unknown,
   seed: HsccSeedInput,
@@ -245,6 +373,7 @@ export function sanitizeHsccConfig(
       showInlineForm: cleanBool(reg.showInlineForm, defaults.registration.showInlineForm),
       hotline: cleanStr(reg.hotline, defaults.registration.hotline, 60),
       email: cleanStr(reg.email, defaults.registration.email, 160),
+      headerCard: sanitizeHsccRegisterCard(reg.headerCard, defaults.registration.headerCard),
     },
     sponsors: {
       heading: cleanStr(sponsors.heading, defaults.sponsors.heading, 140),
