@@ -16,6 +16,7 @@ import {
   Landmark,
   Loader2,
   Lock,
+  MapPin,
   Plus,
   RefreshCw,
   Save,
@@ -336,6 +337,7 @@ export function PortalRegistrationFieldsManager() {
   const [duplicateCheck, setDuplicateCheck] = useState<DuplicateCheckConfig | null>(null);
   const [choiceDisplayStyles, setChoiceDisplayStyles] = useState<Record<string, ChoiceDisplayStyle>>({});
   const [choiceOtherEnabled, setChoiceOtherEnabled] = useState<Record<string, boolean>>({});
+  const [addressFieldEnabled, setAddressFieldEnabled] = useState<Record<string, boolean>>({});
   const [payment, setPayment] = useState<PaymentDraft>({
     enabled: false,
     paymentMethod: "payos",
@@ -414,6 +416,14 @@ export function PortalRegistrationFieldsManager() {
         }
       }
       setChoiceOtherEnabled(hydratedOther);
+      const rawAddressFields = survey.checkin_theme?.addressFieldEnabled;
+      const hydratedAddress: Record<string, boolean> = {};
+      if (rawAddressFields && typeof rawAddressFields === "object") {
+        for (const [k, v] of Object.entries(rawAddressFields)) {
+          if (v === true) hydratedAddress[k] = true;
+        }
+      }
+      setAddressFieldEnabled(hydratedAddress);
       setPayment(
         buildPaymentDraft(
           survey.payment_config,
@@ -647,6 +657,20 @@ export function PortalRegistrationFieldsManager() {
     setDirty(true);
   };
 
+  const handleToggleAddressField = (id: string) => {
+    if (!canWrite) return;
+    setAddressFieldEnabled((prev) => {
+      const next = { ...prev };
+      if (next[id]) {
+        delete next[id];
+      } else {
+        next[id] = true;
+      }
+      return next;
+    });
+    setDirty(true);
+  };
+
   const handleDeleteQuestion = async (question: LocalQuestion) => {
     if (!canWrite) return;
     if (questions.length <= 1) {
@@ -687,6 +711,7 @@ export function PortalRegistrationFieldsManager() {
     options: string[] | null;
     displayAsDropdown: boolean;
     allowOtherInput: boolean;
+    useVnAddressCombobox: boolean;
   }) => {
     const isChoiceSimple =
       draftField.simpleType === "single_choice" || draftField.simpleType === "multiple_choice";
@@ -751,6 +776,15 @@ export function PortalRegistrationFieldsManager() {
       setChoiceOtherEnabled((prev) => {
         const next = { ...prev };
         if (isChoiceSimple && draftField.allowOtherInput) {
+          next[finalId] = true;
+        } else {
+          delete next[finalId];
+        }
+        return next;
+      });
+      setAddressFieldEnabled((prev) => {
+        const next = { ...prev };
+        if (draftField.simpleType === "text" && draftField.useVnAddressCombobox) {
           next[finalId] = true;
         } else {
           delete next[finalId];
@@ -963,6 +997,7 @@ export function PortalRegistrationFieldsManager() {
 
     const validQuestionIds = new Set(questions.map((q) => q.id));
     const choiceIds = new Set(questions.filter((q) => q.type === "choice").map((q) => q.id));
+    const textIds = new Set(questions.filter((q) => q.type === "text").map((q) => q.id));
     const singleChoiceIds = new Set(
       questions
         .filter((q) => q.type === "choice" && !q.allow_multiple)
@@ -980,6 +1015,12 @@ export function PortalRegistrationFieldsManager() {
         cleanedChoiceOther[qId] = true;
       }
     }
+    const cleanedAddressFields: Record<string, boolean> = {};
+    for (const [qId, enabled] of Object.entries(addressFieldEnabled)) {
+      if (enabled && textIds.has(qId)) {
+        cleanedAddressFields[qId] = true;
+      }
+    }
     const baseTheme: CheckinTheme = { ...(loadedSurvey.checkin_theme ?? {}) };
     if (Object.keys(cleanedChoiceStyles).length > 0) {
       baseTheme.choiceDisplayStyles = cleanedChoiceStyles;
@@ -990,6 +1031,11 @@ export function PortalRegistrationFieldsManager() {
       baseTheme.choiceOtherEnabled = cleanedChoiceOther;
     } else {
       delete baseTheme.choiceOtherEnabled;
+    }
+    if (Object.keys(cleanedAddressFields).length > 0) {
+      baseTheme.addressFieldEnabled = cleanedAddressFields;
+    } else {
+      delete baseTheme.addressFieldEnabled;
     }
     if (duplicateCheck) {
       baseTheme.duplicateCheck = {
@@ -2197,6 +2243,27 @@ export function PortalRegistrationFieldsManager() {
                             + Khác tự nhập
                           </button>
                         ) : null}
+                        {question.type === "text" && inferSimpleFieldType(question) === "text" ? (
+                          <button
+                            type="button"
+                            disabled={!canWrite}
+                            aria-pressed={Boolean(addressFieldEnabled[question.id])}
+                            onClick={() => handleToggleAddressField(question.id)}
+                            title={
+                              addressFieldEnabled[question.id]
+                                ? "Đang bật bộ chọn Địa chỉ VN sau sáp nhập (34 Tỉnh/TP → Phường/Xã + Số nhà) — bấm để tắt"
+                                : "Bấm để chuyển thành bộ chọn Địa chỉ VN sau sáp nhập (Combobox tìm không dấu)"
+                            }
+                            className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                              addressFieldEnabled[question.id]
+                                ? "border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100"
+                                : "border-slate-200 bg-slate-50 text-slate-500 hover:border-teal-300 hover:text-teal-700"
+                            }`}
+                          >
+                            <MapPin className="h-3 w-3" />
+                            {addressFieldEnabled[question.id] ? "Địa chỉ 2 cấp" : "Ô chữ"}
+                          </button>
+                        ) : null}
                       </div>
                     </td>
 
@@ -2300,6 +2367,7 @@ export function PortalRegistrationFieldsManager() {
             editingQuestion && choiceDisplayStyles[editingQuestion.id] === "dropdown",
           )}
           initialAllowOther={Boolean(editingQuestion && choiceOtherEnabled[editingQuestion.id])}
+          initialUseVnAddress={Boolean(editingQuestion && addressFieldEnabled[editingQuestion.id])}
           onClose={() => {
             setModalOpen(false);
             setEditingQuestion(null);
@@ -2315,12 +2383,14 @@ function SimpleFieldModal({
   question,
   initialDropdown,
   initialAllowOther,
+  initialUseVnAddress,
   onClose,
   onSave,
 }: {
   question: LocalQuestion | null;
   initialDropdown: boolean;
   initialAllowOther: boolean;
+  initialUseVnAddress: boolean;
   onClose: () => void;
   onSave: (draft: {
     id?: string;
@@ -2331,6 +2401,7 @@ function SimpleFieldModal({
     options: string[] | null;
     displayAsDropdown: boolean;
     allowOtherInput: boolean;
+    useVnAddressCombobox: boolean;
   }) => void;
 }) {
   const inferred = question ? inferSimpleFieldType(question) : "text";
@@ -2342,6 +2413,7 @@ function SimpleFieldModal({
   const [optionsText, setOptionsText] = useState((question?.options ?? []).join("\n"));
   const [displayAsDropdown, setDisplayAsDropdown] = useState(initialDropdown);
   const [allowOtherInput, setAllowOtherInput] = useState(initialAllowOther);
+  const [useVnAddressCombobox, setUseVnAddressCombobox] = useState(initialUseVnAddress);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const needsOptions =
@@ -2377,6 +2449,7 @@ function SimpleFieldModal({
       options: parsedOptions,
       displayAsDropdown: !isAdvancedReadonlyType && simpleType === "single_choice" && displayAsDropdown,
       allowOtherInput: needsOptions && allowOtherInput,
+      useVnAddressCombobox: !isAdvancedReadonlyType && simpleType === "text" && useVnAddressCombobox,
     });
   };
 
@@ -2508,6 +2581,25 @@ function SimpleFieldModal({
                 </span>
               </label>
             </div>
+          ) : null}
+
+          {!isAdvancedReadonlyType && simpleType === "text" ? (
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-teal-200 bg-teal-50/60 px-3.5 py-2.5">
+              <input
+                type="checkbox"
+                checked={useVnAddressCombobox}
+                onChange={(e) => setUseVnAddressCombobox(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded accent-teal-700"
+              />
+              <span>
+                <span className="block text-xs font-bold text-slate-900">
+                  Bộ chọn Địa chỉ VN sau sáp nhập (34 Tỉnh/TP → Phường/Xã)
+                </span>
+                <span className="block text-[11px] text-slate-600">
+                  Combobox gõ lọc không dấu (ghim 5 TP lớn), khóa Phường/Xã khi chưa chọn Tỉnh và tự chuyển con trỏ sang ô số nhà.
+                </span>
+              </span>
+            </label>
           ) : null}
 
           <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5">

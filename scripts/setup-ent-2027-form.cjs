@@ -449,6 +449,9 @@ async function main() {
     choiceOtherEnabled: {
       [DETERMINISTIC_IDS.titleRole]: true,
     },
+    addressFieldEnabled: {
+      [DETERMINISTIC_IDS.mailingAddress]: true,
+    },
   };
 
   const nextHsccConfig = mergeHsccConfig(eventRow.hscc_config);
@@ -596,6 +599,7 @@ async function main() {
   console.log("DuplicateCheck:", JSON.stringify(verifySurvey.checkin_theme?.duplicateCheck));
   console.log("ChoiceDisplayStyles:", JSON.stringify(verifySurvey.checkin_theme?.choiceDisplayStyles));
   console.log("ChoiceOtherEnabled:", JSON.stringify(verifySurvey.checkin_theme?.choiceOtherEnabled));
+  console.log("AddressFieldEnabled:", JSON.stringify(verifySurvey.checkin_theme?.addressFieldEnabled));
   console.log("Questions count:", verifyQuestions.length, "| Existing survey_responses intact:", respCount);
   console.log("Event:", JSON.stringify(verifyEvent));
 }

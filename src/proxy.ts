@@ -113,6 +113,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon\\.ico|icon\\.png|apple-icon\\.png|robots\\.txt|sitemap\\.xml|fonts/|hscc/|models/|landing/|games/|prize-draw/|.*\\.(?:svg|png|jpg|jpeg|webp|gif|ico|css|js|mjs|woff2?|ttf|otf|mp4|webm|mp3)$).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|icon\\.png|apple-icon\\.png|robots\\.txt|sitemap\\.xml|data/|fonts/|hscc/|models/|landing/|games/|prize-draw/|.*\\.(?:svg|png|jpg|jpeg|webp|gif|ico|css|js|mjs|woff2?|ttf|otf|mp4|webm|mp3)$).*)",
   ],
 };

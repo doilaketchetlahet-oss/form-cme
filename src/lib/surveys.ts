@@ -127,6 +127,8 @@ export interface CheckinTheme {
   choiceDisplayStyles?: Record<string, ChoiceDisplayStyle> | null;
   /** Per-question toggle enabling inline custom text input when the last option ("Khác") is selected. */
   choiceOtherEnabled?: Record<string, boolean> | null;
+  /** Per-question toggle upgrading a text field into Vietnam 2-tier post-merger address combobox (Province -> Ward + Street). */
+  addressFieldEnabled?: Record<string, boolean> | null;
   description?: string | null;
 }
 

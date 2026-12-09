@@ -22,7 +22,13 @@ import {
   type Survey,
   type SurveyQuestion,
 } from "@/lib/surveys";
-import { VIETNAM_PROVINCES as PROVINCES } from "@/lib/provinces";
+import {
+  isVnAddressComplete,
+  parseVnAddress,
+  VIETNAM_PROVINCE_LIST,
+} from "@/lib/provinces";
+import { SearchableCombobox } from "@/components/survey/SearchableCombobox";
+import { VnAddressField } from "@/components/survey/VnAddressField";
 import { normalizeAnswer, normalizePhone } from "@/lib/normalize";
 import {
   buildDuplicateMessage,
@@ -378,6 +384,7 @@ export function PublicSurveyView({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showValidation, setShowValidation] = useState(false);
+  const [addressCompleteMap, setAddressCompleteMap] = useState<Record<string, boolean>>({});
   const [responseId, setResponseId] = useState<string | null>(null);
   const [isDuplicate, setIsDuplicate] = useState(false);
   const [duplicateKind, setDuplicateKind] = useState<"default" | "paid" | "free" | "pending">("default");
@@ -760,6 +767,13 @@ export function PublicSurveyView({
         if (a === undefined || a === "") return true;
         if (Array.isArray(a) && a.length === 0) return true;
         if (q.type === "phone" && typeof a === "string" && !VN_PHONE_RE.test(a)) return true;
+        if (q.type === "text" && survey?.checkin_theme?.addressFieldEnabled?.[q.id]) {
+          const tracked = addressCompleteMap[q.id];
+          if (tracked === false) return true;
+          if (tracked === undefined && !isVnAddressComplete(parseVnAddress(String(a ?? "")))) {
+            return true;
+          }
+        }
         if (
           q.type === "choice" &&
           isChoiceOtherEnabled(survey?.checkin_theme, q.id) &&
@@ -1717,7 +1731,11 @@ export function PublicSurveyView({
               {isInvalid && (
                 <div className="flex items-center gap-1.5 mb-3 text-red-500">
                   <AlertCircle size={13} />
-                  <span className="text-xs font-medium">Vui lòng trả lời câu hỏi này</span>
+                  <span className="text-xs font-medium">
+                    {q.type === "text" && survey?.checkin_theme?.addressFieldEnabled?.[q.id]
+                      ? "Vui lòng chọn đủ Tỉnh/Thành phố, Phường/Xã và nhập địa chỉ cụ thể"
+                      : "Vui lòng trả lời câu hỏi này"}
+                  </span>
                 </div>
               )}
 
@@ -2426,34 +2444,52 @@ export function PublicSurveyView({
                 );
               })()}
 
-              {/* Text — single line */}
+              {/* Text — single line (or Vietnam 2-tier post-merger address selector) */}
               {q.type === "text" && (
-                <div>
-                  <input
-                    type="text"
+                survey?.checkin_theme?.addressFieldEnabled?.[q.id] ? (
+                  <VnAddressField
+                    questionId={q.id}
                     value={(answers[q.id] as string) ?? ""}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      setAnswer(q.id, nextVal);
-                      if (duplicateCheckMap.has(q.id)) {
-                        scheduleDuplicateCheck(q.id, nextVal);
-                      }
+                    required={q.required}
+                    showValidation={showValidation}
+                    isDark={isDark}
+                    accentColor={accent}
+                    inputSurfaceStyle={inputSurfaceStyle}
+                    onChange={(formatted, complete) => {
+                      setAnswer(q.id, formatted);
+                      setAddressCompleteMap((prev) =>
+                        prev[q.id] === complete ? prev : { ...prev, [q.id]: complete },
+                      );
                     }}
-                    onBlur={(e) => {
-                      if (duplicateCheckMap.has(q.id)) {
-                        scheduleDuplicateCheck(q.id, e.target.value, { immediate: true });
-                      }
-                    }}
-                    placeholder="Nhập câu trả lời..."
-                    style={
-                      isBlockingDuplicate
-                        ? { ...inputSurfaceStyle, borderColor: "#ef4444" }
-                        : inputSurfaceStyle
-                    }
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 transition-all"
                   />
-                  {renderDuplicateFeedback(q)}
-                </div>
+                ) : (
+                  <div>
+                    <input
+                      type="text"
+                      value={(answers[q.id] as string) ?? ""}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        setAnswer(q.id, nextVal);
+                        if (duplicateCheckMap.has(q.id)) {
+                          scheduleDuplicateCheck(q.id, nextVal);
+                        }
+                      }}
+                      onBlur={(e) => {
+                        if (duplicateCheckMap.has(q.id)) {
+                          scheduleDuplicateCheck(q.id, e.target.value, { immediate: true });
+                        }
+                      }}
+                      placeholder="Nhập câu trả lời..."
+                      style={
+                        isBlockingDuplicate
+                          ? { ...inputSurfaceStyle, borderColor: "#ef4444" }
+                          : inputSurfaceStyle
+                      }
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 transition-all"
+                    />
+                    {renderDuplicateFeedback(q)}
+                  </div>
+                )
               )}
 
               {/* Paragraph — multi line */}
@@ -2522,21 +2558,26 @@ export function PublicSurveyView({
                 />
               )}
 
-              {/* Province */}
+              {/* Province (searchable combobox with 34 post-merger provinces/cities, top 5 pinned) */}
               {q.type === "province" && (
-                <select
+                <SearchableCombobox
                   value={(answers[q.id] as string) ?? ""}
-                  onChange={(e) => setAnswer(q.id, e.target.value)}
-                  style={inputSurfaceStyle}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 appearance-none transition-all"
-                >
-                  <option value="">Chọn tỉnh thành...</option>
-                  {PROVINCES.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
+                  options={VIETNAM_PROVINCE_LIST.map((p) => ({
+                    value: p.name,
+                    label: p.name,
+                    hint: p.mergedFrom,
+                    aliases: p.aliases,
+                    group: p.pinned ? "pinned" : "regular",
+                  }))}
+                  onChange={(val) => setAnswer(q.id, val)}
+                  placeholder="Chọn Tỉnh / Thành phố..."
+                  searchPlaceholder="Gõ tên tỉnh, TP hoặc viết tắt (VD: hcm, hn, da nang)..."
+                  ariaLabel={q.text}
+                  isDark={isDark}
+                  accentColor={accent}
+                  invalid={isInvalid}
+                  testId={`${q.id}-province-only`}
+                />
               )}
 
               {/* File upload (dynamically loaded) */}

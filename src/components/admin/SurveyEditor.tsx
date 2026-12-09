@@ -816,25 +816,40 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
         cleanedChoiceStyles[qId] = "dropdown";
       }
     }
+    const textIds = new Set(
+      questions
+        .filter((q) => q.id && q.type === "text")
+        .map((q) => q.id as string),
+    );
     const cleanedChoiceOther: Record<string, boolean> = {};
     for (const [qId, enabled] of Object.entries(theme.choiceOtherEnabled ?? {})) {
       if (enabled && choiceIds.has(qId)) {
         cleanedChoiceOther[qId] = true;
       }
     }
+    const cleanedAddressFields: Record<string, boolean> = {};
+    for (const [qId, enabled] of Object.entries(theme.addressFieldEnabled ?? {})) {
+      if (enabled && textIds.has(qId)) {
+        cleanedAddressFields[qId] = true;
+      }
+    }
     const hasChoiceStyles = Object.keys(cleanedChoiceStyles).length > 0;
     const hasChoiceOther = Object.keys(cleanedChoiceOther).length > 0;
+    const hasAddressFields = Object.keys(cleanedAddressFields).length > 0;
     const {
       choiceDisplayStyles: _ignoredChoiceStyles,
       choiceOtherEnabled: _ignoredChoiceOther,
+      addressFieldEnabled: _ignoredAddressFields,
       ...themeWithoutChoiceMeta
     } = theme;
     void _ignoredChoiceStyles;
     void _ignoredChoiceOther;
+    void _ignoredAddressFields;
     const cleanedTheme: CheckinTheme = {
       ...themeWithoutChoiceMeta,
       ...(hasChoiceStyles ? { choiceDisplayStyles: cleanedChoiceStyles } : {}),
       ...(hasChoiceOther ? { choiceOtherEnabled: cleanedChoiceOther } : {}),
+      ...(hasAddressFields ? { addressFieldEnabled: cleanedAddressFields } : {}),
       ...(theme.duplicateCheck
         ? {
             duplicateCheck: {
@@ -850,10 +865,11 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
       ? Object.values(cleanedTheme).some((v) => v !== undefined && v !== null && v !== "")
         ? cleanedTheme
         : null
-      : hasChoiceStyles || hasChoiceOther
+      : hasChoiceStyles || hasChoiceOther || hasAddressFields
         ? {
             ...(hasChoiceStyles ? { choiceDisplayStyles: cleanedChoiceStyles } : {}),
             ...(hasChoiceOther ? { choiceOtherEnabled: cleanedChoiceOther } : {}),
+            ...(hasAddressFields ? { addressFieldEnabled: cleanedAddressFields } : {}),
           }
         : null;
     onSave({
@@ -2102,6 +2118,27 @@ className="admin-field w-full rounded-xl px-4 py-2.5 text-sm admin-placeholder f
                       };
                     });
                   }}
+                  isAddressFieldEnabled={Boolean(
+                    q.id && q.type === "text" && theme.addressFieldEnabled?.[q.id],
+                  )}
+                  onToggleAddressField={() => {
+                    if (!q.id || q.type !== "text") return;
+                    const qId = q.id;
+                    setTheme((prev) => {
+                      const nextMap: Record<string, boolean> = {
+                        ...(prev.addressFieldEnabled ?? {}),
+                      };
+                      if (nextMap[qId]) {
+                        delete nextMap[qId];
+                      } else {
+                        nextMap[qId] = true;
+                      }
+                      return {
+                        ...prev,
+                        addressFieldEnabled: Object.keys(nextMap).length > 0 ? nextMap : undefined,
+                      };
+                    });
+                  }}
                 />
               ))}
             </div>
@@ -2432,6 +2469,8 @@ function DraftItem({
   onToggleChoiceDropdown,
   isChoiceOtherEnabled,
   onToggleChoiceOther,
+  isAddressFieldEnabled,
+  onToggleAddressField,
   elementRef,
 }: {
   question: DraftQuestion;
@@ -2452,6 +2491,8 @@ function DraftItem({
   onToggleChoiceDropdown: () => void;
   isChoiceOtherEnabled: boolean;
   onToggleChoiceOther: () => void;
+  isAddressFieldEnabled: boolean;
+  onToggleAddressField: () => void;
   elementRef: (element: HTMLDivElement | null) => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: q._key });
@@ -2539,6 +2580,29 @@ function DraftItem({
                 <Pencil size={9} />
                 Khác: tự nhập
               </span>
+            )}
+            {q.type === "text" && (
+              <button
+                type="button"
+                aria-pressed={isAddressFieldEnabled}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleAddressField();
+                }}
+                title={
+                  isAddressFieldEnabled
+                    ? "Đang bật bộ chọn Địa chỉ VN sau sáp nhập (34 Tỉnh/TP → Phường/Xã + Số nhà) — bấm để đổi về ô chữ thường"
+                    : "Bấm để bật bộ chọn Địa chỉ VN sau sáp nhập (Combobox tìm không dấu)"
+                }
+                className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                  isAddressFieldEnabled
+                    ? "border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100"
+                    : "border-slate-200 bg-slate-50 text-slate-500 hover:border-teal-300 hover:text-teal-700"
+                }`}
+              >
+                <MapPin size={10} />
+                {isAddressFieldEnabled ? "Địa chỉ 2 cấp" : "Ô chữ"}
+              </button>
             )}
             {q.required && <span className="text-[10px] text-red-400">*</span>}
             {showDuplicateCheck && (
@@ -2655,6 +2719,38 @@ function DraftItem({
                     rows={2}
                     className="admin-field w-full rounded-lg px-3 py-2 text-sm admin-placeholder focus:outline-none resize-none"
                   />
+
+                  {/* Vietnam post-merger 2-tier address combobox toggle (for text fields) */}
+                  {q.type === "text" && (
+                    <div
+                      onClick={onToggleAddressField}
+                      className="flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-all"
+                      style={{
+                        background: isAddressFieldEnabled ? "rgba(20,184,166,0.08)" : "rgba(255,255,255,0.02)",
+                        border: `1px solid ${isAddressFieldEnabled ? "rgba(20,184,166,0.35)" : "rgba(255,255,255,0.06)"}`,
+                      }}
+                    >
+                      <MapPin size={14} className={isAddressFieldEnabled ? "text-teal-500" : "text-slate-500"} />
+                      <div className="flex-1">
+                        <div className="text-xs font-medium text-white">
+                          Bộ chọn Địa chỉ VN sau sáp nhập (34 Tỉnh/TP → Phường/Xã)
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          Combobox gõ lọc không dấu (ghim 5 TP lớn), chọn Tỉnh/TP → Phường/Xã → tự focus ô số nhà
+                        </div>
+                      </div>
+                      <div
+                        className="relative w-9 h-5 rounded-full transition-colors flex-shrink-0"
+                        style={{ background: isAddressFieldEnabled ? "#14b8a6" : "rgba(255,255,255,0.1)" }}
+                      >
+                        <motion.div
+                          animate={{ x: isAddressFieldEnabled ? 18 : 2 }}
+                          transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                          className="absolute top-0.5 w-4 h-4 rounded-full bg-white"
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   {/* NPS config: labels + max value */}
                   {q.type === "nps" && (
