@@ -7,6 +7,7 @@ export type PaymentStatus = "not_required" | "pending" | "paid" | "cancelled" | 
 
 export type PaymentMethod = "payos" | "bank_transfer";
 export type TierDisplayStyle = "cards" | "dropdown";
+export type ChoiceDisplayStyle = "list" | "dropdown";
 
 export interface BankTransferInfo {
   /** 6-digit Napas247 VietQR BIN (e.g. "970415" for VietinBank). */
@@ -122,6 +123,8 @@ export interface CheckinTheme {
   sessionsEnabled?: boolean;
   sessionConfig?: CheckinSessionConfig | null;
   duplicateCheck?: DuplicateCheckConfig | null;
+  /** Per-question display style for single-choice questions ("list" | "dropdown"). */
+  choiceDisplayStyles?: Record<string, ChoiceDisplayStyle> | null;
   description?: string | null;
 }
 

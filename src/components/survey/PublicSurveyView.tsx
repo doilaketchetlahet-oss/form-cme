@@ -1769,14 +1769,21 @@ export function PublicSurveyView({
                     )
                   : [];
                 const anyEarlyBirdDiff = optionTiers.some((t) => t?.hasEarlyBirdDiff);
+                const choiceStyleFromTheme = survey?.checkin_theme?.choiceDisplayStyles?.[q.id];
                 const useTierDropdown = Boolean(
                   isTierQuestion &&
                     !q.allow_multiple &&
-                    paymentState?.config.tierDisplayStyle === "dropdown",
+                    (paymentState?.config.tierDisplayStyle === "dropdown" ||
+                      choiceStyleFromTheme === "dropdown"),
+                );
+                const useChoiceDropdown = Boolean(
+                  !isTierQuestion &&
+                    !q.allow_multiple &&
+                    choiceStyleFromTheme === "dropdown",
                 );
                 const rawSelected = answers[q.id];
                 const singleSelected = Array.isArray(rawSelected) ? rawSelected[0] : rawSelected;
-                const selectedTierIdx =
+                const selectedChoiceIdx =
                   singleSelected !== undefined &&
                   singleSelected !== null &&
                   singleSelected !== "" &&
@@ -1785,13 +1792,14 @@ export function PublicSurveyView({
                   Number(singleSelected) < (q.options?.length ?? 0)
                     ? Number(singleSelected)
                     : null;
+                const selectedTierIdx = selectedChoiceIdx;
                 const selectedDropdownTierInfo =
                   useTierDropdown && selectedTierIdx !== null
                     ? optionTiers[selectedTierIdx] ?? null
                     : null;
                 const selectedDropdownColor =
-                  selectedTierIdx !== null
-                    ? CHOICE_COLORS[selectedTierIdx % CHOICE_COLORS.length]
+                  selectedChoiceIdx !== null
+                    ? CHOICE_COLORS[selectedChoiceIdx % CHOICE_COLORS.length]
                     : accent;
 
                 return (
@@ -2062,6 +2070,38 @@ export function PublicSurveyView({
                           </div>
                         )}
                       </div>
+                    ) : useChoiceDropdown ? (
+                      <select
+                        aria-label={q.text}
+                        data-choice-dropdown={q.id}
+                        value={selectedChoiceIdx !== null ? String(selectedChoiceIdx) : ""}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          if (nextVal === "") {
+                            clearAnswer(q.id);
+                          } else {
+                            setAnswer(q.id, Number(nextVal));
+                          }
+                        }}
+                        style={{
+                          ...inputSurfaceStyle,
+                          colorScheme: isDark ? "dark" : "light",
+                          borderColor:
+                            selectedChoiceIdx !== null
+                              ? selectedDropdownColor
+                              : isDark
+                                ? "rgba(148, 163, 184, 0.35)"
+                                : "#cbd5e1",
+                        }}
+                        className="w-full min-w-0 cursor-pointer rounded-xl border bg-slate-50 px-3.5 py-3 text-sm font-medium text-slate-800 transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                      >
+                        <option value="">-- Chọn một đáp án --</option>
+                        {(q.options ?? []).map((opt, oi) => (
+                          <option key={oi} value={String(oi)}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
                     ) : (
                     (q.options ?? []).map((opt, oi) => {
                       const val = answers[q.id];

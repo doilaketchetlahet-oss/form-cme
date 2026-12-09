@@ -7,6 +7,7 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
   Clock,
   CreditCard,
   Edit3,
@@ -29,6 +30,7 @@ import type { HsccPortalAdminPayload } from "@/lib/hscc";
 import type {
   BankTransferInfo,
   CheckinTheme,
+  ChoiceDisplayStyle,
   DuplicateCheckConfig,
   PaymentConfig,
   PaymentMethod,
@@ -331,6 +333,7 @@ export function PortalRegistrationFieldsManager() {
   const [isClosed, setIsClosed] = useState(false);
   const [questions, setQuestions] = useState<LocalQuestion[]>([]);
   const [duplicateCheck, setDuplicateCheck] = useState<DuplicateCheckConfig | null>(null);
+  const [choiceDisplayStyles, setChoiceDisplayStyles] = useState<Record<string, ChoiceDisplayStyle>>({});
   const [payment, setPayment] = useState<PaymentDraft>({
     enabled: false,
     paymentMethod: "payos",
@@ -393,6 +396,14 @@ export function PortalRegistrationFieldsManager() {
       setIsClosed(Boolean(survey.is_closed));
       setQuestions(normalizedQs);
       setDuplicateCheck(survey.checkin_theme?.duplicateCheck ?? null);
+      const rawChoiceStyles = survey.checkin_theme?.choiceDisplayStyles;
+      const hydratedStyles: Record<string, ChoiceDisplayStyle> = {};
+      if (rawChoiceStyles && typeof rawChoiceStyles === "object") {
+        for (const [k, v] of Object.entries(rawChoiceStyles)) {
+          if (v === "dropdown") hydratedStyles[k] = "dropdown";
+        }
+      }
+      setChoiceDisplayStyles(hydratedStyles);
       setPayment(
         buildPaymentDraft(
           survey.payment_config,
@@ -587,6 +598,20 @@ export function PortalRegistrationFieldsManager() {
     setDirty(true);
   };
 
+  const handleToggleChoiceDropdown = (id: string) => {
+    if (!canWrite) return;
+    setChoiceDisplayStyles((prev) => {
+      const next = { ...prev };
+      if (next[id] === "dropdown") {
+        delete next[id];
+      } else {
+        next[id] = "dropdown";
+      }
+      return next;
+    });
+    setDirty(true);
+  };
+
   const handleDeleteQuestion = async (question: LocalQuestion) => {
     if (!canWrite) return;
     if (questions.length <= 1) {
@@ -625,7 +650,9 @@ export function PortalRegistrationFieldsManager() {
     preserveAdvancedType?: SurveyQuestionType;
     required: boolean;
     options: string[] | null;
+    displayAsDropdown: boolean;
   }) => {
+    let targetId = draftField.id;
     if (draftField.id) {
       setQuestions((prev) =>
         prev.map((q) => {
@@ -650,8 +677,9 @@ export function PortalRegistrationFieldsManager() {
       );
     } else {
       const mapped = mapSimpleTypeToDb(draftField.simpleType ?? "text");
+      targetId = generateQuestionUuid();
       const created: LocalQuestion = {
-        id: generateQuestionUuid(),
+        id: targetId,
         position: questions.length,
         type: mapped.type,
         text: draftField.label,
@@ -662,6 +690,19 @@ export function PortalRegistrationFieldsManager() {
         is_hall_selector: false,
       };
       setQuestions((prev) => [...prev, created]);
+    }
+    if (targetId) {
+      const finalId = targetId;
+      const isSingleChoice = draftField.simpleType === "single_choice";
+      setChoiceDisplayStyles((prev) => {
+        const next = { ...prev };
+        if (isSingleChoice && draftField.displayAsDropdown) {
+          next[finalId] = "dropdown";
+        } else {
+          delete next[finalId];
+        }
+        return next;
+      });
     }
     setDirty(true);
     setModalOpen(false);
@@ -867,19 +908,35 @@ export function PortalRegistrationFieldsManager() {
     }));
 
     const validQuestionIds = new Set(questions.map((q) => q.id));
-    const nextCheckinTheme: CheckinTheme | null = duplicateCheck
-      ? {
-          ...(loadedSurvey.checkin_theme ?? {}),
-          duplicateCheck: {
-            enabled: duplicateCheck.enabled !== false,
-            autoDetectEmailPhone: duplicateCheck.autoDetectEmailPhone !== false,
-            questionIds: (duplicateCheck.questionIds ?? []).filter((id) => validQuestionIds.has(id)),
-            excludedQuestionIds: (duplicateCheck.excludedQuestionIds ?? []).filter((id) =>
-              validQuestionIds.has(id),
-            ),
-          },
-        }
-      : loadedSurvey.checkin_theme ?? null;
+    const singleChoiceIds = new Set(
+      questions
+        .filter((q) => q.type === "choice" && !q.allow_multiple)
+        .map((q) => q.id),
+    );
+    const cleanedChoiceStyles: Record<string, ChoiceDisplayStyle> = {};
+    for (const [qId, styleVal] of Object.entries(choiceDisplayStyles)) {
+      if (styleVal === "dropdown" && singleChoiceIds.has(qId)) {
+        cleanedChoiceStyles[qId] = "dropdown";
+      }
+    }
+    const baseTheme: CheckinTheme = { ...(loadedSurvey.checkin_theme ?? {}) };
+    if (Object.keys(cleanedChoiceStyles).length > 0) {
+      baseTheme.choiceDisplayStyles = cleanedChoiceStyles;
+    } else {
+      delete baseTheme.choiceDisplayStyles;
+    }
+    if (duplicateCheck) {
+      baseTheme.duplicateCheck = {
+        enabled: duplicateCheck.enabled !== false,
+        autoDetectEmailPhone: duplicateCheck.autoDetectEmailPhone !== false,
+        questionIds: (duplicateCheck.questionIds ?? []).filter((id) => validQuestionIds.has(id)),
+        excludedQuestionIds: (duplicateCheck.excludedQuestionIds ?? []).filter((id) =>
+          validQuestionIds.has(id),
+        ),
+      };
+    }
+    const nextCheckinTheme: CheckinTheme | null =
+      Object.keys(baseTheme).length > 0 ? baseTheme : null;
 
     const saveBody: RegistrationFormSave = {
       title: formTitle.trim(),
@@ -2031,7 +2088,30 @@ export function PortalRegistrationFieldsManager() {
                     </td>
 
                     <td className="px-4 py-3.5 text-xs font-semibold text-slate-700">
-                      {describeQuestionType(question)}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{describeQuestionType(question)}</span>
+                        {question.type === "choice" && !question.allow_multiple && !isTierDriver ? (
+                          <button
+                            type="button"
+                            disabled={!canWrite}
+                            aria-pressed={choiceDisplayStyles[question.id] === "dropdown"}
+                            onClick={() => handleToggleChoiceDropdown(question.id)}
+                            title={
+                              choiceDisplayStyles[question.id] === "dropdown"
+                                ? "Đang hiển thị dạng dropdown sổ xuống — bấm để chuyển về ô chọn"
+                                : "Bấm để chuyển câu hỏi này thành dropdown sổ xuống"
+                            }
+                            className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                              choiceDisplayStyles[question.id] === "dropdown"
+                                ? "border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100"
+                                : "border-slate-200 bg-slate-50 text-slate-500 hover:border-sky-300 hover:text-sky-700"
+                            }`}
+                          >
+                            <ChevronDown className="h-3 w-3" />
+                            {choiceDisplayStyles[question.id] === "dropdown" ? "Dropdown" : "Ô chọn"}
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
 
                     <td className="px-4 py-3.5">
@@ -2130,6 +2210,9 @@ export function PortalRegistrationFieldsManager() {
       {modalOpen ? (
         <SimpleFieldModal
           question={editingQuestion}
+          initialDropdown={Boolean(
+            editingQuestion && choiceDisplayStyles[editingQuestion.id] === "dropdown",
+          )}
           onClose={() => {
             setModalOpen(false);
             setEditingQuestion(null);
@@ -2143,10 +2226,12 @@ export function PortalRegistrationFieldsManager() {
 
 function SimpleFieldModal({
   question,
+  initialDropdown,
   onClose,
   onSave,
 }: {
   question: LocalQuestion | null;
+  initialDropdown: boolean;
   onClose: () => void;
   onSave: (draft: {
     id?: string;
@@ -2155,6 +2240,7 @@ function SimpleFieldModal({
     preserveAdvancedType?: SurveyQuestionType;
     required: boolean;
     options: string[] | null;
+    displayAsDropdown: boolean;
   }) => void;
 }) {
   const inferred = question ? inferSimpleFieldType(question) : "text";
@@ -2164,6 +2250,7 @@ function SimpleFieldModal({
   const [simpleType, setSimpleType] = useState<SimpleFieldType>(inferred ?? "text");
   const [required, setRequired] = useState(question ? question.required : true);
   const [optionsText, setOptionsText] = useState((question?.options ?? []).join("\n"));
+  const [displayAsDropdown, setDisplayAsDropdown] = useState(initialDropdown);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const needsOptions =
@@ -2197,6 +2284,7 @@ function SimpleFieldModal({
       preserveAdvancedType: isAdvancedReadonlyType ? question?.type : undefined,
       required,
       options: parsedOptions,
+      displayAsDropdown: !isAdvancedReadonlyType && simpleType === "single_choice" && displayAsDropdown,
     });
   };
 
@@ -2278,18 +2366,39 @@ function SimpleFieldModal({
           )}
 
           {needsOptions ? (
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-bold text-slate-800">
-                Danh sách lựa chọn (mỗi dòng 1 lựa chọn)
-              </span>
-              <textarea
-                rows={5}
-                value={optionsText}
-                onChange={(e) => setOptionsText(e.target.value)}
-                placeholder={"Bác sĩ\nĐiều dưỡng\nDược sĩ\nKhác"}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm leading-6 text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
-              />
-            </label>
+            <div className="space-y-3">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-bold text-slate-800">
+                  Danh sách lựa chọn (mỗi dòng 1 lựa chọn)
+                </span>
+                <textarea
+                  rows={5}
+                  value={optionsText}
+                  onChange={(e) => setOptionsText(e.target.value)}
+                  placeholder={"Bác sĩ\nĐiều dưỡng\nDược sĩ\nKhác"}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm leading-6 text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                />
+              </label>
+
+              {simpleType === "single_choice" ? (
+                <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-sky-200 bg-sky-50/60 px-3.5 py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={displayAsDropdown}
+                    onChange={(e) => setDisplayAsDropdown(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded accent-sky-700"
+                  />
+                  <span>
+                    <span className="block text-xs font-bold text-slate-900">
+                      Hiển thị dạng dropdown (sổ xuống)
+                    </span>
+                    <span className="block text-[11px] text-slate-600">
+                      Hiển thị gọn gàng dạng menu thả xuống thay vì liệt kê từng ô chọn.
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+            </div>
           ) : null}
 
           <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5">

@@ -9,7 +9,7 @@ import {
   X, Plus, Trash2, Star, BarChart3, AlignLeft, Hash,
   GripVertical, ChevronDown, Phone, Calendar, MapPin, ListChecks, Type, ImageIcon, Upload, Minus, Pencil, Copy, ShieldCheck, Trophy, CreditCard, Mail, ArrowRight, Landmark, Clock, Sparkles,
 } from "lucide-react";
-import type { Survey, SurveyFormType, SurveyQuestion, SurveyQuestionType, SurveyQuestionUpsert, CheckinTheme, ScoringConfig, PaymentConfig, PaymentMethod, TierDisplayStyle, BankTransferInfo, DuplicateCheckConfig } from "@/lib/surveys";
+import type { Survey, SurveyFormType, SurveyQuestion, SurveyQuestionType, SurveyQuestionUpsert, CheckinTheme, ScoringConfig, PaymentConfig, PaymentMethod, TierDisplayStyle, ChoiceDisplayStyle, BankTransferInfo, DuplicateCheckConfig } from "@/lib/surveys";
 import Link from "next/link";
 import { ThemeImageUpload } from "./ThemeImageUpload";
 import { QRCodeView } from "@/components/ui/QRCodeView";
@@ -799,8 +799,23 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
       is_hall_selector: isCheckinEnabled ? q.is_hall_selector ?? false : false,
     }));
     const validQuestionIds = new Set(questions.map((q) => q.id).filter(Boolean) as string[]);
+    const singleChoiceIds = new Set(
+      questions
+        .filter((q) => q.id && q.type === "choice" && !q.allow_multiple)
+        .map((q) => q.id as string),
+    );
+    const cleanedChoiceStyles: Record<string, ChoiceDisplayStyle> = {};
+    for (const [qId, styleVal] of Object.entries(theme.choiceDisplayStyles ?? {})) {
+      if (styleVal === "dropdown" && singleChoiceIds.has(qId)) {
+        cleanedChoiceStyles[qId] = "dropdown";
+      }
+    }
+    const hasChoiceStyles = Object.keys(cleanedChoiceStyles).length > 0;
+    const { choiceDisplayStyles: _ignoredChoiceStyles, ...themeWithoutChoiceStyles } = theme;
+    void _ignoredChoiceStyles;
     const cleanedTheme: CheckinTheme = {
-      ...theme,
+      ...themeWithoutChoiceStyles,
+      ...(hasChoiceStyles ? { choiceDisplayStyles: cleanedChoiceStyles } : {}),
       ...(theme.duplicateCheck
         ? {
             duplicateCheck: {
@@ -812,6 +827,13 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
           }
         : {}),
     };
+    const nextCheckinTheme = isCheckinEnabled
+      ? Object.values(cleanedTheme).some((v) => v !== undefined && v !== null && v !== "")
+        ? cleanedTheme
+        : null
+      : hasChoiceStyles
+        ? { choiceDisplayStyles: cleanedChoiceStyles }
+        : null;
     onSave({
       title: title.trim(),
       form_type: formType,
@@ -821,7 +843,7 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
       redirect_url: isCheckinEnabled ? redirectUrl.trim() || null : null,
       redirect_delay: Math.max(1, Math.min(30, redirectDelay)),
       checkin_pin: isCheckinEnabled ? checkinPin.trim() || null : null,
-      checkin_theme: isCheckinEnabled && Object.values(cleanedTheme).some((v) => v !== undefined && v !== null && v !== "") ? cleanedTheme : null,
+      checkin_theme: nextCheckinTheme,
       scoring_config: isScoringEnabled ? cleanScoringConfig(scoring, questions) : null,
       payment_config: isCheckinEnabled ? buildPaymentConfigFromDraft(paymentDraft, questions) : null,
       vip_checkin_enabled: isCheckinEnabled && questions.some((q) => q.type === "face_checkin"),
@@ -2005,6 +2027,30 @@ className="admin-field w-full rounded-xl px-4 py-2.5 text-sm admin-placeholder f
                     isAutoDetectedDuplicateQuestion({ type: q.type, text: q.text })
                   }
                   onToggleDuplicateCheck={() => handleToggleQuestionDuplicate(q)}
+                  isChoiceDropdown={Boolean(
+                    q.id &&
+                      q.type === "choice" &&
+                      !q.allow_multiple &&
+                      theme.choiceDisplayStyles?.[q.id] === "dropdown",
+                  )}
+                  onToggleChoiceDropdown={() => {
+                    if (!q.id || q.type !== "choice" || q.allow_multiple) return;
+                    const qId = q.id;
+                    setTheme((prev) => {
+                      const nextMap: Record<string, ChoiceDisplayStyle> = {
+                        ...(prev.choiceDisplayStyles ?? {}),
+                      };
+                      if (nextMap[qId] === "dropdown") {
+                        delete nextMap[qId];
+                      } else {
+                        nextMap[qId] = "dropdown";
+                      }
+                      return {
+                        ...prev,
+                        choiceDisplayStyles: Object.keys(nextMap).length > 0 ? nextMap : undefined,
+                      };
+                    });
+                  }}
                 />
               ))}
             </div>
@@ -2331,6 +2377,8 @@ function DraftItem({
   duplicateCheckActive,
   duplicateCheckAuto,
   onToggleDuplicateCheck,
+  isChoiceDropdown,
+  onToggleChoiceDropdown,
   elementRef,
 }: {
   question: DraftQuestion;
@@ -2347,6 +2395,8 @@ function DraftItem({
   duplicateCheckActive: boolean;
   duplicateCheckAuto: boolean;
   onToggleDuplicateCheck: () => void;
+  isChoiceDropdown: boolean;
+  onToggleChoiceDropdown: () => void;
   elementRef: (element: HTMLDivElement | null) => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: q._key });
@@ -2405,6 +2455,29 @@ function DraftItem({
               <span className="text-[10px] text-cyan-400 flex items-center gap-0.5">
                 <ListChecks size={10} /> Nhiều
               </span>
+            )}
+            {q.type === "choice" && !q.allow_multiple && (
+              <button
+                type="button"
+                aria-pressed={isChoiceDropdown}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleChoiceDropdown();
+                }}
+                title={
+                  isChoiceDropdown
+                    ? "Đang hiển thị dạng sổ xuống (Dropdown) — bấm để đổi sang danh sách ô chọn"
+                    : "Bấm để chuyển sang hiển thị dạng sổ xuống (Dropdown)"
+                }
+                className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                  isChoiceDropdown
+                    ? "border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100"
+                    : "border-slate-200 bg-slate-50 text-slate-500 hover:border-sky-300 hover:text-sky-700"
+                }`}
+              >
+                <ChevronDown size={10} />
+                {isChoiceDropdown ? "Dropdown" : "Ô chọn"}
+              </button>
             )}
             {q.required && <span className="text-[10px] text-red-400">*</span>}
             {showDuplicateCheck && (
@@ -2627,6 +2700,36 @@ function DraftItem({
                       />
                     </div>
                   </div>
+
+                  {/* Dropdown display style toggle (single choice only) */}
+                  {!q.allow_multiple && (
+                    <div
+                      onClick={onToggleChoiceDropdown}
+                      className="flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-all mt-2"
+                      style={{
+                        background: isChoiceDropdown ? "rgba(14,165,233,0.08)" : "rgba(255,255,255,0.02)",
+                        border: `1px solid ${isChoiceDropdown ? "rgba(14,165,233,0.35)" : "rgba(255,255,255,0.06)"}`,
+                      }}
+                    >
+                      <ChevronDown size={14} className={isChoiceDropdown ? "text-sky-500" : "text-slate-500"} />
+                      <div className="flex-1">
+                        <div className="text-xs font-medium text-white">Hiển thị dạng sổ xuống (Dropdown)</div>
+                        <div className="text-[10px] text-slate-500">
+                          Gọn gàng dạng danh sách thả xuống thay vì hiện từng ô chọn
+                        </div>
+                      </div>
+                      <div
+                        className="relative w-9 h-5 rounded-full transition-colors flex-shrink-0"
+                        style={{ background: isChoiceDropdown ? "#0ea5e9" : "rgba(255,255,255,0.1)" }}
+                      >
+                        <motion.div
+                          animate={{ x: isChoiceDropdown ? 18 : 2 }}
+                          transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                          className="absolute top-0.5 w-4 h-4 rounded-full bg-white"
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   {/* Hall selector toggle */}
                   {allowHallSelector && (

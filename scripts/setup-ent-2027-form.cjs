@@ -459,6 +459,10 @@ async function main() {
       autoDetectEmailPhone: true,
       questionIds: [PRESERVED_IDS.email, PRESERVED_IDS.phone],
     },
+    choiceDisplayStyles: {
+      [DETERMINISTIC_IDS.titleRole]: "dropdown",
+      [DETERMINISTIC_IDS.gender]: "dropdown",
+    },
   };
 
   const nextHsccConfig = mergeHsccConfig(eventRow.hscc_config);
@@ -604,6 +608,7 @@ async function main() {
     tierAfterDeadlineAmounts: verifySurvey.payment_config?.tierAfterDeadlineAmounts,
   }));
   console.log("DuplicateCheck:", JSON.stringify(verifySurvey.checkin_theme?.duplicateCheck));
+  console.log("ChoiceDisplayStyles:", JSON.stringify(verifySurvey.checkin_theme?.choiceDisplayStyles));
   console.log("Questions count:", verifyQuestions.length, "| Existing survey_responses intact:", respCount);
   console.log("Event:", JSON.stringify(verifyEvent));
 }
