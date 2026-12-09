@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CreditCard, RotateCcw, XCircle } from "lucide-react";
+import { SiteLegalFooter } from "@/components/legal/SiteLegalFooter";
 
 type PaymentCancelData = {
   ok: boolean;
@@ -77,9 +78,10 @@ function PaymentCancelContent() {
   const backLabel = resolvedSlug || isCustomDomainBrowser() ? "Quay lại trang sự kiện" : "Quay lại form";
 
   return (
-    <main className="min-h-dvh bg-slate-50 px-4 py-10">
-      <div className="mx-auto flex min-h-[calc(100dvh-5rem)] max-w-md items-center justify-center">
-        <section className="w-full rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+    <div className="flex min-h-dvh flex-col bg-slate-50">
+      <main className="flex flex-1 items-center justify-center px-4 py-10">
+        <div className="w-full max-w-md">
+          <section className="w-full rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm">
           <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50 text-red-600">
             <XCircle size={32} />
           </div>
@@ -108,20 +110,25 @@ function PaymentCancelContent() {
             {row?.eventName || row?.surveyTitle || "Form đăng ký"}
           </div>
         </section>
-      </div>
-    </main>
+        </div>
+      </main>
+      <SiteLegalFooter variant="subpage-light" />
+    </div>
   );
 }
 
 function PaymentCancelShell() {
   return (
-    <main className="min-h-dvh bg-slate-50 px-4 py-10">
-      <div className="mx-auto flex min-h-[calc(100dvh-5rem)] max-w-md items-center justify-center">
-        <section className="w-full rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-          <div className="mx-auto mb-5 h-16 w-16 animate-pulse rounded-2xl bg-slate-100" />
-          <h1 className="text-xl font-bold text-slate-900">Đang mở trạng thái thanh toán...</h1>
-        </section>
-      </div>
-    </main>
+    <div className="flex min-h-dvh flex-col bg-slate-50">
+      <main className="flex flex-1 items-center justify-center px-4 py-10">
+        <div className="w-full max-w-md">
+          <section className="w-full rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+            <div className="mx-auto mb-5 h-16 w-16 animate-pulse rounded-2xl bg-slate-100" />
+            <h1 className="text-xl font-bold text-slate-900">Đang mở trạng thái thanh toán...</h1>
+          </section>
+        </div>
+      </main>
+      <SiteLegalFooter variant="subpage-light" />
+    </div>
   );
 }

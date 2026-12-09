@@ -1,6 +1,7 @@
 "use client";
 
 import type { HsccEditableElementId, HsccSiteConfig } from "@/lib/hscc";
+import { SiteLegalFooter } from "@/components/legal/SiteLegalFooter";
 import { buildEditableProps } from "./edit-utils";
 
 export interface HsccSiteFooterProps {
@@ -45,6 +46,8 @@ export function HsccSiteFooter({
           ) : null}
         </div>
       </div>
+
+      <SiteLegalFooter variant="embedded-hscc" disableNavigation={editMode} />
     </footer>
   );
 }

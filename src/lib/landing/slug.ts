@@ -17,6 +17,7 @@ export const RESERVED_SLUGS = new Set<string>([
   "attendees",
   "face-checkin",
   "payment",
+  "chinh-sach",
   "prize-draw",
   "booth-draw",
   "booth-map",

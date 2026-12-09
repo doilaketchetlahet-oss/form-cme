@@ -17,6 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { QRCodeView } from "@/components/ui/QRCodeView";
+import { SiteLegalFooter } from "@/components/legal/SiteLegalFooter";
 import { buildPublicUrl } from "@/lib/site-url";
 import type { PublicCheckinPassPayload } from "@/app/api/public/checkin-pass/[id]/route";
 
@@ -142,8 +143,9 @@ export default function CheckinPage({ params }: { params: Promise<{ id: string }
 
   if (waitingPayment) {
     return (
-      <div className="min-h-dvh bg-gradient-to-b from-sky-50 to-white flex flex-col items-center justify-center px-4 py-8 text-center">
-        <div className="bg-white rounded-3xl shadow-lg border border-slate-100 p-6 sm:p-8 w-full max-w-sm animate-in fade-in zoom-in-95 duration-200">
+      <div className="min-h-dvh bg-gradient-to-b from-sky-50 to-white flex flex-col">
+        <div className="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center">
+          <div className="bg-white rounded-3xl shadow-lg border border-slate-100 p-6 sm:p-8 w-full max-w-sm animate-in fade-in zoom-in-95 duration-200">
           <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 mx-auto mb-4">
             <CreditCard size={30} />
           </div>
@@ -203,14 +205,17 @@ export default function CheckinPage({ params }: { params: Promise<{ id: string }
               {refreshing ? "Đang kiểm tra..." : "Kiểm tra lại trạng thái"}
             </button>
           </div>
+          </div>
         </div>
+        <SiteLegalFooter variant="subpage-light" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-dvh bg-gradient-to-b from-sky-50 to-white flex flex-col items-center justify-center px-4 py-8">
-      <div className="bg-white rounded-3xl shadow-lg border border-slate-100 p-6 sm:p-8 w-full max-w-sm text-center animate-in fade-in zoom-in-95 duration-200">
+    <div className="min-h-dvh bg-gradient-to-b from-sky-50 to-white flex flex-col">
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-8">
+        <div className="bg-white rounded-3xl shadow-lg border border-slate-100 p-6 sm:p-8 w-full max-w-sm text-center animate-in fade-in zoom-in-95 duration-200">
         <div
           className="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4"
           style={{ backgroundColor: `${accent}18`, color: accent }}
@@ -348,7 +353,9 @@ export default function CheckinPage({ params }: { params: Promise<{ id: string }
               : "Chưa check-in tại sự kiện"}
           </div>
         )}
+        </div>
       </div>
+      <SiteLegalFooter variant="subpage-light" />
     </div>
   );
 }

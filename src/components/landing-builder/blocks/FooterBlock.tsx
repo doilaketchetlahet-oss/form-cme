@@ -8,6 +8,7 @@ import {
   type FooterSection,
 } from "@/lib/landing";
 import type { LandingRenderContext } from "../renderer/context";
+import { SiteLegalFooter } from "@/components/legal/SiteLegalFooter";
 
 function handleFooterLinkClick(
   e: MouseEvent<HTMLAnchorElement>,
@@ -479,6 +480,8 @@ export function FooterBlock({
         <p>{copyrightText}</p>
         {renderPoweredBy()}
       </div>
+
+      <SiteLegalFooter variant="landing-builder" disableNavigation={isEditing} />
     </footer>
   );
 }

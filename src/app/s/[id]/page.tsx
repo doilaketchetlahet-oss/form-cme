@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { createClient } from "@supabase/supabase-js";
 import { PublicSurveyView } from "@/components/survey/PublicSurveyView";
+import { SiteLegalFooter } from "@/components/legal/SiteLegalFooter";
 import { notFound, redirect } from "next/navigation";
 import { createBoothServiceClient } from "@/lib/server/booth-public-access";
 import { UUID_RE } from "@/lib/prize-draw";
@@ -195,11 +196,16 @@ export default async function PublicSurveyPage({
   const preloaded = await loadInitialPublicSurvey(id);
 
   return (
-    <PublicSurveyView
-      surveyId={id}
-      preview={query.preview === "1"}
-      initialSurvey={preloaded?.survey}
-      initialQuestions={preloaded?.questions}
-    />
+    <div className="flex min-h-dvh flex-col">
+      <div className="flex-1">
+        <PublicSurveyView
+          surveyId={id}
+          preview={query.preview === "1"}
+          initialSurvey={preloaded?.survey}
+          initialQuestions={preloaded?.questions}
+        />
+      </div>
+      <SiteLegalFooter variant="subpage-light" />
+    </div>
   );
 }

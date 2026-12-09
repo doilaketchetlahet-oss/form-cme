@@ -26,6 +26,13 @@ import {
 } from "@/components/home/HeaderAuthCta";
 import { DemoVideoPlayer } from "@/components/home/DemoVideoPlayer";
 import { GameRailControls } from "@/components/home/GameRailControls";
+import {
+  formatBusinessRegLine,
+  formatHotlineHref,
+  getLegalConfig,
+  LEGAL_POLICY_LINKS,
+} from "@/lib/legal-config";
+import { MoitComplianceBadge } from "@/components/legal/SiteLegalFooter";
 import styles from "./home.module.css";
 
 const GuestJourney = dynamic(
@@ -105,6 +112,8 @@ const GAME_DESCRIPTIONS: Record<string, string> = {
 };
 
 export default function HomePage() {
+  const legalConfig = getLegalConfig();
+  const hotlineHref = formatHotlineHref(legalConfig.hotline);
   return (
     <main id="home-root" className={styles.home}>
       <ScrollCraftEffects rootId="home-root" />
@@ -487,12 +496,12 @@ export default function HomePage() {
         </div>
       </section>
 
-      <footer className={styles.footer}>
+      <footer className={styles.footer} data-moit-footer="home">
         <div className={`${styles.container} ${styles.footerInner}`}>
           <div className={styles.footerBrand}>
             <Link href="/" className={styles.brand}>
               <QrCode size={23} />
-              <span>I-solution Manager</span>
+              <span>{legalConfig.brandName}</span>
             </Link>
             <p>
               Công cụ cho người đứng sau
@@ -513,16 +522,50 @@ export default function HomePage() {
             <Link href="/admin/templates">Mẫu email</Link>
             <Link href="/login">Đăng nhập</Link>
           </div>
+          <div>
+            <h3>Chính sách &amp; Quy định</h3>
+            {LEGAL_POLICY_LINKS.map((policy) => (
+              <Link key={policy.slug} href={policy.href}>
+                {policy.label}
+              </Link>
+            ))}
+          </div>
           <div className={styles.footerContact}>
-            <h3>Cùng bạn tổ chức</h3>
-            <a href="mailto:hotro@hoithaotructuyen.net">
-              hotro@hoithaotructuyen.net <ArrowUpRight size={15} />
+            <h3>Liên hệ &amp; Hỗ trợ</h3>
+            <a href={`mailto:${legalConfig.email}`}>
+              {legalConfig.email} <ArrowUpRight size={15} />
             </a>
-            <span>Hỗ trợ qua email trong giờ làm việc</span>
+            {hotlineHref ? (
+              <a href={hotlineHref} className={styles.footerHotline}>
+                Hotline: {legalConfig.hotline}
+              </a>
+            ) : (
+              <span className={styles.footerHotlineText}>Hotline: {legalConfig.hotline}</span>
+            )}
+            <span>{legalConfig.workingHours}</span>
           </div>
         </div>
+
+        <div className={`${styles.container} ${styles.footerLegal}`}>
+          <div className={styles.footerLegalInfo}>
+            <p className={styles.footerLegalOwner}>{legalConfig.ownerName}</p>
+            <p>{formatBusinessRegLine(legalConfig)}</p>
+            <p>
+              Địa chỉ trụ sở: {legalConfig.address} · Người đại diện pháp luật:{" "}
+              {legalConfig.representative}
+            </p>
+          </div>
+          {legalConfig.moitNotificationUrl ? (
+            <div className={styles.footerMoitBadge}>
+              <MoitComplianceBadge config={legalConfig} tone="dark" />
+            </div>
+          ) : null}
+        </div>
+
         <div className={`${styles.container} ${styles.footerBottom}`}>
-          <span>© 2026 Phi Lao · I-solution Manager</span>
+          <span>
+            © {legalConfig.copyrightYear} {legalConfig.ownerName} · {legalConfig.brandName}
+          </span>
           <span>Landing Page. Đăng ký. Đón tiếp. Kết nối.</span>
         </div>
       </footer>

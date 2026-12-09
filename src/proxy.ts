@@ -7,6 +7,7 @@ const CUSTOM_DOMAIN_PASSTHROUGH_PREFIXES = [
   "/api/",
   "/payment/",
   "/checkin/",
+  "/chinh-sach/",
   "/s/",
   "/e/",
   "/_next/",
@@ -16,6 +17,7 @@ const CUSTOM_DOMAIN_PASSTHROUGH_EXACT = new Set([
   "/api",
   "/payment",
   "/checkin",
+  "/chinh-sach",
   "/s",
   "/e",
 ]);
