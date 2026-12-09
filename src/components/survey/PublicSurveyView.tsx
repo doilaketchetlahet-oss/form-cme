@@ -983,10 +983,16 @@ export function PublicSurveyView({
       }
     }
 
-    // ─── Payment Method 1: PayOS Checkout ─────────────────────────────────────
-    if (allowCheckin && paymentState && paymentState.paymentMethod === "payos") {
+    // ─── Payment Method 1: Online Gateway Checkout (PayOS / VNPAY-QR) ─────────
+    if (
+      allowCheckin
+      && paymentState
+      && (paymentState.paymentMethod === "payos" || paymentState.paymentMethod === "vnpay")
+    ) {
+      const isVnpay = paymentState.paymentMethod === "vnpay";
+      const endpoint = isVnpay ? "/api/vnpay/create-payment" : "/api/payos/create-payment";
       try {
-        const paymentRes = await fetch("/api/payos/create-payment", {
+        const paymentRes = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -1074,7 +1080,11 @@ export function PublicSurveyView({
           return;
         }
 
-        setError("PayOS chưa trả về link thanh toán. Vui lòng thử lại.");
+        setError(
+          isVnpay
+            ? "VNPAY chưa trả về link thanh toán. Vui lòng thử lại."
+            : "PayOS chưa trả về link thanh toán. Vui lòng thử lại.",
+        );
       } catch {
         setError("Mất kết nối tới cổng thanh toán. Vui lòng thử lại.");
       } finally {
@@ -1478,8 +1488,10 @@ export function PublicSurveyView({
     }
 
     if (ds.status === "pending") {
-      const canResumePayos =
-        paymentState?.paymentMethod === "payos" && ds.fieldKind === "email";
+      const isOnlineGateway =
+        paymentState?.paymentMethod === "payos" || paymentState?.paymentMethod === "vnpay";
+      const canResumeOnline = isOnlineGateway && ds.fieldKind === "email";
+      const gatewayName = paymentState?.paymentMethod === "vnpay" ? "VNPAY" : "PayOS";
       return (
         <div
           role="status"
@@ -1507,8 +1519,8 @@ export function PublicSurveyView({
           <div className="min-w-0 flex-1 space-y-1">
             <p className="font-semibold">{ds.message}</p>
             <p className="opacity-90">
-              {canResumePayos
-                ? "Bạn vẫn có thể bấm Tiếp tục thanh toán để mở lại link PayOS cho đăng ký trước đó."
+              {canResumeOnline
+                ? `Bạn vẫn có thể bấm Tiếp tục thanh toán để mở lại link ${gatewayName} cho đăng ký trước đó.`
                 : "Nếu bạn đã chuyển khoản, vui lòng chờ Ban tổ chức xác nhận thay vì tạo đăng ký mới."}
             </p>
           </div>
@@ -2763,7 +2775,9 @@ export function PublicSurveyView({
                     ? "Hạng vé bạn chọn được miễn phí tham dự. Mã QR check-in sẽ được cấp ngay sau khi gửi form."
                     : paymentState.paymentMethod === "bank_transfer"
                       ? "Chọn hạng vé ở phía trên để hiển thị mã VietQR chuyển khoản ngân hàng và mức phí chính xác."
-                      : "Sau khi gửi form, bạn sẽ được chuyển sang PayOS để thanh toán. QR check-in sẽ được cấp ngay sau khi thanh toán thành công."}
+                      : paymentState.paymentMethod === "vnpay"
+                        ? "Sau khi gửi form, bạn sẽ được chuyển sang cổng VNPAY-QR (QR Ngân hàng / Thẻ nội địa / Thẻ quốc tế) để thanh toán. QR check-in sẽ được cấp ngay sau khi thanh toán thành công."
+                        : "Sau khi gửi form, bạn sẽ được chuyển sang PayOS để thanh toán. QR check-in sẽ được cấp ngay sau khi thanh toán thành công."}
                 </p>
                 <div className="mt-2 flex flex-wrap items-baseline gap-2">
                   <div

@@ -530,20 +530,37 @@ function ResponseModal({
                 <InfoTile label="Email" value={getEmail(response) || "-"} />
               </div>
 
-              {showPayments && response.payment_status && response.payment_status !== "not_required" && (
+              {showPayments && response.payment_status && response.payment_status !== "not_required" && (() => {
+                const isVnpay = (response.payment_raw as Record<string, unknown> | null)?.provider === "vnpay";
+                return (
                 <div className="mb-5 rounded-xl border border-cyan-200 bg-cyan-50 p-4">
-                  <div className="mb-2 text-xs font-semibold text-cyan-700">Đối chiếu thanh toán</div>
+                  <div className="mb-2 text-xs font-semibold text-cyan-700">
+                    {isVnpay ? "Đối chiếu thanh toán (VNPAY-QR)" : "Đối chiếu thanh toán"}
+                  </div>
                   <div className="grid gap-2 text-xs text-slate-300 sm:grid-cols-2">
                     <PaymentInfoLine label="Tên đăng ký" value={getDisplayName(response, questions)} />
-                    <PaymentInfoLine label="Tên tài khoản chuyển" value={response.payment_payer_name || "Chưa có từ PayOS"} />
+                    <PaymentInfoLine
+                      label="Tên tài khoản chuyển"
+                      value={response.payment_payer_name || (isVnpay ? "-" : "Chưa có từ PayOS")}
+                    />
                     <PaymentInfoLine label="Ngân hàng" value={response.payment_payer_bank || "-"} />
-                    <PaymentInfoLine label="Số TK chuyển" value={response.payment_payer_account || "-"} />
-                    <PaymentInfoLine label="Mã tham chiếu" value={response.payment_reference || "-"} />
-                    <PaymentInfoLine label="Mã đơn PayOS" value={response.payment_order_code ? String(response.payment_order_code) : "-"} />
+                    <PaymentInfoLine
+                      label={isVnpay ? "Mã GD ngân hàng" : "Số TK chuyển"}
+                      value={response.payment_payer_account || "-"}
+                    />
+                    <PaymentInfoLine
+                      label={isVnpay ? "Mã GD VNPAY" : "Mã tham chiếu"}
+                      value={response.payment_reference || "-"}
+                    />
+                    <PaymentInfoLine
+                      label={isVnpay ? "Mã đơn VNPAY (TxnRef)" : "Mã đơn PayOS"}
+                      value={response.payment_order_code ? String(response.payment_order_code) : "-"}
+                    />
                     <PaymentInfoLine label="Thời gian giao dịch" value={response.payment_transaction_datetime || "-"} />
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               <div className="space-y-3">
                 {questions.map((question) => (

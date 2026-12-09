@@ -86,6 +86,12 @@ export async function POST(req: NextRequest) {
       error: "Form này sử dụng chuyển khoản ngân hàng (VietQR), không dùng PayOS.",
     }, { status: 400 });
   }
+  if (paymentConfig.paymentMethod === "vnpay") {
+    return NextResponse.json({
+      ok: false,
+      error: "Form này sử dụng cổng thanh toán VNPAY-QR, không dùng PayOS.",
+    }, { status: 400 });
+  }
 
   const charge = resolvePaymentCharge(paymentConfig, answers);
   if (!charge.ok) {

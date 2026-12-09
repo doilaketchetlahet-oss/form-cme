@@ -99,6 +99,32 @@ function extractRawPayerFallback(raw: unknown): {
   const dataObj = obj.data && typeof obj.data === "object" && !Array.isArray(obj.data)
     ? (obj.data as Record<string, unknown>)
     : null;
+  if (
+    String(obj.provider ?? "").toLowerCase() === "vnpay"
+    || (obj.ipn && typeof obj.ipn === "object")
+    || (obj.querydr && typeof obj.querydr === "object")
+    || cleanExportText(obj.vnp_TransactionNo)
+    || cleanExportText(obj.vnp_BankCode)
+  ) {
+    const vnpSrc =
+      (obj.ipn && typeof obj.ipn === "object" && !Array.isArray(obj.ipn) ? (obj.ipn as Record<string, unknown>) : null)
+      ?? (obj.querydr && typeof obj.querydr === "object" && !Array.isArray(obj.querydr) ? (obj.querydr as Record<string, unknown>) : null)
+      ?? obj;
+    const rawTxNo = cleanExportText(vnpSrc.vnp_TransactionNo);
+    const bankCode = cleanExportText(vnpSrc.vnp_BankCode);
+    const cardType = cleanExportText(vnpSrc.vnp_CardType);
+    const rawPayDate = cleanExportText(vnpSrc.vnp_PayDate);
+    const formattedPayDate = /^\d{14}$/.test(rawPayDate)
+      ? `${rawPayDate.slice(0, 4)}-${rawPayDate.slice(4, 6)}-${rawPayDate.slice(6, 8)} ${rawPayDate.slice(8, 10)}:${rawPayDate.slice(10, 12)}:${rawPayDate.slice(12, 14)}`
+      : rawPayDate;
+    return {
+      reference: rawTxNo && rawTxNo !== "0" ? rawTxNo : "",
+      payerName: "",
+      payerBank: bankCode && cardType && bankCode !== cardType ? `${bankCode} (${cardType})` : (bankCode || cardType),
+      payerAccount: cleanExportText(vnpSrc.vnp_BankTranNo),
+      transactionDateTime: formattedPayDate,
+    };
+  }
   const src =
     pickFromTxArray(obj.transactions)
     ?? (dataObj ? pickFromTxArray(dataObj.transactions) ?? dataObj : null)
@@ -141,10 +167,14 @@ export function buildReportExport(analytics: SurveyAnalytics, responses: SurveyR
       }
       return cached;
     };
+    const orderCodeColumnLabel =
+      analytics.survey.payment_config?.paymentMethod === "vnpay"
+        ? "Mã giao dịch VNPAY"
+        : "Mã đơn PayOS";
     columns.push(
       { label: "Thanh toán", kind: "status", value: (response) => labels[response.payment_status ?? "not_required"] ?? "" },
       { label: "Số tiền", kind: "number", value: (response) => response.payment_amount ?? "" },
-      { label: "Mã đơn PayOS", kind: "text", value: (response) => response.payment_order_code != null ? String(response.payment_order_code) : "" },
+      { label: orderCodeColumnLabel, kind: "text", value: (response) => response.payment_order_code != null ? String(response.payment_order_code) : "" },
       { label: "Mã tham chiếu ngân hàng", kind: "text", value: (response) => cleanExportText(response.payment_reference) || rawPayerOf(response).reference },
       { label: "Tên tài khoản chuyển", kind: "text", value: (response) => cleanExportText(response.payment_payer_name) || rawPayerOf(response).payerName },
       { label: "Ngân hàng", kind: "text", value: (response) => cleanExportText(response.payment_payer_bank) || rawPayerOf(response).payerBank },

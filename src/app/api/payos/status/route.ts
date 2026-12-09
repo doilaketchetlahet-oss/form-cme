@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
   createPayOSClient,
+  detectPaymentProvider,
   isMissingPaymentPayerColumn,
   reconcilePayOSOrderStatus,
 } from "@/lib/server/payos";
@@ -35,12 +36,14 @@ type StatusRow = {
   payment_status: PaymentStatus | null;
   payment_amount: number | null;
   payment_order_code: number | null;
+  payment_link_id?: string | null;
   payment_checkout_url: string | null;
   payment_reference?: string | null;
   payment_payer_name?: string | null;
   payment_payer_bank?: string | null;
   payment_payer_account?: string | null;
   payment_transaction_datetime?: string | null;
+  payment_raw?: Record<string, unknown> | null;
   submitted_at: string | null;
   paid_at: string | null;
   surveys?: {
@@ -70,7 +73,7 @@ export async function GET(req: NextRequest) {
   let queryRes = await supabase
     .from("survey_responses")
     .select(
-      "id, survey_id, email, payment_status, payment_amount, payment_order_code, payment_checkout_url, payment_reference, payment_payer_name, payment_payer_bank, payment_payer_account, payment_transaction_datetime, submitted_at, paid_at, surveys(title, checkin_theme)",
+      "id, survey_id, email, payment_status, payment_amount, payment_order_code, payment_link_id, payment_checkout_url, payment_reference, payment_payer_name, payment_payer_bank, payment_payer_account, payment_transaction_datetime, payment_raw, submitted_at, paid_at, surveys(title, checkin_theme)",
     )
     .eq("id", responseId)
     .maybeSingle();
@@ -80,7 +83,7 @@ export async function GET(req: NextRequest) {
     queryRes = await supabase
       .from("survey_responses")
       .select(
-        "id, survey_id, email, payment_status, payment_amount, payment_order_code, payment_checkout_url, payment_reference, submitted_at, paid_at, surveys(title, checkin_theme)",
+        "id, survey_id, email, payment_status, payment_amount, payment_order_code, payment_link_id, payment_checkout_url, payment_reference, payment_raw, submitted_at, paid_at, surveys(title, checkin_theme)",
       )
       .eq("id", responseId)
       .maybeSingle();
@@ -103,10 +106,12 @@ export async function GET(req: NextRequest) {
 
   let status: PaymentStatus = row.payment_status ?? "not_required";
   let paidAt = row.paid_at;
+  const provider = detectPaymentProvider(row);
 
-  // Reconcile pending orders directly against PayOS so returning users confirm immediately
+  // Reconcile pending PayOS orders directly against PayOS so returning users confirm immediately
   // even when webhooks are delayed or blocked in dev/preview environments.
-  if (status === "pending" && row.payment_order_code) {
+  // Skip PayOS reconciliation for VNPAY orders so PayOS API is never called with a VNPAY TxnRef.
+  if (provider !== "vnpay" && status === "pending" && row.payment_order_code) {
     const payos = createPayOSClient();
     if (payos) {
       const reconciled = await reconcilePayOSOrderStatus(payos, row.payment_order_code);
@@ -182,7 +187,8 @@ export async function GET(req: NextRequest) {
       }
     }
   } else if (
-    status === "paid"
+    provider !== "vnpay"
+    && status === "paid"
     && row.payment_order_code
     && (!cleanText(row.payment_reference) || (hasPayerColumns && !cleanText(row.payment_payer_name)))
   ) {

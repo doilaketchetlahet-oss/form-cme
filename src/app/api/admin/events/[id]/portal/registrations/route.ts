@@ -9,7 +9,11 @@ import {
 import { isAttendeeNameQuestion, slugifyEmailField } from "@/lib/email-template";
 import { normalizeSearchText } from "@/lib/hscc";
 import { isValidUuid, verifyEventExists } from "@/lib/server/hscc-portal";
-import { extractPayOSPayerDetails, isMissingPaymentPayerColumn } from "@/lib/server/payos";
+import {
+  detectPaymentProvider,
+  extractPayOSPayerDetails,
+  isMissingPaymentPayerColumn,
+} from "@/lib/server/payos";
 import type { CheckinTheme, PaymentConfig } from "@/lib/surveys";
 
 export const runtime = "nodejs";
@@ -32,6 +36,8 @@ const SELECT_FULL = [
   "payment_status",
   "payment_amount",
   "payment_order_code",
+  "payment_link_id",
+  "payment_checkout_url",
   "payment_reference",
   "payment_payer_name",
   "payment_payer_bank",
@@ -56,6 +62,8 @@ const SELECT_PAYMENT_BASIC = [
   "payment_status",
   "payment_amount",
   "payment_order_code",
+  "payment_link_id",
+  "payment_checkout_url",
   "payment_reference",
   "payment_raw",
   "paid_at",
@@ -89,6 +97,8 @@ type RawResponseRow = {
   payment_status?: string | null;
   payment_amount?: number | null;
   payment_order_code?: number | null;
+  payment_link_id?: string | null;
+  payment_checkout_url?: string | null;
   payment_reference?: string | null;
   payment_payer_name?: string | null;
   payment_payer_bank?: string | null;
@@ -307,11 +317,17 @@ export async function GET(request: Request, context: RouteContext) {
     const paymentTransactionDateTime =
       cleanText(row.payment_transaction_datetime) ?? rawPayer.transactionDateTime;
 
+    const paymentProvider = detectPaymentProvider(row);
+    const hasCompletePayerInfo =
+      paymentProvider === "vnpay"
+        ? Boolean(paymentReference)
+        : Boolean(paymentPayerName && paymentReference);
+
     if (arrival.checked_in) checkedInTotal += 1;
     if (row.payment_status === "paid") {
       paidTotal += 1;
       revenueTotal += Number(row.payment_amount) || 0;
-      if (paymentPayerName && paymentReference) {
+      if (hasCompletePayerInfo) {
         paidWithPayerInfoTotal += 1;
       }
     } else if (row.payment_status === "pending") {
@@ -375,6 +391,7 @@ export async function GET(request: Request, context: RouteContext) {
       checkedIn: arrival.checked_in,
       checkedInAt: arrival.checked_in_at ?? null,
       paymentStatus: row.payment_status ?? "not_required",
+      paymentProvider: detectPaymentProvider(row),
       paymentAmount: row.payment_amount ?? null,
       paymentOrderCode: row.payment_order_code ?? null,
       paymentReference,
@@ -399,7 +416,10 @@ export async function GET(request: Request, context: RouteContext) {
     if (paymentFilter === "free" && item.paymentStatus !== "not_required") return false;
     if (
       paymentFilter === "missing_payer_info"
-      && !(item.paymentStatus === "paid" && !(item.paymentPayerName && item.paymentReference))
+      && !(
+        item.paymentStatus === "paid"
+        && !(item.paymentProvider === "vnpay" ? Boolean(item.paymentReference) : Boolean(item.paymentPayerName && item.paymentReference))
+      )
     ) {
       return false;
     }
@@ -417,7 +437,7 @@ export async function GET(request: Request, context: RouteContext) {
         ? [
           "Trạng thái thanh toán",
           "Số tiền (VNĐ)",
-          "Mã đơn PayOS",
+          paymentConfig?.paymentMethod === "vnpay" ? "Mã giao dịch VNPAY" : "Mã đơn PayOS",
           "Mã tham chiếu ngân hàng (FT)",
           "Tên tài khoản chuyển",
           "Ngân hàng chuyển",
@@ -481,6 +501,7 @@ export async function GET(request: Request, context: RouteContext) {
       surveyTitle: surveyRow.title || eventRow.name,
       isClosed: Boolean(surveyRow.is_closed),
       paymentEnabled,
+      paymentMethod: paymentConfig?.paymentMethod ?? null,
       questions: orderedQuestions.map((q) => ({
         id: q.id,
         text: q.text,

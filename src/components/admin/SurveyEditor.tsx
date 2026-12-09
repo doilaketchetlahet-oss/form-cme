@@ -293,7 +293,12 @@ function initPaymentDraft(
 
   return {
     enabled: !!initialPayment?.enabled,
-    paymentMethod: initialPayment?.paymentMethod === "bank_transfer" ? "bank_transfer" : "payos",
+    paymentMethod:
+      initialPayment?.paymentMethod === "bank_transfer"
+        ? "bank_transfer"
+        : initialPayment?.paymentMethod === "vnpay"
+          ? "vnpay"
+          : "payos",
     pricingMode: initialPayment?.pricingMode === "by_choice" ? "by_choice" : "fixed",
     tierDisplayStyle: initialPayment?.tierDisplayStyle === "dropdown" ? "dropdown" : "cards",
     amount:
@@ -364,6 +369,9 @@ function validatePaymentDraft(draft: PaymentDraftState, questions: DraftQuestion
       if (draft.paymentMethod === "payos" && baseVal > 0 && baseVal < 2000) {
         return `Mức phí PayOS của "${tierQ.options[idx] || `#${idx + 1}`}" phải bằng 0đ (miễn phí) hoặc tối thiểu 2.000đ.`;
       }
+      if (draft.paymentMethod === "vnpay" && baseVal > 0 && baseVal < 5000) {
+        return `Mức phí VNPAY-QR của "${tierQ.options[idx] || `#${idx + 1}`}" phải bằng 0đ (miễn phí) hoặc tối thiểu 5.000đ.`;
+      }
       if (baseVal > 0) hasPositive = true;
 
       const rawAfter = (draft.tierAfterDeadlineAmounts[key] ?? "").trim();
@@ -374,6 +382,9 @@ function validatePaymentDraft(draft: PaymentDraftState, questions: DraftQuestion
         }
         if (draft.paymentMethod === "payos" && afterVal > 0 && afterVal < 2000) {
           return `Mức phí sau mốc PayOS của "${tierQ.options[idx] || `#${idx + 1}`}" phải bằng 0đ hoặc tối thiểu 2.000đ.`;
+        }
+        if (draft.paymentMethod === "vnpay" && afterVal > 0 && afterVal < 5000) {
+          return `Mức phí sau mốc VNPAY-QR của "${tierQ.options[idx] || `#${idx + 1}`}" phải bằng 0đ hoặc tối thiểu 5.000đ.`;
         }
         if (afterVal > 0) hasPositive = true;
       }
@@ -391,6 +402,9 @@ function validatePaymentDraft(draft: PaymentDraftState, questions: DraftQuestion
   if (draft.paymentMethod === "payos" && amount < 2000) {
     return "Phí đăng ký PayOS tối thiểu là 2.000đ.";
   }
+  if (draft.paymentMethod === "vnpay" && amount < 5000) {
+    return "Phí đăng ký VNPAY-QR tối thiểu là 5.000đ.";
+  }
   const rawAfterFixed = draft.afterDeadlineAmount.trim();
   if (hasDeadlineText && rawAfterFixed !== "") {
     const afterFixed = Math.round(Number(rawAfterFixed));
@@ -399,6 +413,9 @@ function validatePaymentDraft(draft: PaymentDraftState, questions: DraftQuestion
     }
     if (draft.paymentMethod === "payos" && afterFixed > 0 && afterFixed < 2000) {
       return "Phí sau mốc ưu đãi PayOS phải bằng 0đ hoặc tối thiểu 2.000đ.";
+    }
+    if (draft.paymentMethod === "vnpay" && afterFixed > 0 && afterFixed < 5000) {
+      return "Phí sau mốc ưu đãi VNPAY-QR phải bằng 0đ hoặc tối thiểu 5.000đ.";
     }
   }
   return null;
@@ -1068,7 +1085,7 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-white">Thu phí & Thanh toán đăng ký</div>
                   <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500">
-                    Hỗ trợ cổng <strong>PayOS tự động</strong> hoặc <strong>Chuyển khoản ngân hàng (VietQR)</strong> với bảng giá nhiều mức phí & mốc ưu đãi Early Bird.
+                    Hỗ trợ cổng <strong>PayOS tự động</strong>, <strong>VNPAY-QR</strong> hoặc <strong>Chuyển khoản ngân hàng (VietQR)</strong> với bảng giá nhiều mức phí & mốc ưu đãi Early Bird.
                   </p>
                 </div>
               </div>
@@ -1089,7 +1106,7 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
                 <span className="mb-1.5 block text-xs font-semibold text-slate-700">
                   Phương thức thu phí
                 </span>
-                <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                <div className="grid min-w-0 gap-2 sm:grid-cols-3">
                   <button
                     type="button"
                     disabled={!paymentDraft.enabled}
@@ -1113,6 +1130,32 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
                     </div>
                     <p className="mt-1 text-[11px] leading-4 text-slate-500">
                       Tạo link & QR PayOS, webhook đối soát tự động và gửi ngay mã QR check-in.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!paymentDraft.enabled}
+                    onClick={() => patchPayment({ paymentMethod: "vnpay" })}
+                    className={`min-w-0 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                      paymentDraft.paymentMethod === "vnpay"
+                        ? "border-blue-600 bg-white ring-2 ring-blue-600/20"
+                        : "border-sky-100 bg-white/70 hover:bg-white"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                        <CreditCard size={14} className="shrink-0 text-blue-600" />
+                        VNPAY-QR
+                      </span>
+                      {paymentDraft.paymentMethod === "vnpay" && (
+                        <span className="whitespace-nowrap rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-on-brand">
+                          Đang chọn
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-4 text-slate-500">
+                      Cổng VNPAY-QR (QR Ngân hàng, thẻ nội địa ATM, quốc tế), đối soát IPN tự động.
                     </p>
                   </button>
 
@@ -1377,7 +1420,13 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
                     </span>
                     <input
                       type="number"
-                      min={paymentDraft.paymentMethod === "payos" ? 2000 : 1000}
+                      min={
+                        paymentDraft.paymentMethod === "vnpay"
+                          ? 5000
+                          : paymentDraft.paymentMethod === "payos"
+                            ? 2000
+                            : 1000
+                      }
                       step={50000}
                       value={paymentDraft.amount}
                       onChange={(event) => patchPayment({ amount: event.target.value })}
@@ -1695,6 +1744,38 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
                   </label>
                   <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-800">
                     Webhook PayOS cần trỏ về <span className="font-mono font-semibold">/api/payos/webhook</span>. Nếu chưa chạy file SQL payment hoặc chưa thêm biến môi trường PayOS trên Vercel, form sẽ báo lỗi khi tạo link thanh toán.
+                  </div>
+                </>
+              ) : paymentDraft.paymentMethod === "vnpay" ? (
+                <>
+                  <label className="block sm:max-w-[220px]">
+                    <span className="mb-1.5 block text-xs font-medium text-slate-700">Hết hạn đơn VNPAY sau (phút)</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={1440}
+                      value={paymentDraft.expiresInMinutes}
+                      onChange={(event) => patchPayment({ expiresInMinutes: event.target.value })}
+                      disabled={!paymentDraft.enabled}
+                      className="admin-field w-full rounded-xl px-4 py-2.5 text-sm admin-placeholder focus:outline-none disabled:cursor-not-allowed"
+                    />
+                  </label>
+                  <div className="space-y-1 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-900">
+                    <div>
+                      <strong>IPN URL (VNPAY / SIT):</strong>{" "}
+                      <span className="font-mono font-semibold">/api/vnpay/ipn</span> ·{" "}
+                      <strong>Return URL:</strong>{" "}
+                      <span className="font-mono font-semibold">/payment/vnpay-return</span>
+                    </div>
+                    <div>
+                      Biến môi trường server: <span className="font-mono">VNPAY_TMN_CODE</span>,{" "}
+                      <span className="font-mono">VNPAY_HASH_SECRET</span>,{" "}
+                      <span className="font-mono">VNPAY_PAYMENT_URL</span>,{" "}
+                      <span className="font-mono">VNPAY_API_URL</span>. Thẻ test Sandbox NCB:{" "}
+                      <span className="font-mono font-semibold">9704198526191432198</span> ·{" "}
+                      <span className="font-mono">NGUYEN VAN A</span> · <span className="font-mono">07/15</span> · OTP{" "}
+                      <span className="font-mono font-semibold">123456</span>.
+                    </div>
                   </div>
                 </>
               ) : (

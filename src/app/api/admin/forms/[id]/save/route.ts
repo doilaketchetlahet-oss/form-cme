@@ -236,6 +236,32 @@ function validatePaymentConfigPayload(config: PaymentConfig): string | null {
     return "Cấu hình mức phí thanh toán chưa hợp lệ.";
   }
 
+  if (config.paymentMethod === "vnpay") {
+    const checkVnpayAmount = (val: unknown, label: string): string | null => {
+      if (val === undefined || val === null || val === "") return null;
+      const num = Math.round(Number(val));
+      if (!Number.isFinite(num) || num < 0) return `${label} không hợp lệ.`;
+      if (num > 0 && num < 5000) return `${label} VNPAY-QR phải bằng 0đ hoặc tối thiểu 5.000đ.`;
+      if (num >= 1_000_000_000) return `${label} VNPAY-QR phải nhỏ hơn 1 tỷ đồng.`;
+      return null;
+    };
+    if (hasTiers) {
+      for (const [key, val] of Object.entries(config.tierAmounts ?? {})) {
+        const err = checkVnpayAmount(val, `Mức phí hạng #${Number(key) + 1}`);
+        if (err) return err;
+      }
+      for (const [key, val] of Object.entries(config.tierAfterDeadlineAmounts ?? {})) {
+        const err = checkVnpayAmount(val, `Mức phí sau mốc hạng #${Number(key) + 1}`);
+        if (err) return err;
+      }
+    } else {
+      const baseErr = checkVnpayAmount(config.amount, "Phí đăng ký");
+      if (baseErr) return baseErr;
+      const afterErr = checkVnpayAmount(config.afterDeadlineAmount, "Phí sau mốc ưu đãi");
+      if (afterErr) return afterErr;
+    }
+  }
+
   return null;
 }
 

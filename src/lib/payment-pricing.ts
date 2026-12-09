@@ -134,7 +134,11 @@ export function normalizePaymentConfig(
   if (!config || typeof config !== "object" || !config.enabled) return null;
 
   const paymentMethod: PaymentMethod =
-    config.paymentMethod === "bank_transfer" ? "bank_transfer" : "payos";
+    config.paymentMethod === "bank_transfer"
+      ? "bank_transfer"
+      : config.paymentMethod === "vnpay"
+        ? "vnpay"
+        : "payos";
 
   const rawAmount = Number(config.amount ?? 0);
   const baseAmount = Number.isFinite(rawAmount) && rawAmount > 0 ? Math.round(rawAmount) : 0;
@@ -371,4 +375,16 @@ export function formatVnd(amount: number): string {
     currency: "VND",
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+export function getMinPositivePaymentAmount(method: PaymentMethod): number {
+  if (method === "bank_transfer") return 1000;
+  if (method === "vnpay") return 5000;
+  return 2000;
+}
+
+export function getPaymentMethodLabel(method: PaymentMethod): string {
+  if (method === "bank_transfer") return "chuyển khoản VietQR";
+  if (method === "vnpay") return "VNPAY-QR";
+  return "PayOS";
 }

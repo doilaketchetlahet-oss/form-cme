@@ -68,6 +68,7 @@ type PortalRegistrationRow = {
   checkedIn: boolean;
   checkedInAt: string | null;
   paymentStatus: string;
+  paymentProvider?: "payos" | "vnpay" | "bank_transfer" | null;
   paymentAmount: number | null;
   paymentOrderCode: number | null;
   paymentReference?: string | null;
@@ -87,6 +88,7 @@ type PortalRegistrationsResponse = {
   surveyTitle: string | null;
   isClosed?: boolean;
   paymentEnabled: boolean;
+  paymentMethod?: "payos" | "vnpay" | "bank_transfer" | null;
   questions: PortalRegistrationQuestion[];
   registrations: PortalRegistrationRow[];
   total: number;
@@ -1405,6 +1407,7 @@ export function PortalRegistrationsManager() {
 
       {/* Registration Detail Modal (NO delete button — respects ATTENDEE_DELETION_ENABLED = false) */}
       {selected ? (() => {
+        const isVnpayRow = selected.paymentProvider === "vnpay";
         const showPayosReconcileCard =
           selected.paymentStatus !== "not_required" || Boolean(selected.paymentOrderCode);
         const payerNameDiffers = isDifferentPayerName(
@@ -1412,12 +1415,15 @@ export function PortalRegistrationsManager() {
           selected.paymentPayerName,
         );
         const payosOrderLabel = selected.paymentOrderCode
-          ? `CME-${selected.paymentOrderCode}`
+          ? isVnpayRow
+            ? String(selected.paymentOrderCode)
+            : `CME-${selected.paymentOrderCode}`
           : null;
         const missingBankDetails =
           selected.paymentStatus === "paid" &&
-          !selected.paymentPayerName &&
-          !selected.paymentReference;
+          (isVnpayRow
+            ? !selected.paymentReference
+            : !selected.paymentPayerName && !selected.paymentReference);
 
         return (
         <div
@@ -1507,7 +1513,9 @@ export function PortalRegistrationsManager() {
                     <h4 className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-slate-800">
                       <Landmark className="h-4 w-4 text-teal-700" />
                       {selected.paymentOrderCode
-                        ? "Đối chiếu sao kê ngân hàng (PayOS)"
+                        ? isVnpayRow
+                          ? "Đối chiếu giao dịch (VNPAY-QR)"
+                          : "Đối chiếu sao kê ngân hàng (PayOS)"
                         : "Đối chiếu chuyển khoản ngân hàng (VietQR)"}
                     </h4>
                     {canWrite ? (
@@ -1534,7 +1542,7 @@ export function PortalRegistrationsManager() {
                             ) : (
                               <RefreshCw className="h-3.5 w-3.5 shrink-0" />
                             )}
-                            Đối soát lại từ PayOS
+                            {isVnpayRow ? "Đối soát lại từ VNPAY" : "Đối soát lại từ PayOS"}
                           </button>
                         ) : null}
                       </div>
@@ -1550,7 +1558,9 @@ export function PortalRegistrationsManager() {
 
                   {missingBankDetails && canWrite && selected.paymentOrderCode ? (
                     <p className="mt-2.5 text-[11px] text-amber-700">
-                      Chưa có dữ liệu sao kê ngân hàng — bấm &ldquo;Đối soát lại từ PayOS&rdquo; để đồng bộ.
+                      {isVnpayRow
+                        ? 'Chưa có mã giao dịch VNPAY — bấm "Đối soát lại từ VNPAY" để truy vấn.'
+                        : 'Chưa có dữ liệu sao kê ngân hàng — bấm “Đối soát lại từ PayOS” để đồng bộ.'}
                     </p>
                   ) : null}
 
@@ -1619,7 +1629,7 @@ export function PortalRegistrationsManager() {
                     </div>
                     <div>
                       <dt className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                        Mã đơn PayOS
+                        {isVnpayRow ? "Mã giao dịch VNPAY (TxnRef)" : "Mã đơn PayOS"}
                       </dt>
                       <dd className="mt-0.5 flex items-center gap-1.5">
                         <span className="font-mono text-xs font-bold text-slate-900">

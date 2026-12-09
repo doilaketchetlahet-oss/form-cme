@@ -1001,6 +1001,38 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
     `390×844` covering live duplicate check, 3-tier Early Bird, local VietQR,
     Form Editor, and Portal `Xác nhận CK`).
 
+## VNPAY-QR Payment Gateway (`v2.1.0`)
+
+- Selectable per registration form via `surveys.payment_config.paymentMethod = "vnpay"`
+  alongside `"payos"` and `"bank_transfer"` in both `SurveyEditor` and
+  `PortalRegistrationFieldsManager`. Enforces VNPAY amount bounds (0đ free tier
+  or 5,000đ – < 1,000,000,000đ). Reuses existing `survey_responses.payment_*`
+  columns (`payment_order_code` = numeric `vnp_TxnRef`, `payment_link_id` =
+  `vnpay:<yyyyMMddHHmmss>`, `payment_raw.provider = "vnpay"`). No SQL migration needed.
+- Environment (server-only): `VNPAY_TMN_CODE` (sandbox: `PHILAOT9`),
+  `VNPAY_HASH_SECRET`, `VNPAY_PAYMENT_URL` (default sandbox
+  `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`), `VNPAY_API_URL` (default
+  sandbox `https://sandbox.vnpayment.vn/merchant_webapi/api/transaction`), optional
+  `VNPAY_RETURN_URL` (defaults to `<safeOrigin>/payment/vnpay-return`).
+- Endpoints & VNPAY SIT compliance (`src/lib/server/vnpay.ts`):
+  - `POST /api/vnpay/create-payment`: server-authoritative pricing, duplicate/closed
+    guards, 0đ free-tier QR email, clean `vnp_ReturnUrl` (`/payment/vnpay-return`
+    without custom query params), GMT+7 `vnp_CreateDate`/`vnp_ExpireDate`, HMAC-SHA512.
+  - `GET /api/vnpay/ipn`: official IPN URL returning HTTP 200 `{ RspCode, Message }`
+    in strict VNPAY SIT order (`97` Invalid Checksum / TmnCode, `01` Order not found,
+    `04` Invalid amount exact match, `02` Order already confirmed, `00` Confirm Success),
+    updating `paid` or `cancelled`/`expired`/`failed` atomically and sending the
+    check-in QR email once in-process.
+  - `GET /api/vnpay/return` + `/payment/vnpay-return`: strictly read-only HMAC-SHA512
+    Return URL verifier (never mutates DB so IPN never collides during SIT), polls
+    read-only `GET /api/vnpay/status`, and offers explicit `reconcile=1` (`querydr`).
+  - `POST /api/admin/events/[id]/portal/registrations/reconcile` detects provider
+    per row and reconciles VNPAY orders via signed `querydr` (with response hash
+    verification) alongside PayOS orders.
+- Regression: `node --test scripts/test-vnpay.cjs` (offline mocked Supabase/fetch/
+  email covering crypto, create-payment, all 6 VNPAY SIT IPN cases, read-only return,
+  `querydr` status/admin reconcile, and report export).
+
 ## Avoid
 
 - Adding `/host`, `/q`, `/r`, replay, host, item, poll, slide, or badge code

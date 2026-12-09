@@ -136,6 +136,12 @@ export async function POST(req: NextRequest, context: RouteContext) {
       { status: 400, headers: NO_STORE },
     );
   }
+  if (paymentConfig && paymentConfig.paymentMethod === "vnpay") {
+    return NextResponse.json(
+      { ok: false, error: "Form này sử dụng cổng thanh toán VNPAY-QR. Vui lòng thanh toán qua VNPAY." },
+      { status: 400, headers: NO_STORE },
+    );
+  }
 
   const questions = (questionRows ?? []) as QuestionRow[];
 

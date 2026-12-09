@@ -149,7 +149,9 @@ export function HsccRegistrationSection({
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-[#ef8b22]" aria-hidden="true" />
                     {isBankTransfer
                       ? "Chuyển khoản ngân hàng qua mã VietQR, tự điền số tiền & nội dung"
-                      : "Thanh toán trực tuyến PayOS xác nhận tức thì"}
+                      : paymentConfig.paymentMethod === "vnpay"
+                        ? "Thanh toán trực tuyến VNPAY-QR (QR Ngân hàng / Thẻ ATM / Thẻ quốc tế)"
+                        : "Thanh toán trực tuyến PayOS xác nhận tức thì"}
                   </span>
                 ) : null}
               </div>

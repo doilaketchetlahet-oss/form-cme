@@ -225,7 +225,11 @@ function buildPaymentDraft(
     (q) => q.type === "choice" && !q.allow_multiple && (q.options?.length ?? 0) > 0,
   );
   const paymentMethod: PaymentMethod =
-    config?.paymentMethod === "bank_transfer" ? "bank_transfer" : "payos";
+    config?.paymentMethod === "bank_transfer"
+      ? "bank_transfer"
+      : config?.paymentMethod === "vnpay"
+        ? "vnpay"
+        : "payos";
   const pricingMode = config?.pricingMode === "by_choice" ? "by_choice" : "fixed";
   const tierQuestionId =
     config?.tierQuestionId && singleChoiceQuestions.some((q) => q.id === config.tierQuestionId)
@@ -816,8 +820,13 @@ export function PortalRegistrationFieldsManager() {
     let nextPaymentConfig: PaymentConfig | null = null;
     if (payment.enabled) {
       const isBankTransfer = payment.paymentMethod === "bank_transfer";
-      const minPositiveAmount = isBankTransfer ? 1000 : 2000;
-      const methodLabel = isBankTransfer ? "chuyển khoản VietQR" : "PayOS";
+      const isVnpay = payment.paymentMethod === "vnpay";
+      const minPositiveAmount = isBankTransfer ? 1000 : isVnpay ? 5000 : 2000;
+      const methodLabel = isBankTransfer
+        ? "chuyển khoản VietQR"
+        : isVnpay
+          ? "VNPAY-QR"
+          : "PayOS";
 
       const cleanBin = payment.bankBin.replace(/\D/g, "").slice(0, 6);
       const cleanAccount = payment.accountNumber.replace(/\s+/g, "").slice(0, 34);
@@ -1283,7 +1292,9 @@ export function PortalRegistrationFieldsManager() {
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                 {payment.paymentMethod === "bank_transfer"
                   ? "VietQR chuyển khoản đang bật"
-                  : "PayOS đang bật"}
+                  : payment.paymentMethod === "vnpay"
+                    ? "VNPAY-QR đang bật"
+                    : "PayOS đang bật"}
               </span>
             ) : null}
             {dirty ? (
@@ -1468,7 +1479,7 @@ export function PortalRegistrationFieldsManager() {
                   Thu phí thanh toán PayOS (VietQR)
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Chọn thu tự động qua <strong>PayOS</strong> hoặc <strong>Chuyển khoản ngân hàng (VietQR)</strong> trực tiếp theo nhiều mức phí & mốc Early Bird.
+                  Chọn thu tự động qua <strong>PayOS</strong>, <strong>VNPAY-QR</strong> hoặc <strong>Chuyển khoản ngân hàng (VietQR)</strong> trực tiếp theo nhiều mức phí & mốc Early Bird.
                 </p>
               </div>
               <button
@@ -1510,8 +1521,8 @@ export function PortalRegistrationFieldsManager() {
 
               return (
               <div className="mt-4 space-y-3.5 border-t border-slate-200 pt-4">
-                {/* Payment Method Switch: PayOS vs Bank Transfer VietQR */}
-                <div className="grid gap-2 sm:grid-cols-2">
+                {/* Payment Method Switch: PayOS vs VNPAY-QR vs Bank Transfer VietQR */}
+                <div className="grid gap-2 sm:grid-cols-3">
                   <button
                     type="button"
                     disabled={!canWrite}
@@ -1531,6 +1542,27 @@ export function PortalRegistrationFieldsManager() {
                     </span>
                     <span className="mt-0.5 block text-[11px] font-medium text-slate-500">
                       Tự đối soát webhook & gửi QR ngay
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canWrite}
+                    onClick={() => {
+                      setPayment((prev) => ({ ...prev, paymentMethod: "vnpay" }));
+                      setDirty(true);
+                    }}
+                    className={`rounded-lg border px-3 py-2 text-left text-xs font-bold transition disabled:opacity-60 ${
+                      payment.paymentMethod === "vnpay"
+                        ? "border-blue-600 bg-white text-blue-950 ring-2 ring-blue-600/20"
+                        : "border-slate-200 bg-white/60 text-slate-600 hover:bg-white"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <CreditCard className="h-3.5 w-3.5 text-blue-700" />
+                      VNPAY-QR
+                    </span>
+                    <span className="mt-0.5 block text-[11px] font-medium text-slate-500">
+                      QR Ngân hàng, ATM/Quốc tế & IPN
                     </span>
                   </button>
                   <button
@@ -1813,11 +1845,23 @@ export function PortalRegistrationFieldsManager() {
                       <span className="mb-1 block text-xs font-bold text-slate-700">
                         {hasDeadline
                           ? "Phí trước mốc ưu đãi (VNĐ)"
-                          : `Số tiền thu phí (VNĐ${payment.paymentMethod === "payos" ? ", tối thiểu 2.000đ" : ""})`}
+                          : `Số tiền thu phí (VNĐ${
+                              payment.paymentMethod === "vnpay"
+                                ? ", tối thiểu 5.000đ"
+                                : payment.paymentMethod === "payos"
+                                  ? ", tối thiểu 2.000đ"
+                                  : ""
+                            })`}
                       </span>
                       <input
                         type="number"
-                        min={payment.paymentMethod === "payos" ? 2000 : 1000}
+                        min={
+                          payment.paymentMethod === "vnpay"
+                            ? 5000
+                            : payment.paymentMethod === "payos"
+                              ? 2000
+                              : 1000
+                        }
                         step={50000}
                         disabled={!canWrite}
                         value={payment.amount}
@@ -2092,6 +2136,16 @@ export function PortalRegistrationFieldsManager() {
                     />
                   </label>
                 </div>
+
+                {payment.paymentMethod === "vnpay" ? (
+                  <div className="rounded-lg border border-blue-200 bg-blue-50/90 px-3 py-2 text-[11px] leading-5 text-blue-900">
+                    <strong>VNPAY-QR:</strong> IPN URL{" "}
+                    <span className="font-mono font-semibold">/api/vnpay/ipn</span> · Return URL{" "}
+                    <span className="font-mono font-semibold">/payment/vnpay-return</span> · Yêu cầu biến môi trường{" "}
+                    <span className="font-mono">VNPAY_TMN_CODE</span> và{" "}
+                    <span className="font-mono">VNPAY_HASH_SECRET</span> trên server.
+                  </div>
+                ) : null}
               </div>
               );
             })() : (

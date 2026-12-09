@@ -1,5 +1,6 @@
 import { PayOS } from "@payos/node";
-import type { PaymentStatus } from "@/lib/surveys";
+import type { PaymentMethod, PaymentStatus } from "@/lib/surveys";
+import { extractVnpayPayerDetails } from "@/lib/server/vnpay";
 import {
   formatBankTransferContent,
   formatEarlyBirdDeadlineDate,
@@ -188,8 +189,48 @@ function extractDetailsFromRecord(record: Record<string, unknown>): PayOSPayerDe
 }
 
 /**
+ * Detects which payment provider owns a `survey_responses` row from stored metadata.
+ */
+export function detectPaymentProvider(row: {
+  payment_raw?: unknown;
+  payment_link_id?: string | null;
+  payment_checkout_url?: string | null;
+  payment_order_code?: number | null;
+}): PaymentMethod | null {
+  const raw = isPlainRecord(row.payment_raw) ? row.payment_raw : null;
+  if (raw) {
+    const provider = cleanPayOSText(raw.provider)?.toLowerCase();
+    const method = cleanPayOSText(raw.method)?.toLowerCase();
+    if (provider === "vnpay" || method === "vnpay" || raw.ipn || raw.querydr || cleanPayOSText(raw.vnp_TxnRef)) {
+      return "vnpay";
+    }
+    if (method === "bank_transfer" || provider === "bank_transfer") {
+      return "bank_transfer";
+    }
+    if (provider === "payos" || method === "payos") {
+      return "payos";
+    }
+  }
+  const linkId = cleanPayOSText(row.payment_link_id)?.toLowerCase() ?? "";
+  if (linkId.startsWith("vnpay:")) return "vnpay";
+
+  const checkoutUrl = cleanPayOSText(row.payment_checkout_url)?.toLowerCase() ?? "";
+  if (checkoutUrl.includes("vnpayment.vn") || checkoutUrl.includes("/vpcpay.html")) {
+    return "vnpay";
+  }
+  if (checkoutUrl.includes("payos.vn")) {
+    return "payos";
+  }
+  if (row.payment_order_code) {
+    return "payos";
+  }
+  return null;
+}
+
+/**
  * Safely parses payer & bank reconciliation details from stored `payment_raw` payloads.
- * Supports PayOS webhook envelopes (`raw.data.*`), `paymentRequests.get()` payloads
+ * Supports VNPAY payloads (`raw.provider === "vnpay"`, `raw.ipn`, `raw.querydr`),
+ * PayOS webhook envelopes (`raw.data.*`), `paymentRequests.get()` payloads
  * (`raw.transactions[*]`), REST envelopes (`raw.data.transactions[*]`), and flat transaction objects.
  */
 export function extractPayOSPayerDetails(raw: unknown): PayOSPayerDetails {
@@ -201,6 +242,16 @@ export function extractPayOSPayerDetails(raw: unknown): PayOSPayerDetails {
     transactionDateTime: null,
   };
   if (!isPlainRecord(raw)) return empty;
+
+  if (
+    cleanPayOSText(raw.provider)?.toLowerCase() === "vnpay"
+    || isPlainRecord(raw.ipn)
+    || isPlainRecord(raw.querydr)
+    || cleanPayOSText(raw.vnp_TransactionNo)
+    || cleanPayOSText(raw.vnp_BankCode)
+  ) {
+    return extractVnpayPayerDetails(raw);
+  }
 
   const txFromRoot = pickBestPayOSTransaction(raw.transactions);
   if (txFromRoot) {

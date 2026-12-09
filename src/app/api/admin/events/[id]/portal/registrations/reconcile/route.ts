@@ -4,10 +4,17 @@ import { sendCheckinEmail } from "@/lib/server/checkin-email";
 import { isValidUuid, verifyEventExists } from "@/lib/server/hscc-portal";
 import {
   createPayOSClient,
+  detectPaymentProvider,
   extractPayOSPayerDetails,
   isMissingPaymentPayerColumn,
   reconcilePayOSOrderStatus,
 } from "@/lib/server/payos";
+import {
+  extractVnpayClientIp,
+  getVnpayConfig,
+  queryVnpayTransaction,
+  resolveVnpayTransactionDate,
+} from "@/lib/server/vnpay";
 import { getCanonicalSiteUrl } from "@/lib/site-url";
 
 export const runtime = "nodejs";
@@ -25,6 +32,8 @@ const SELECT_FULL = [
   "payment_status",
   "payment_amount",
   "payment_order_code",
+  "payment_link_id",
+  "payment_checkout_url",
   "payment_reference",
   "payment_payer_name",
   "payment_payer_bank",
@@ -42,6 +51,8 @@ const SELECT_FALLBACK = [
   "payment_status",
   "payment_amount",
   "payment_order_code",
+  "payment_link_id",
+  "payment_checkout_url",
   "payment_reference",
   "payment_raw",
   "paid_at",
@@ -59,6 +70,8 @@ type ReconcileTargetRow = {
   payment_status?: string | null;
   payment_amount?: number | null;
   payment_order_code?: number | null;
+  payment_link_id?: string | null;
+  payment_checkout_url?: string | null;
   payment_reference?: string | null;
   payment_payer_name?: string | null;
   payment_payer_bank?: string | null;
@@ -122,9 +135,14 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const payos = createPayOSClient();
-  if (!payos) {
+  const vnpay = getVnpayConfig();
+  if (!payos && !vnpay) {
     return NextResponse.json(
-      { ok: false, error: "Thiếu cấu hình PayOS trên server (PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY)." },
+      {
+        ok: false,
+        error:
+          "Thiếu cấu hình cổng thanh toán trên server (PayOS hoặc VNPAY_TMN_CODE & VNPAY_HASH_SECRET).",
+      },
       { status: 500 },
     );
   }
@@ -217,10 +235,15 @@ export async function POST(request: Request, context: RouteContext) {
 
       for (const row of batch) {
         if (!row.payment_order_code) continue;
+        const provider = detectPaymentProvider(row);
         const isPending = row.payment_status === "pending";
         const isPaidMissingInfo =
           row.payment_status === "paid"
-          && (!cleanText(row.payment_reference) || (hasPayerColumns && !cleanText(row.payment_payer_name)));
+          && (
+            provider === "vnpay"
+              ? !cleanText(row.payment_reference)
+              : (!cleanText(row.payment_reference) || (hasPayerColumns && !cleanText(row.payment_payer_name)))
+          );
         if (isPending || isPaidMissingInfo) {
           candidates.push(row);
         }
@@ -242,6 +265,7 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const origin = getCanonicalSiteUrl(new URL(request.url).origin);
+  const requestIp = extractVnpayClientIp(request);
 
   let scanned = 0;
   let transitionedToPaid = 0;
@@ -257,17 +281,74 @@ export async function POST(request: Request, context: RouteContext) {
       return;
     }
 
+    const provider = detectPaymentProvider(row) ?? "payos";
     scanned += 1;
-    const reconciled = await reconcilePayOSOrderStatus(payos, orderCode);
-    if (!reconciled) {
-      failedCount += 1;
-      return;
+
+    let reconciled: {
+      status: string;
+      amountPaid: number;
+      reference: string | null;
+      payerName: string | null;
+      payerBank: string | null;
+      payerAccount: string | null;
+      transactionDateTime: string | null;
+      raw: Record<string, unknown>;
+    } | null = null;
+
+    if (provider === "vnpay") {
+      const txDate = resolveVnpayTransactionDate(row.payment_raw, row.payment_link_id, row.submitted_at);
+      if (!vnpay || !txDate) {
+        failedCount += 1;
+        return;
+      }
+      const vnpRes = await queryVnpayTransaction(vnpay, {
+        orderCode,
+        transactionDate: txDate,
+        ipAddr: requestIp,
+      });
+      if (!vnpRes) {
+        failedCount += 1;
+        return;
+      }
+      const prevRaw =
+        row.payment_raw && typeof row.payment_raw === "object" && !Array.isArray(row.payment_raw)
+          ? row.payment_raw
+          : {};
+      reconciled = {
+        status: vnpRes.status,
+        amountPaid: vnpRes.amountPaid,
+        reference: vnpRes.reference,
+        payerName: vnpRes.payerName,
+        payerBank: vnpRes.payerBank,
+        payerAccount: vnpRes.payerAccount,
+        transactionDateTime: vnpRes.transactionDateTime,
+        raw: {
+          ...prevRaw,
+          provider: "vnpay",
+          querydr: vnpRes.raw,
+          querydrAt: new Date().toISOString(),
+        },
+      };
+    } else {
+      if (!payos) {
+        failedCount += 1;
+        return;
+      }
+      const payosRes = await reconcilePayOSOrderStatus(payos, orderCode);
+      if (!payosRes) {
+        failedCount += 1;
+        return;
+      }
+      reconciled = payosRes;
     }
 
     if (row.payment_status !== "paid") {
       if (reconciled.status === "paid") {
         const expectedAmount = Number(row.payment_amount ?? 0);
-        const validPaid = expectedAmount <= 0 || reconciled.amountPaid >= expectedAmount;
+        const validPaid =
+          provider === "vnpay"
+            ? expectedAmount > 0 && reconciled.amountPaid === Math.round(expectedAmount)
+            : expectedAmount <= 0 || reconciled.amountPaid >= expectedAmount;
         if (!validPaid) {
           unchanged += 1;
           return;

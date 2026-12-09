@@ -5,7 +5,7 @@ export type SurveyQuestionType = "rating" | "nps" | "choice" | "text" | "paragra
 export type SurveyFormType = "registration" | "poster_scoring" | "feedback";
 export type PaymentStatus = "not_required" | "pending" | "paid" | "cancelled" | "expired" | "failed";
 
-export type PaymentMethod = "payos" | "bank_transfer";
+export type PaymentMethod = "payos" | "vnpay" | "bank_transfer";
 export type TierDisplayStyle = "cards" | "dropdown";
 export type ChoiceDisplayStyle = "list" | "dropdown";
 
