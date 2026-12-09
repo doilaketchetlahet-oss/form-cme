@@ -6,6 +6,7 @@ export type SurveyFormType = "registration" | "poster_scoring" | "feedback";
 export type PaymentStatus = "not_required" | "pending" | "paid" | "cancelled" | "expired" | "failed";
 
 export type PaymentMethod = "payos" | "bank_transfer";
+export type TierDisplayStyle = "cards" | "dropdown";
 
 export interface BankTransferInfo {
   /** 6-digit Napas247 VietQR BIN (e.g. "970415" for VietinBank). */
@@ -47,6 +48,8 @@ export interface PaymentConfig {
   expiresInMinutes?: number;
   /** Optional choice-based tiered pricing; defaults to "fixed" for full compatibility. */
   pricingMode?: "fixed" | "by_choice";
+  /** How tiered choice options render on the public form; defaults to "cards". */
+  tierDisplayStyle?: TierDisplayStyle;
   tierQuestionId?: string | null;
   tierAmounts?: Record<string, number>;
   /** Optional per-tier prices applied on/after `earlyBirdDeadline`. Falls back to `tierAmounts[key]`. */

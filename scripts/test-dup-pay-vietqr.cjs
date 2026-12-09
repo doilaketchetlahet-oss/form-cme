@@ -447,7 +447,35 @@ test("payment-pricing.ts: ENT 2027 3-tier pricing before/at/after 01.02.2027, fa
 
   assert.ok(entConfig);
   assert.equal(entConfig.paymentMethod, "bank_transfer");
+  assert.equal(entConfig.tierDisplayStyle, "cards");
   assert.equal(pricing.formatEarlyBirdDeadlineDate(entConfig.earlyBirdDeadline), "01/02/2027");
+
+  // tierDisplayStyle normalization: preserves "dropdown" in by_choice, defaults to "cards" otherwise
+  const dropdownConfig = pricing.normalizePaymentConfig({
+    enabled: true,
+    pricingMode: "by_choice",
+    tierDisplayStyle: "dropdown",
+    tierQuestionId: "q-ent-tier",
+    tierAmounts: { "0": 1_200_000, "1": 500_000 },
+  });
+  assert.equal(dropdownConfig.tierDisplayStyle, "dropdown");
+
+  const invalidStyleConfig = pricing.normalizePaymentConfig({
+    enabled: true,
+    pricingMode: "by_choice",
+    tierDisplayStyle: "tabs",
+    tierQuestionId: "q-ent-tier",
+    tierAmounts: { "0": 1_200_000 },
+  });
+  assert.equal(invalidStyleConfig.tierDisplayStyle, "cards");
+
+  const fixedWithDropdown = pricing.normalizePaymentConfig({
+    enabled: true,
+    pricingMode: "fixed",
+    tierDisplayStyle: "dropdown",
+    amount: 500_000,
+  });
+  assert.equal(fixedWithDropdown.tierDisplayStyle, "cards");
 
   const beforeMs = Date.parse("2027-01-31T23:59:59+07:00");
   const atCutoffMs = Date.parse("2027-02-01T00:00:00+07:00");

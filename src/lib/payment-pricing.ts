@@ -1,4 +1,9 @@
-import type { BankTransferInfo, PaymentConfig, PaymentMethod } from "./surveys";
+import type {
+  BankTransferInfo,
+  PaymentConfig,
+  PaymentMethod,
+  TierDisplayStyle,
+} from "./surveys";
 
 export interface NormalizedBankTransferInfo {
   bankBin: string;
@@ -19,6 +24,7 @@ export interface NormalizedPaymentConfig {
   description: string;
   expiresInMinutes: number;
   pricingMode: "fixed" | "by_choice";
+  tierDisplayStyle: TierDisplayStyle;
   tierQuestionId: string | null;
   tierAmounts: Record<string, number>;
   tierAfterDeadlineAmounts: Record<string, number>;
@@ -165,6 +171,8 @@ export function normalizePaymentConfig(
   const hasTierKeys =
     Object.keys(tierAmounts).length > 0 || Object.keys(tierAfterDeadlineAmounts).length > 0;
   const hasTiers = config.pricingMode === "by_choice" && !!tierQuestionId && hasTierKeys;
+  const tierDisplayStyle: TierDisplayStyle =
+    config.tierDisplayStyle === "dropdown" ? "dropdown" : "cards";
   const hasFixedAmount = baseAmount > 0 || (afterDeadlineAmount !== null && afterDeadlineAmount > 0);
   if (!hasTiers && !hasFixedAmount) return null;
 
@@ -182,6 +190,7 @@ export function normalizePaymentConfig(
       Math.min(7 * 24 * 60, Number(config.expiresInMinutes ?? 60) || 60),
     ),
     pricingMode: hasTiers ? "by_choice" : "fixed",
+    tierDisplayStyle: hasTiers ? tierDisplayStyle : "cards",
     tierQuestionId: hasTiers ? tierQuestionId : null,
     tierAmounts: hasTiers ? tierAmounts : {},
     tierAfterDeadlineAmounts: hasTiers ? tierAfterDeadlineAmounts : {},

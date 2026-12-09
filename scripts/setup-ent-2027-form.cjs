@@ -17,6 +17,7 @@ const { createClient } = require("@supabase/supabase-js");
 
 const SURVEY_ID = "d247299d-cdd9-4e2e-8de7-66bbcf0dcf29";
 const EVENT_ID = "ef493d51-f816-41bf-bf7f-748c87286901";
+const EVENT_SLUG = "tmh2027";
 
 // Preserved existing question UUIDs on SURVEY_ID (never change!)
 const PRESERVED_IDS = {
@@ -272,6 +273,7 @@ const PAYMENT_CONFIG = {
   enabled: true,
   paymentMethod: "payos",
   pricingMode: "by_choice",
+  tierDisplayStyle: "dropdown",
   amount: 1200000,
   itemName: "Lệ phí HNKH Hội TMH TP.HCM 2027",
   description: "HNKH Hoi TMH TPHCM 2027",
@@ -469,14 +471,32 @@ async function main() {
     ? existingFormIds
     : [...existingFormIds, SURVEY_ID];
 
+  const { data: slugConflict, error: slugErr } = await sb
+    .from("events")
+    .select("id, name, slug")
+    .eq("slug", EVENT_SLUG)
+    .neq("id", EVENT_ID)
+    .maybeSingle();
+
+  if (slugErr) {
+    console.error("Failed to check event slug availability:", slugErr.message);
+    process.exit(1);
+  }
+  if (slugConflict) {
+    console.error(
+      `Target slug "${EVENT_SLUG}" is already used by event ${slugConflict.id} ("${slugConflict.name}").`,
+    );
+    process.exit(1);
+  }
+
   console.log(`Mode: ${dryRun ? "DRY-RUN (no writes)" : "APPLY"}`);
   console.log(`Target Survey: ${SURVEY_ID} ("${survey.title}" -> "${SURVEY_TITLE}")`);
-  console.log(`Target Event:  ${EVENT_ID} ("${eventRow.name}" -> "${EVENT_NAME}", slug: ${eventRow.slug})`);
+  console.log(`Target Event:  ${EVENT_ID} ("${eventRow.name}" -> "${EVENT_NAME}", slug: ${eventRow.slug} -> ${EVENT_SLUG})`);
   console.log(`Questions: ${existingQuestions.length} existing -> ${QUESTIONS.length} target (orphan deletes: ${orphanIds.length})`);
   if (preservedMissing.length > 0) {
     console.log("Notice: preserved IDs not yet in DB (will be inserted):", preservedMissing);
   }
-  console.log("Payment method:", PAYMENT_CONFIG.paymentMethod, "| Pricing mode:", PAYMENT_CONFIG.pricingMode, "| Early Bird cutoff:", PAYMENT_CONFIG.earlyBirdDeadline);
+  console.log("Payment method:", PAYMENT_CONFIG.paymentMethod, "| Pricing mode:", PAYMENT_CONFIG.pricingMode, "| Display:", PAYMENT_CONFIG.tierDisplayStyle, "| Early Bird cutoff:", PAYMENT_CONFIG.earlyBirdDeadline);
   console.log("Duplicate check questionIds:", mergedTheme.duplicateCheck.questionIds);
 
   if (dryRun) {
@@ -532,6 +552,7 @@ async function main() {
     .from("events")
     .update({
       name: EVENT_NAME,
+      slug: EVENT_SLUG,
       description: EVENT_HERO_DESCRIPTION,
       event_date: "2027-03-06",
       event_end_date: "2027-03-06",
@@ -576,6 +597,7 @@ async function main() {
     enabled: verifySurvey.payment_config?.enabled,
     paymentMethod: verifySurvey.payment_config?.paymentMethod,
     pricingMode: verifySurvey.payment_config?.pricingMode,
+    tierDisplayStyle: verifySurvey.payment_config?.tierDisplayStyle,
     tierQuestionId: verifySurvey.payment_config?.tierQuestionId,
     earlyBirdDeadline: verifySurvey.payment_config?.earlyBirdDeadline,
     tierAmounts: verifySurvey.payment_config?.tierAmounts,

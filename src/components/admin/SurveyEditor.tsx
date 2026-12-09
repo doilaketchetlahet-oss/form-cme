@@ -9,7 +9,7 @@ import {
   X, Plus, Trash2, Star, BarChart3, AlignLeft, Hash,
   GripVertical, ChevronDown, Phone, Calendar, MapPin, ListChecks, Type, ImageIcon, Upload, Minus, Pencil, Copy, ShieldCheck, Trophy, CreditCard, Mail, ArrowRight, Landmark, Clock, Sparkles,
 } from "lucide-react";
-import type { Survey, SurveyFormType, SurveyQuestion, SurveyQuestionType, SurveyQuestionUpsert, CheckinTheme, ScoringConfig, PaymentConfig, PaymentMethod, BankTransferInfo, DuplicateCheckConfig } from "@/lib/surveys";
+import type { Survey, SurveyFormType, SurveyQuestion, SurveyQuestionType, SurveyQuestionUpsert, CheckinTheme, ScoringConfig, PaymentConfig, PaymentMethod, TierDisplayStyle, BankTransferInfo, DuplicateCheckConfig } from "@/lib/surveys";
 import Link from "next/link";
 import { ThemeImageUpload } from "./ThemeImageUpload";
 import { QRCodeView } from "@/components/ui/QRCodeView";
@@ -190,6 +190,7 @@ interface PaymentDraftState {
   enabled: boolean;
   paymentMethod: PaymentMethod;
   pricingMode: "fixed" | "by_choice";
+  tierDisplayStyle: TierDisplayStyle;
   amount: string;
   afterDeadlineAmount: string;
   itemName: string;
@@ -293,6 +294,7 @@ function initPaymentDraft(
     enabled: !!initialPayment?.enabled,
     paymentMethod: initialPayment?.paymentMethod === "bank_transfer" ? "bank_transfer" : "payos",
     pricingMode: initialPayment?.pricingMode === "by_choice" ? "by_choice" : "fixed",
+    tierDisplayStyle: initialPayment?.tierDisplayStyle === "dropdown" ? "dropdown" : "cards",
     amount:
       initialPayment?.amount !== undefined && initialPayment.amount !== null && Number(initialPayment.amount) > 0
         ? String(Math.round(Number(initialPayment.amount)))
@@ -497,6 +499,7 @@ function buildPaymentConfigFromDraft(
       return {
         ...common,
         pricingMode: "by_choice",
+        tierDisplayStyle: draft.tierDisplayStyle,
         amount: firstPositive,
         afterDeadlineAmount: null,
         tierQuestionId: tierQ.id,
@@ -1375,6 +1378,46 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
                       <Sparkles size={13} />
                       Tạo câu hỏi 3 mức phí
                     </button>
+                  </div>
+
+                  <div className="min-w-0 space-y-1.5">
+                    <span className="block text-xs font-semibold text-slate-700">
+                      Kiểu hiển thị chọn gói trên form
+                    </span>
+                    <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                      {(
+                        [
+                          {
+                            value: "cards",
+                            title: "Thẻ chọn trực quan",
+                            desc: "Hiện tất cả gói cùng mức phí & quyền lợi",
+                          },
+                          {
+                            value: "dropdown",
+                            title: "Dropdown + chi tiết động",
+                            desc: "Chọn gói trong danh sách thả xuống, tự hiện giá & quyền lợi bên dưới",
+                          },
+                        ] as const
+                      ).map((opt) => {
+                        const active = paymentDraft.tierDisplayStyle === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            disabled={!paymentDraft.enabled}
+                            onClick={() => patchPayment({ tierDisplayStyle: opt.value })}
+                            className={`min-w-0 rounded-xl border px-3 py-2 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+                              active
+                                ? "border-sky-500 bg-sky-50/80 ring-1 ring-sky-200"
+                                : "border-slate-200 bg-slate-50/70 hover:border-slate-300"
+                            }`}
+                          >
+                            <div className="text-xs font-semibold text-slate-900">{opt.title}</div>
+                            <div className="mt-0.5 text-[11px] leading-4 text-slate-500">{opt.desc}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   {selectedTierQuestion?.options && selectedTierQuestion.options.length > 0 ? (

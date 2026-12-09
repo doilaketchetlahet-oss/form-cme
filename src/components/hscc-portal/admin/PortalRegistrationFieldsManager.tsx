@@ -32,6 +32,7 @@ import type {
   DuplicateCheckConfig,
   PaymentConfig,
   PaymentMethod,
+  TierDisplayStyle,
   Survey,
   SurveyQuestion,
   SurveyQuestionType,
@@ -111,6 +112,7 @@ type PaymentDraft = {
   enabled: boolean;
   paymentMethod: PaymentMethod;
   pricingMode: "fixed" | "by_choice";
+  tierDisplayStyle: TierDisplayStyle;
   amount: string;
   afterDeadlineAmount: string;
   itemName: string;
@@ -277,6 +279,7 @@ function buildPaymentDraft(
     enabled: Boolean(config?.enabled),
     paymentMethod,
     pricingMode,
+    tierDisplayStyle: config?.tierDisplayStyle === "dropdown" ? "dropdown" : "cards",
     amount: String(Math.max(0, Math.round(Number(config?.amount ?? 500_000) || 500_000))),
     afterDeadlineAmount:
       config?.afterDeadlineAmount !== undefined && config.afterDeadlineAmount !== null
@@ -332,6 +335,7 @@ export function PortalRegistrationFieldsManager() {
     enabled: false,
     paymentMethod: "payos",
     pricingMode: "fixed",
+    tierDisplayStyle: "cards",
     amount: "500000",
     afterDeadlineAmount: "",
     itemName: "",
@@ -809,6 +813,7 @@ export function PortalRegistrationFieldsManager() {
         nextPaymentConfig = {
           ...commonPayment,
           pricingMode: "by_choice",
+          tierDisplayStyle: payment.tierDisplayStyle,
           amount: firstPositive,
           afterDeadlineAmount: null,
           tierQuestionId: tierQ.id,
@@ -1706,6 +1711,54 @@ export function PortalRegistrationFieldsManager() {
                             ))}
                           </select>
                         </label>
+
+                        <div className="space-y-1.5">
+                          <span className="block text-xs font-bold text-slate-700">
+                            Kiểu hiển thị chọn gói trên form
+                          </span>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {(
+                              [
+                                {
+                                  value: "cards",
+                                  title: "Thẻ chọn trực quan",
+                                  desc: "Hiện tất cả gói cùng mức phí & quyền lợi",
+                                },
+                                {
+                                  value: "dropdown",
+                                  title: "Dropdown + chi tiết động",
+                                  desc: "Chọn gói trong dropdown, tự hiện giá & quyền lợi bên dưới",
+                                },
+                              ] as const
+                            ).map((opt) => {
+                              const active = payment.tierDisplayStyle === opt.value;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  disabled={!canWrite}
+                                  onClick={() => {
+                                    setPayment((prev) => ({
+                                      ...prev,
+                                      tierDisplayStyle: opt.value,
+                                    }));
+                                    setDirty(true);
+                                  }}
+                                  className={`rounded-lg border px-3 py-2 text-left transition-all disabled:cursor-not-allowed disabled:opacity-60 ${
+                                    active
+                                      ? "border-teal-600 bg-teal-50/70 ring-1 ring-teal-200"
+                                      : "border-slate-200 bg-slate-50/70 hover:border-slate-300"
+                                  }`}
+                                >
+                                  <div className="text-xs font-bold text-slate-900">{opt.title}</div>
+                                  <div className="mt-0.5 text-[11px] leading-4 text-slate-500">
+                                    {opt.desc}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
 
                         {selectedTierQuestion?.options ? (
                           <div className="space-y-2.5">

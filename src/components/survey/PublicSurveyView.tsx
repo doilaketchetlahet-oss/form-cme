@@ -666,6 +666,16 @@ export function PublicSurveyView({
     setError(null);
   };
 
+  const clearAnswer = (qId: string) => {
+    setAnswers((prev) => {
+      if (!(qId in prev)) return prev;
+      const next = { ...prev };
+      delete next[qId];
+      return next;
+    });
+    setError(null);
+  };
+
   // Auto-save draft to localStorage (debounced 500ms). Cleared on submit / 7d expiry.
   useEffect(() => {
     if (preview || submitted) return;
@@ -1759,6 +1769,30 @@ export function PublicSurveyView({
                     )
                   : [];
                 const anyEarlyBirdDiff = optionTiers.some((t) => t?.hasEarlyBirdDiff);
+                const useTierDropdown = Boolean(
+                  isTierQuestion &&
+                    !q.allow_multiple &&
+                    paymentState?.config.tierDisplayStyle === "dropdown",
+                );
+                const rawSelected = answers[q.id];
+                const singleSelected = Array.isArray(rawSelected) ? rawSelected[0] : rawSelected;
+                const selectedTierIdx =
+                  singleSelected !== undefined &&
+                  singleSelected !== null &&
+                  singleSelected !== "" &&
+                  Number.isInteger(Number(singleSelected)) &&
+                  Number(singleSelected) >= 0 &&
+                  Number(singleSelected) < (q.options?.length ?? 0)
+                    ? Number(singleSelected)
+                    : null;
+                const selectedDropdownTierInfo =
+                  useTierDropdown && selectedTierIdx !== null
+                    ? optionTiers[selectedTierIdx] ?? null
+                    : null;
+                const selectedDropdownColor =
+                  selectedTierIdx !== null
+                    ? CHOICE_COLORS[selectedTierIdx % CHOICE_COLORS.length]
+                    : accent;
 
                 return (
                   <div className="flex flex-col gap-2.5">
@@ -1818,7 +1852,218 @@ export function PublicSurveyView({
                       </div>
                     )}
 
-                    {(q.options ?? []).map((opt, oi) => {
+                    {useTierDropdown ? (
+                      <div className="flex flex-col gap-3">
+                        <select
+                          aria-label={q.text}
+                          data-tier-dropdown={q.id}
+                          value={selectedTierIdx !== null ? String(selectedTierIdx) : ""}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            if (nextVal === "") {
+                              clearAnswer(q.id);
+                            } else {
+                              setAnswer(q.id, Number(nextVal));
+                            }
+                          }}
+                          style={{
+                            ...inputSurfaceStyle,
+                            colorScheme: isDark ? "dark" : "light",
+                            borderColor:
+                              selectedTierIdx !== null
+                                ? selectedDropdownColor
+                                : isDark
+                                  ? "rgba(148, 163, 184, 0.35)"
+                                  : "#cbd5e1",
+                          }}
+                          className="w-full min-w-0 cursor-pointer rounded-xl border px-3.5 py-3 text-sm font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                        >
+                          <option value="">-- Chọn gói / hình thức tham dự --</option>
+                          {(q.options ?? []).map((opt, oi) => {
+                            const tierInfo = optionTiers[oi];
+                            const priceSuffix =
+                              tierInfo && Number.isFinite(tierInfo.activeAmount)
+                                ? ` — ${tierInfo.activeAmount === 0 ? "Miễn phí" : formatVnd(tierInfo.activeAmount)}`
+                                : "";
+                            return (
+                              <option key={oi} value={String(oi)}>
+                                {opt}
+                                {priceSuffix}
+                              </option>
+                            );
+                          })}
+                        </select>
+
+                        {selectedTierIdx !== null && selectedDropdownTierInfo ? (
+                          <motion.div
+                            key={`${q.id}-tier-detail-${selectedTierIdx}`}
+                            data-tier-dropdown-detail={q.id}
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.18 }}
+                            className="flex flex-col gap-2.5 rounded-xl border p-4"
+                            style={{
+                              backgroundColor: isDark
+                                ? "rgba(15, 23, 42, 0.9)"
+                                : `${selectedDropdownColor}0c`,
+                              borderColor: `${selectedDropdownColor}66`,
+                              boxShadow: `0 0 0 1px ${selectedDropdownColor}22`,
+                            }}
+                          >
+                            <div className="flex w-full min-w-0 flex-wrap items-start justify-between gap-2.5">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className="text-sm font-bold leading-snug break-words"
+                                    style={{ color: isDark ? "#f8fafc" : "#0f172a" }}
+                                  >
+                                    {(q.options ?? [])[selectedTierIdx] || selectedDropdownTierInfo.name}
+                                  </span>
+                                  {selectedDropdownTierInfo.badge && (
+                                    <span
+                                      className="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                                      style={{
+                                        backgroundColor: isDark
+                                          ? "rgba(56, 189, 248, 0.2)"
+                                          : `${accent}18`,
+                                        color: isDark ? "#7dd3fc" : accent,
+                                      }}
+                                    >
+                                      {selectedDropdownTierInfo.badge}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex shrink-0 flex-col items-end">
+                                <span
+                                  className="rounded-full px-3 py-1 text-xs font-bold tabular-nums"
+                                  style={{
+                                    backgroundColor:
+                                      selectedDropdownTierInfo.activeAmount === 0
+                                        ? isDark
+                                          ? "rgba(16, 185, 129, 0.22)"
+                                          : "#d1fae5"
+                                        : isDark
+                                          ? "rgba(56, 189, 248, 0.2)"
+                                          : `${accent}1a`,
+                                    color:
+                                      selectedDropdownTierInfo.activeAmount === 0
+                                        ? isDark
+                                          ? "#6ee7b7"
+                                          : "#047857"
+                                        : isDark
+                                          ? "#7dd3fc"
+                                          : accent,
+                                  }}
+                                >
+                                  {selectedDropdownTierInfo.activeAmount === 0
+                                    ? "Miễn phí"
+                                    : formatVnd(selectedDropdownTierInfo.activeAmount)}
+                                </span>
+                                {selectedDropdownTierInfo.hasEarlyBirdDiff &&
+                                  selectedDropdownTierInfo.isEarlyBirdActive &&
+                                  selectedDropdownTierInfo.afterDeadlineAmount >
+                                    selectedDropdownTierInfo.activeAmount && (
+                                    <span
+                                      className="mt-0.5 text-[11px] font-medium line-through tabular-nums"
+                                      style={{ color: isDark ? "#94a3b8" : "#64748b" }}
+                                    >
+                                      {formatVnd(selectedDropdownTierInfo.afterDeadlineAmount)}
+                                    </span>
+                                  )}
+                              </div>
+                            </div>
+
+                            {selectedDropdownTierInfo.hasEarlyBirdDiff &&
+                              paymentState?.deadlineDateStr && (
+                                <div
+                                  className="rounded-lg border px-3 py-2 text-xs font-medium leading-5 tabular-nums"
+                                  style={{
+                                    backgroundColor: isDark
+                                      ? "rgba(30, 41, 59, 0.7)"
+                                      : "rgba(255, 255, 255, 0.85)",
+                                    borderColor: isDark
+                                      ? "rgba(148, 163, 184, 0.22)"
+                                      : "rgba(148, 163, 184, 0.3)",
+                                    color: isDark ? "#cbd5e1" : "#475569",
+                                  }}
+                                >
+                                  <span
+                                    style={
+                                      selectedDropdownTierInfo.isEarlyBirdActive
+                                        ? { color: isDark ? "#6ee7b7" : "#047857", fontWeight: 700 }
+                                        : undefined
+                                    }
+                                  >
+                                    Trước {paymentState.deadlineDateStr}:{" "}
+                                    {selectedDropdownTierInfo.earlyBirdAmount === 0
+                                      ? "Miễn phí"
+                                      : formatVnd(selectedDropdownTierInfo.earlyBirdAmount)}
+                                  </span>
+                                  <span className="mx-1.5 opacity-60">·</span>
+                                  <span
+                                    style={
+                                      !selectedDropdownTierInfo.isEarlyBirdActive
+                                        ? { color: isDark ? "#f8fafc" : "#0f172a", fontWeight: 700 }
+                                        : undefined
+                                    }
+                                  >
+                                    Sau {paymentState.deadlineDateStr}:{" "}
+                                    {selectedDropdownTierInfo.afterDeadlineAmount === 0
+                                      ? "Miễn phí"
+                                      : formatVnd(selectedDropdownTierInfo.afterDeadlineAmount)}
+                                  </span>
+                                </div>
+                              )}
+
+                            {selectedDropdownTierInfo.benefits.length > 0 && (
+                              <div className="space-y-1.5 pt-0.5">
+                                <p
+                                  className="text-[11px] font-bold uppercase tracking-wide"
+                                  style={{ color: isDark ? "#94a3b8" : "#475569" }}
+                                >
+                                  Quyền lợi gói đã chọn
+                                </p>
+                                <ul className="space-y-1.5">
+                                  {selectedDropdownTierInfo.benefits.map((benefit, bi) => (
+                                    <li
+                                      key={bi}
+                                      className="flex items-start gap-2 text-xs leading-5"
+                                      style={{ color: isDark ? "#e2e8f0" : "#334155" }}
+                                    >
+                                      <Check
+                                        size={14}
+                                        className="mt-0.5 shrink-0"
+                                        style={{ color: isDark ? "#34d399" : "#059669" }}
+                                      />
+                                      <span className="min-w-0 flex-1 break-words">{benefit}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </motion.div>
+                        ) : (
+                          <div
+                            data-tier-dropdown-empty={q.id}
+                            className="rounded-xl border border-dashed px-3.5 py-2.5 text-xs leading-5"
+                            style={{
+                              backgroundColor: isDark
+                                ? "rgba(15, 23, 42, 0.5)"
+                                : "#f8fafc",
+                              borderColor: isDark
+                                ? "rgba(148, 163, 184, 0.3)"
+                                : "#cbd5e1",
+                              color: isDark ? "#94a3b8" : "#64748b",
+                            }}
+                          >
+                            Chọn một gói ở danh sách trên để xem mức lệ phí và quyền lợi chi tiết.
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                    (q.options ?? []).map((opt, oi) => {
                       const val = answers[q.id];
                       const selectedArr = Array.isArray(val) ? val : val !== undefined ? [val as number] : [];
                       const isSelected = q.allow_multiple ? selectedArr.includes(oi) : val === oi;
@@ -2033,7 +2278,7 @@ export function PublicSurveyView({
                           )}
                         </button>
                       );
-                    })}
+                    }))}
                   </div>
                 );
               })()}
