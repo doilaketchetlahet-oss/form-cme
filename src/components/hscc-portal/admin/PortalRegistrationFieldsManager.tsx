@@ -784,7 +784,9 @@ export function PortalRegistrationFieldsManager() {
       });
       setAddressFieldEnabled((prev) => {
         const next = { ...prev };
-        if (draftField.simpleType === "text" && draftField.useVnAddressCombobox) {
+        const canBeAddress =
+          draftField.simpleType === "text" || draftField.preserveAdvancedType === "province";
+        if (canBeAddress && draftField.useVnAddressCombobox) {
           next[finalId] = true;
         } else {
           delete next[finalId];
@@ -997,7 +999,9 @@ export function PortalRegistrationFieldsManager() {
 
     const validQuestionIds = new Set(questions.map((q) => q.id));
     const choiceIds = new Set(questions.filter((q) => q.type === "choice").map((q) => q.id));
-    const textIds = new Set(questions.filter((q) => q.type === "text").map((q) => q.id));
+    const addressCapableIds = new Set(
+      questions.filter((q) => q.type === "text" || q.type === "province").map((q) => q.id),
+    );
     const singleChoiceIds = new Set(
       questions
         .filter((q) => q.type === "choice" && !q.allow_multiple)
@@ -1017,7 +1021,7 @@ export function PortalRegistrationFieldsManager() {
     }
     const cleanedAddressFields: Record<string, boolean> = {};
     for (const [qId, enabled] of Object.entries(addressFieldEnabled)) {
-      if (enabled && textIds.has(qId)) {
+      if (enabled && addressCapableIds.has(qId)) {
         cleanedAddressFields[qId] = true;
       }
     }
@@ -2243,7 +2247,8 @@ export function PortalRegistrationFieldsManager() {
                             + Khác tự nhập
                           </button>
                         ) : null}
-                        {question.type === "text" && inferSimpleFieldType(question) === "text" ? (
+                        {((question.type === "text" && inferSimpleFieldType(question) === "text") ||
+                          question.type === "province") ? (
                           <button
                             type="button"
                             disabled={!canWrite}
@@ -2261,7 +2266,11 @@ export function PortalRegistrationFieldsManager() {
                             }`}
                           >
                             <MapPin className="h-3 w-3" />
-                            {addressFieldEnabled[question.id] ? "Địa chỉ 2 cấp" : "Ô chữ"}
+                            {addressFieldEnabled[question.id]
+                              ? "Địa chỉ 2 cấp"
+                              : question.type === "province"
+                                ? "Chỉ Tỉnh/TP"
+                                : "Ô chữ"}
                           </button>
                         ) : null}
                       </div>
@@ -2449,7 +2458,10 @@ function SimpleFieldModal({
       options: parsedOptions,
       displayAsDropdown: !isAdvancedReadonlyType && simpleType === "single_choice" && displayAsDropdown,
       allowOtherInput: needsOptions && allowOtherInput,
-      useVnAddressCombobox: !isAdvancedReadonlyType && simpleType === "text" && useVnAddressCombobox,
+      useVnAddressCombobox:
+        ((!isAdvancedReadonlyType && simpleType === "text") ||
+          (isAdvancedReadonlyType && question?.type === "province")) &&
+        useVnAddressCombobox,
     });
   };
 
@@ -2583,7 +2595,8 @@ function SimpleFieldModal({
             </div>
           ) : null}
 
-          {!isAdvancedReadonlyType && simpleType === "text" ? (
+          {(!isAdvancedReadonlyType && simpleType === "text") ||
+          (isAdvancedReadonlyType && question?.type === "province") ? (
             <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-teal-200 bg-teal-50/60 px-3.5 py-2.5">
               <input
                 type="checkbox"

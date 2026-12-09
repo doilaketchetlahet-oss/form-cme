@@ -816,9 +816,9 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
         cleanedChoiceStyles[qId] = "dropdown";
       }
     }
-    const textIds = new Set(
+    const addressCapableIds = new Set(
       questions
-        .filter((q) => q.id && q.type === "text")
+        .filter((q) => q.id && (q.type === "text" || q.type === "province"))
         .map((q) => q.id as string),
     );
     const cleanedChoiceOther: Record<string, boolean> = {};
@@ -829,7 +829,7 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
     }
     const cleanedAddressFields: Record<string, boolean> = {};
     for (const [qId, enabled] of Object.entries(theme.addressFieldEnabled ?? {})) {
-      if (enabled && textIds.has(qId)) {
+      if (enabled && addressCapableIds.has(qId)) {
         cleanedAddressFields[qId] = true;
       }
     }
@@ -2119,10 +2119,12 @@ className="admin-field w-full rounded-xl px-4 py-2.5 text-sm admin-placeholder f
                     });
                   }}
                   isAddressFieldEnabled={Boolean(
-                    q.id && q.type === "text" && theme.addressFieldEnabled?.[q.id],
+                    q.id &&
+                      (q.type === "text" || q.type === "province") &&
+                      theme.addressFieldEnabled?.[q.id],
                   )}
                   onToggleAddressField={() => {
-                    if (!q.id || q.type !== "text") return;
+                    if (!q.id || (q.type !== "text" && q.type !== "province")) return;
                     const qId = q.id;
                     setTheme((prev) => {
                       const nextMap: Record<string, boolean> = {
@@ -2581,7 +2583,7 @@ function DraftItem({
                 Khác: tự nhập
               </span>
             )}
-            {q.type === "text" && (
+            {(q.type === "text" || q.type === "province") && (
               <button
                 type="button"
                 aria-pressed={isAddressFieldEnabled}
@@ -2591,8 +2593,8 @@ function DraftItem({
                 }}
                 title={
                   isAddressFieldEnabled
-                    ? "Đang bật bộ chọn Địa chỉ VN sau sáp nhập (34 Tỉnh/TP → Phường/Xã + Số nhà) — bấm để đổi về ô chữ thường"
-                    : "Bấm để bật bộ chọn Địa chỉ VN sau sáp nhập (Combobox tìm không dấu)"
+                    ? "Đang bật bộ chọn Địa chỉ VN sau sáp nhập (34 Tỉnh/TP → Phường/Xã + Số nhà) — bấm để tắt"
+                    : "Bấm để bật bộ chọn Địa chỉ VN sau sáp nhập (Tỉnh/TP → Phường/Xã + Số nhà)"
                 }
                 className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
                   isAddressFieldEnabled
@@ -2601,7 +2603,7 @@ function DraftItem({
                 }`}
               >
                 <MapPin size={10} />
-                {isAddressFieldEnabled ? "Địa chỉ 2 cấp" : "Ô chữ"}
+                {isAddressFieldEnabled ? "Địa chỉ 2 cấp" : q.type === "province" ? "Chỉ Tỉnh/TP" : "Ô chữ"}
               </button>
             )}
             {q.required && <span className="text-[10px] text-red-400">*</span>}
@@ -2720,8 +2722,8 @@ function DraftItem({
                     className="admin-field w-full rounded-lg px-3 py-2 text-sm admin-placeholder focus:outline-none resize-none"
                   />
 
-                  {/* Vietnam post-merger 2-tier address combobox toggle (for text fields) */}
-                  {q.type === "text" && (
+                  {/* Vietnam post-merger 2-tier address combobox toggle (for text & province fields) */}
+                  {(q.type === "text" || q.type === "province") && (
                     <div
                       onClick={onToggleAddressField}
                       className="flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-all"

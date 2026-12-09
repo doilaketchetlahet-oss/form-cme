@@ -767,7 +767,10 @@ export function PublicSurveyView({
         if (a === undefined || a === "") return true;
         if (Array.isArray(a) && a.length === 0) return true;
         if (q.type === "phone" && typeof a === "string" && !VN_PHONE_RE.test(a)) return true;
-        if (q.type === "text" && survey?.checkin_theme?.addressFieldEnabled?.[q.id]) {
+        if (
+          (q.type === "text" || q.type === "province") &&
+          survey?.checkin_theme?.addressFieldEnabled?.[q.id]
+        ) {
           const tracked = addressCompleteMap[q.id];
           if (tracked === false) return true;
           if (tracked === undefined && !isVnAddressComplete(parseVnAddress(String(a ?? "")))) {
@@ -1732,7 +1735,8 @@ export function PublicSurveyView({
                 <div className="flex items-center gap-1.5 mb-3 text-red-500">
                   <AlertCircle size={13} />
                   <span className="text-xs font-medium">
-                    {q.type === "text" && survey?.checkin_theme?.addressFieldEnabled?.[q.id]
+                    {(q.type === "text" || q.type === "province") &&
+                    survey?.checkin_theme?.addressFieldEnabled?.[q.id]
                       ? "Vui lòng chọn đủ Tỉnh/Thành phố, Phường/Xã và nhập địa chỉ cụ thể"
                       : "Vui lòng trả lời câu hỏi này"}
                   </span>
@@ -2558,26 +2562,44 @@ export function PublicSurveyView({
                 />
               )}
 
-              {/* Province (searchable combobox with 34 post-merger provinces/cities, top 5 pinned) */}
+              {/* Province (full 2-tier address combobox when addressFieldEnabled, otherwise 1-tier searchable province combobox) */}
               {q.type === "province" && (
-                <SearchableCombobox
-                  value={(answers[q.id] as string) ?? ""}
-                  options={VIETNAM_PROVINCE_LIST.map((p) => ({
-                    value: p.name,
-                    label: p.name,
-                    hint: p.mergedFrom,
-                    aliases: p.aliases,
-                    group: p.pinned ? "pinned" : "regular",
-                  }))}
-                  onChange={(val) => setAnswer(q.id, val)}
-                  placeholder="Chọn Tỉnh / Thành phố..."
-                  searchPlaceholder="Gõ tên tỉnh, TP hoặc viết tắt (VD: hcm, hn, da nang)..."
-                  ariaLabel={q.text}
-                  isDark={isDark}
-                  accentColor={accent}
-                  invalid={isInvalid}
-                  testId={`${q.id}-province-only`}
-                />
+                survey?.checkin_theme?.addressFieldEnabled?.[q.id] ? (
+                  <VnAddressField
+                    questionId={q.id}
+                    value={(answers[q.id] as string) ?? ""}
+                    required={q.required}
+                    showValidation={showValidation}
+                    isDark={isDark}
+                    accentColor={accent}
+                    inputSurfaceStyle={inputSurfaceStyle}
+                    onChange={(formatted, complete) => {
+                      setAnswer(q.id, formatted);
+                      setAddressCompleteMap((prev) =>
+                        prev[q.id] === complete ? prev : { ...prev, [q.id]: complete },
+                      );
+                    }}
+                  />
+                ) : (
+                  <SearchableCombobox
+                    value={(answers[q.id] as string) ?? ""}
+                    options={VIETNAM_PROVINCE_LIST.map((p) => ({
+                      value: p.name,
+                      label: p.name,
+                      hint: p.mergedFrom,
+                      aliases: p.aliases,
+                      group: p.pinned ? "pinned" : "regular",
+                    }))}
+                    onChange={(val) => setAnswer(q.id, val)}
+                    placeholder="Chọn Tỉnh / Thành phố..."
+                    searchPlaceholder="Gõ tên tỉnh, TP hoặc viết tắt (VD: hcm, hn, da nang)..."
+                    ariaLabel={q.text}
+                    isDark={isDark}
+                    accentColor={accent}
+                    invalid={isInvalid}
+                    testId={`${q.id}-province-only`}
+                  />
+                )
               )}
 
               {/* File upload (dynamically loaded) */}
