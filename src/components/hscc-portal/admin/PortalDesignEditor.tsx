@@ -379,7 +379,16 @@ function ColorPickerRow({
 }
 
 export function PortalDesignEditor({ initialGroup }: { initialGroup?: string } = {}) {
-  const { eventId, data, loading, error, canWrite, refresh, setData } = useEventPortal();
+  const {
+    eventId,
+    data,
+    loading,
+    error,
+    canWrite,
+    canManageFormsPayos,
+    refresh,
+    setData,
+  } = useEventPortal();
   const confirm = useConfirm();
 
   const resolvedInitialGroup: EditorGroupId =
@@ -1849,12 +1858,14 @@ export function PortalDesignEditor({ initialGroup }: { initialGroup?: string } =
                               {data.primarySurveySummary?.title || "Chưa liên kết"}
                             </strong>
                           </span>
-                          <Link
-                            href={`/admin/events/${eventId}/portal/registrations`}
-                            className="shrink-0 font-bold text-sky-700 hover:underline"
-                          >
-                            Đổi form →
-                          </Link>
+                          {canManageFormsPayos ? (
+                            <Link
+                              href={`/admin/events/${eventId}/portal/registrations`}
+                              className="shrink-0 font-bold text-sky-700 hover:underline"
+                            >
+                              Đổi form →
+                            </Link>
+                          ) : null}
                         </div>
                       </div>
                     )}

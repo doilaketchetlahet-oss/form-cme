@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { NextResponse } from "next/server";
-import { authorizeAdminApi } from "@/lib/server/admin-api";
+import { authorizeEventPortalApi } from "@/lib/server/admin-api";
 
 export const runtime = "nodejs";
 
@@ -38,14 +38,14 @@ function slotResizeOptions(slot: string): { width: number; height: number; fit: 
 }
 
 export async function POST(request: Request, context: RouteContext) {
-  const auth = await authorizeAdminApi(request, true);
-  if ("error" in auth) {
-    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  }
-
   const { id: eventId } = await context.params;
   if (!UUID_RE.test(eventId)) {
     return NextResponse.json({ ok: false, error: "ID sự kiện không hợp lệ." }, { status: 400 });
+  }
+
+  const auth = await authorizeEventPortalApi(request, eventId, "write_content");
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   }
 
   const contentLength = Number(request.headers.get("content-length") || "0");

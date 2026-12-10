@@ -107,8 +107,16 @@ function PaymentBadge({ reg }: { reg: HsccRecentRegistration }) {
 }
 
 export function PortalOverview() {
-  const { eventId, data, loading, canWrite, refresh, setData } =
-    useEventPortal();
+  const {
+    eventId,
+    data,
+    loading,
+    canWrite,
+    canManageFormsPayos,
+    isGlobalAdmin,
+    refresh,
+    setData,
+  } = useEventPortal();
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
@@ -351,7 +359,7 @@ export function PortalOverview() {
 
         <Link
           href={
-            event.primary_survey_id
+            event.primary_survey_id && isGlobalAdmin
               ? `/attendees/${event.primary_survey_id}`
               : `${baseHref}/registrations`
           }
@@ -713,20 +721,24 @@ export function PortalOverview() {
               <ListChecks className="h-5 w-5" aria-hidden="true" />
             </div>
             <h3 className="mt-3 text-base font-black text-slate-950">
-              Biểu mẫu & PayOS
+              {canManageFormsPayos ? "Biểu mẫu & PayOS" : "Danh sách Đăng ký"}
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              Thiết lập trường thông tin đăng ký, bật thanh toán PayOS tự động và vận hành quét mã QR check-in tại hội trường.
+              {canManageFormsPayos
+                ? "Thiết lập trường thông tin đăng ký, bật thanh toán PayOS tự động và vận hành quét mã QR check-in tại hội trường."
+                : "Theo dõi danh sách đại biểu đăng ký, tìm kiếm, lọc trạng thái và xuất báo cáo Excel (CSV)."}
             </p>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link
-              href={`${baseHref}/registration-fields`}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900"
-            >
-              <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
-              Biểu mẫu
-            </Link>
+            {canManageFormsPayos ? (
+              <Link
+                href={`${baseHref}/registration-fields`}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900"
+              >
+                <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                Biểu mẫu
+              </Link>
+            ) : null}
             <Link
               href={`${baseHref}/registrations`}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900"
@@ -734,7 +746,7 @@ export function PortalOverview() {
               <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
               Đăng ký
             </Link>
-            {event.primary_survey_id ? (
+            {event.primary_survey_id && isGlobalAdmin ? (
               <Link
                 href={`/scan/${event.primary_survey_id}`}
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900"

@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { authorizeAdminApi } from "@/lib/server/admin-api";
+import { authorizeEventPortalApi } from "@/lib/server/admin-api";
 import { sanitizeHsccImageUrl } from "@/lib/hscc";
 import {
   ensureUniqueSpeakerSlug,
@@ -21,14 +21,14 @@ const SPEAKER_SELECT =
   "id, event_id, slug, name, title, hospital, avatar_url, bio, show_on_landing, sort_order, created_at, updated_at";
 
 export async function GET(request: Request, context: RouteContext) {
-  const auth = await authorizeAdminApi(request, false);
-  if ("error" in auth) {
-    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  }
-
   const { id: eventId } = await context.params;
   if (!isValidUuid(eventId)) {
     return NextResponse.json({ ok: false, error: "ID sự kiện không hợp lệ." }, { status: 400 });
+  }
+
+  const auth = await authorizeEventPortalApi(request, eventId, "read");
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   }
 
   const { data, error } = await auth.service
@@ -66,14 +66,14 @@ type SpeakerBody = {
 };
 
 export async function POST(request: Request, context: RouteContext) {
-  const auth = await authorizeAdminApi(request, true);
-  if ("error" in auth) {
-    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  }
-
   const { id: eventId } = await context.params;
   if (!isValidUuid(eventId)) {
     return NextResponse.json({ ok: false, error: "ID sự kiện không hợp lệ." }, { status: 400 });
+  }
+
+  const auth = await authorizeEventPortalApi(request, eventId, "write_content");
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   }
 
   const eventRow = await verifyEventExists(auth.service, eventId);
@@ -130,14 +130,14 @@ export async function POST(request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const auth = await authorizeAdminApi(request, true);
-  if ("error" in auth) {
-    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  }
-
   const { id: eventId } = await context.params;
   if (!isValidUuid(eventId)) {
     return NextResponse.json({ ok: false, error: "ID sự kiện không hợp lệ." }, { status: 400 });
+  }
+
+  const auth = await authorizeEventPortalApi(request, eventId, "write_content");
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   }
 
   const body = (await request.json().catch(() => null)) as SpeakerBody | null;
@@ -207,14 +207,14 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(request: Request, context: RouteContext) {
-  const auth = await authorizeAdminApi(request, true);
-  if ("error" in auth) {
-    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  }
-
   const { id: eventId } = await context.params;
   if (!isValidUuid(eventId)) {
     return NextResponse.json({ ok: false, error: "ID sự kiện không hợp lệ." }, { status: 400 });
+  }
+
+  const auth = await authorizeEventPortalApi(request, eventId, "write_content");
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   }
 
   const speakerId = new URL(request.url).searchParams.get("speakerId")

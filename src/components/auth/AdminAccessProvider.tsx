@@ -7,14 +7,24 @@ import { supabase } from "@/lib/supabase";
 import { signOut } from "@/hooks/useAuth";
 
 export type AdminRole = "owner" | "admin" | "viewer";
+export type EventScopedRole = "manager" | "viewer";
+
+export interface EventAssignment {
+  eventId: string;
+  eventName: string;
+  eventSlug: string | null;
+  role: EventScopedRole;
+}
 
 interface AdminAccess {
   email: string;
   role: AdminRole;
+  isGlobalAdmin: boolean;
   canManageForms: boolean;
   isOwner: boolean;
   setupRequired: boolean;
   canAccessPrizeDraw: boolean;
+  eventAssignments: EventAssignment[];
 }
 
 const AdminAccessContext = createContext<(AdminAccess & { refreshAccess: () => void }) | null>(null);
@@ -24,7 +34,7 @@ export function AdminAccessProvider({ user, children }: { user: User; children: 
   const [access, setAccess] = useState<AdminAccess | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [revision, setRevision] = useState(0);
-  const refreshAccess = useCallback(() => setRevision(value => value + 1), []);
+  const refreshAccess = useCallback(() => setRevision((value) => value + 1), []);
   const email = user.email?.trim().toLowerCase() ?? "";
 
   useEffect(() => {
@@ -44,84 +54,76 @@ export function AdminAccessProvider({ user, children }: { user: User; children: 
         return;
       }
 
-      const { data, error } = await supabase
-        .from("admin_members")
-        .select("*")
-        .ilike("email", email)
-        .eq("active", true)
-        .maybeSingle();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!active) return;
 
+      if (!token) {
+        setAccess(null);
+        setErrorMessage("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const response = await fetch("/api/admin/my-access", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        });
+        const payload = await response.json().catch(() => null);
         if (!active) return;
 
-        if (error) {
-          const missingTable = error.code === "42P01" || error.message.toLowerCase().includes("does not exist");
-          if (missingTable) {
-            setAccess({
-              email,
-              role: "owner",
-              canManageForms: true,
-              isOwner: true,
-              setupRequired: true,
-              canAccessPrizeDraw: false,
-            });
-            setLoading(false);
-            return;
-          }
-
+        if (!response.ok || !payload?.ok) {
           setAccess(null);
-          setErrorMessage(error.message);
+          setErrorMessage(payload?.error || "Không kiểm tra được quyền truy cập.");
           setLoading(false);
           return;
         }
 
-        if (!data?.active) {
-          const { data: sessionData } = await supabase.auth.getSession();
-          const token = sessionData.session?.access_token;
-          const status = token
-            ? await fetch("/api/admin/permissions/status", {
-                headers: { Authorization: `Bearer ${token}` },
-              })
-                .then(async (response) => (response.ok ? response.json() : null))
-                .catch(() => null)
-            : null;
-          if (!active) return;
-          if (status?.ok === true && status?.setupRequired === true) {
-            setAccess({
-              email,
-              role: "owner",
-              canManageForms: true,
-              isOwner: true,
-              setupRequired: true,
-              canAccessPrizeDraw: false,
-            });
-            setLoading(false);
-            return;
-          }
+        const isGlobalAdmin = Boolean(payload.isGlobalAdmin);
+        const eventAssignments: EventAssignment[] = Array.isArray(payload.eventAssignments)
+          ? payload.eventAssignments
+          : [];
 
+        if (!isGlobalAdmin && eventAssignments.length === 0) {
           setAccess(null);
-          setErrorMessage("Email này chưa được cấp quyền quản trị.");
+          setErrorMessage("Email này chưa được cấp quyền quản trị hệ thống hoặc sự kiện nào.");
           setLoading(false);
           return;
         }
 
-        const role = data.role as AdminRole;
+        const role: AdminRole =
+          payload.globalRole === "owner" || payload.globalRole === "admin" || payload.globalRole === "viewer"
+            ? payload.globalRole
+            : "viewer";
+
         setAccess({
-          email,
+          email: typeof payload.email === "string" && payload.email ? payload.email : email,
           role,
-          canManageForms: role === "owner" || role === "admin",
-          isOwner: role === "owner",
-          setupRequired: false,
-          canAccessPrizeDraw: data.prize_draw_enabled === true,
+          isGlobalAdmin,
+          canManageForms: Boolean(payload.canManageForms),
+          isOwner: Boolean(payload.isOwner),
+          setupRequired: Boolean(payload.setupRequired),
+          canAccessPrizeDraw: Boolean(payload.canAccessPrizeDraw),
+          eventAssignments,
         });
         setLoading(false);
+      } catch (err) {
+        if (!active) return;
+        setAccess(null);
+        setErrorMessage(err instanceof Error ? err.message : "Lỗi kết nối khi kiểm tra quyền.");
+        setLoading(false);
+      }
     };
 
-    loadAccess();
+    void loadAccess();
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [email, revision]);
 
-  const value = useMemo(() => access ? { ...access, refreshAccess } : null, [access, refreshAccess]);
+  const value = useMemo(() => (access ? { ...access, refreshAccess } : null), [access, refreshAccess]);
 
   if (loading) {
     return (
@@ -157,6 +159,13 @@ export function getAdminRoleLabel(role: AdminRole, setupRequired = false) {
   return "Chỉ xem";
 }
 
+export function getEventRoleLabel(role: "owner" | "admin" | "manager" | "viewer") {
+  if (role === "owner") return "Chủ sở hữu";
+  if (role === "admin") return "Quản trị hệ thống";
+  if (role === "manager") return "Quản trị sự kiện";
+  return "Chỉ xem sự kiện";
+}
+
 function AccessDenied({ email, message }: { email: string; message: string }) {
   const handleSignOut = async () => {
     await signOut();
@@ -178,7 +187,8 @@ function AccessDenied({ email, message }: { email: string; message: string }) {
           onClick={handleSignOut}
           className="mx-auto px-5 py-2.5 rounded-xl text-sm font-semibold text-red-600 bg-red-50 border border-red-200 hover:bg-red-100 flex items-center justify-center gap-2 transition-colors"
         >
-          <LogOut size={14} /> Đăng xuất
+          <LogOut size={15} />
+          Đăng xuất
         </button>
       </div>
     </div>

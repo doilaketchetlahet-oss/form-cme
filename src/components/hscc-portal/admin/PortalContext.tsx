@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useAdminAccess } from "@/components/auth/AdminAccessProvider";
-import type { HsccPortalAdminPayload } from "@/lib/hscc/types";
+import type { HsccPortalAdminPayload, HsccPortalPermissions } from "@/lib/hscc/types";
 import { portalFetchJson } from "./portal-api";
 
 export interface EventPortalContextValue {
@@ -19,6 +19,11 @@ export interface EventPortalContextValue {
   loading: boolean;
   error: string | null;
   canWrite: boolean;
+  canManageFormsPayos: boolean;
+  canReconcilePayments: boolean;
+  canManageMembers: boolean;
+  isGlobalAdmin: boolean;
+  eventRole: HsccPortalPermissions["eventRole"];
   refresh: () => Promise<void>;
   setData: React.Dispatch<React.SetStateAction<HsccPortalAdminPayload | null>>;
 }
@@ -32,7 +37,7 @@ export function EventPortalProvider({
   eventId: string;
   children: React.ReactNode;
 }) {
-  const { canManageForms } = useAdminAccess();
+  const access = useAdminAccess();
   const [data, setData] = useState<HsccPortalAdminPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,18 +84,42 @@ export function EventPortalProvider({
     await loadPortal({ silent: hasDataRef.current });
   }, [loadPortal]);
 
-  const value = useMemo<EventPortalContextValue>(
-    () => ({
+  const value = useMemo<EventPortalContextValue>(() => {
+    const serverPerms = data?.permissions;
+    const assigned = access.eventAssignments.find((a) => a.eventId === eventId);
+
+    const isGlobalAdmin = serverPerms?.isGlobalAdmin ?? access.isGlobalAdmin;
+    const eventRole: HsccPortalPermissions["eventRole"] =
+      serverPerms?.eventRole ??
+      (access.isGlobalAdmin ? access.role : assigned?.role ?? "viewer");
+    const canWrite =
+      serverPerms?.canWriteContent ??
+      (access.isGlobalAdmin ? access.canManageForms : assigned?.role === "manager");
+    const canManageFormsPayos =
+      serverPerms?.canManageFormsPayos ??
+      (access.isGlobalAdmin && access.canManageForms);
+    const canReconcilePayments =
+      serverPerms?.canReconcilePayments ??
+      (access.isGlobalAdmin && access.canManageForms);
+    const canManageMembers =
+      serverPerms?.canManageMembers ??
+      (access.isGlobalAdmin && access.isOwner);
+
+    return {
       eventId,
       data,
       loading,
       error,
-      canWrite: canManageForms,
+      canWrite,
+      canManageFormsPayos,
+      canReconcilePayments,
+      canManageMembers,
+      isGlobalAdmin,
+      eventRole,
       refresh,
       setData,
-    }),
-    [eventId, data, loading, error, canManageForms, refresh],
-  );
+    };
+  }, [eventId, data, loading, error, access, refresh]);
 
   return (
     <EventPortalContext.Provider value={value}>

@@ -18,6 +18,7 @@ import {
   Layers,
   ListChecks,
   Loader2,
+  LogOut,
   Mail,
   Menu,
   MicVocal,
@@ -25,13 +26,14 @@ import {
   RefreshCw,
   Rocket,
   ShieldAlert,
+  ShieldCheck,
   UserRound,
   Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useAuth } from "@/hooks/useAuth";
-import { useAdminAccess } from "@/components/auth/AdminAccessProvider";
+import { signOut, useAuth } from "@/hooks/useAuth";
+import { getEventRoleLabel, useAdminAccess } from "@/components/auth/AdminAccessProvider";
 import type { HsccPortalAdminPayload } from "@/lib/hscc/types";
 import { portalFetchJson } from "./portal-api";
 import { useEventPortal } from "./PortalContext";
@@ -43,6 +45,8 @@ interface NavItem {
   icon: typeof BarChart3;
   exact?: boolean;
   badge?: (data: HsccPortalAdminPayload) => number | null;
+  requiresFormsPayos?: boolean;
+  requiresGlobalAdmin?: boolean;
 }
 
 const PORTAL_NAV_ITEMS: NavItem[] = [
@@ -92,6 +96,14 @@ const PORTAL_NAV_ITEMS: NavItem[] = [
     label: "Biểu mẫu & PayOS",
     shortLabel: "Biểu mẫu",
     icon: ListChecks,
+    requiresFormsPayos: true,
+  },
+  {
+    segment: "/members",
+    label: "Phân quyền sự kiện",
+    shortLabel: "Phân quyền",
+    icon: ShieldCheck,
+    requiresGlobalAdmin: true,
   },
 ];
 
@@ -111,8 +123,29 @@ export function EventPortalShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user } = useAuth();
   const access = useAdminAccess();
-  const { eventId, data, loading, error, canWrite, refresh, setData } =
-    useEventPortal();
+  const {
+    eventId,
+    data,
+    loading,
+    error,
+    canWrite,
+    canManageFormsPayos,
+    isGlobalAdmin,
+    eventRole,
+    refresh,
+    setData,
+  } = useEventPortal();
+
+  const visibleNavItems = PORTAL_NAV_ITEMS.filter((item) => {
+    if (item.requiresFormsPayos && !canManageFormsPayos) return false;
+    if (item.requiresGlobalAdmin && (!isGlobalAdmin || access.role === "viewer")) return false;
+    return true;
+  });
+
+  const handleSignOut = async () => {
+    await signOut();
+    window.location.href = "/login";
+  };
 
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -176,8 +209,9 @@ export function EventPortalShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const toolShortcuts = primarySurveyId
-    ? [
+  const toolShortcuts =
+    primarySurveyId && isGlobalAdmin
+      ? [
         {
           href: `/scan/${primarySurveyId}`,
           label: "Quét QR",
@@ -210,7 +244,7 @@ export function EventPortalShell({ children }: { children: React.ReactNode }) {
         <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
           Quản trị Website Sự kiện
         </p>
-        {PORTAL_NAV_ITEMS.map((item) => {
+        {visibleNavItems.map((item) => {
           const active = isTabActive(item);
           const Icon = item.icon;
           const count = data && item.badge ? item.badge(data) : null;
@@ -274,16 +308,39 @@ export function EventPortalShell({ children }: { children: React.ReactNode }) {
         ) : null}
       </nav>
 
-      {/* Sidebar Bottom Footer: Back to I-solution Manager */}
-      <div className="border-t border-white/10 p-3">
-        <Link
-          href="/admin/events"
-          onClick={onNavigate}
-          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-sm font-bold text-white transition hover:border-cyan-400/50 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
-        >
-          <ArrowLeft className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
-          <span className="truncate">Quay về I-solution Manager</span>
-        </Link>
+      {/* Sidebar Bottom Footer */}
+      <div className="border-t border-white/10 p-3 space-y-2">
+        {isGlobalAdmin ? (
+          <Link
+            href="/admin/events"
+            onClick={onNavigate}
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-sm font-bold text-white transition hover:border-cyan-400/50 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+            <span className="truncate">Quay về I-solution Manager</span>
+          </Link>
+        ) : (
+          <>
+            {access.eventAssignments.length > 1 ? (
+              <Link
+                href="/admin"
+                onClick={onNavigate}
+                className="flex min-h-10 w-full items-center gap-2.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-white transition hover:border-cyan-400/50 hover:bg-white/10"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+                <span className="truncate">Đổi sự kiện quản trị</span>
+              </Link>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="flex min-h-10 w-full items-center gap-2.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/20"
+            >
+              <LogOut className="h-4 w-4 shrink-0 text-rose-300" aria-hidden="true" />
+              <span className="truncate">Đăng xuất ({getEventRoleLabel(eventRole)})</span>
+            </button>
+          </>
+        )}
       </div>
     </>
   );
@@ -368,7 +425,7 @@ export function EventPortalShell({ children }: { children: React.ReactNode }) {
           className="flex gap-1.5 overflow-x-auto px-3 py-2.5"
           aria-label="Điều hướng nhanh Portal Sự kiện"
         >
-          {PORTAL_NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const active = isTabActive(item);
             const Icon = item.icon;
             return (

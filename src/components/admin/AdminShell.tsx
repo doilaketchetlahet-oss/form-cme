@@ -55,6 +55,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [commandOpen, setCommandOpen] = useState(false);
 
   useEffect(() => {
+    if (!access.isGlobalAdmin) return;
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -63,7 +64,23 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [access.isGlobalAdmin]);
+
+  const portalMatch = /^\/admin\/events\/([^/]+)\/portal(?:\/|$)/.exec(pathname);
+  const activePortalEventId = portalMatch?.[1] ?? null;
+  const isAssignedPortal = Boolean(
+    activePortalEventId &&
+      access.eventAssignments.some((a) => a.eventId === activePortalEventId),
+  );
+
+  // Scoped event-only users with 1 assigned event auto-jump straight into their Event Portal
+  useEffect(() => {
+    if (access.isGlobalAdmin) return;
+    if (isAssignedPortal) return;
+    if (access.eventAssignments.length === 1) {
+      router.replace(`/admin/events/${access.eventAssignments[0].eventId}/portal`);
+    }
+  }, [access.isGlobalAdmin, access.eventAssignments, isAssignedPortal, router]);
 
   const handleSignOut = async () => {
     await signOut();
@@ -76,6 +93,91 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const isEventWorkspace = /^\/admin\/events\/[^/]+\/(?:landing|portal)(?:\/|$)/.test(pathname);
 
   const initials = user?.email?.slice(0, 2).toUpperCase() ?? "--";
+
+  // Event-scoped user (not a global admin_members member)
+  if (!access.isGlobalAdmin) {
+    if (isAssignedPortal) {
+      return <div className="min-h-dvh w-full bg-slate-50">{children}</div>;
+    }
+
+    if (access.eventAssignments.length === 1) {
+      return (
+        <div className="min-h-dvh flex items-center justify-center bg-slate-50 px-4">
+          <div className="text-center">
+            <div
+              className="mx-auto mb-3 h-2.5 w-2.5 animate-pulse rounded-full"
+              style={{ background: "#0ea5e9" }}
+            />
+            <p className="text-sm font-semibold text-slate-600">
+              Đang chuyển tới Portal sự kiện của bạn...
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="min-h-dvh bg-slate-50 px-4 py-10">
+        <div className="mx-auto max-w-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-teal-700">
+                Portal Quản trị Sự kiện
+              </p>
+              <h1 className="mt-1 text-xl font-black text-slate-950">
+                Sự kiện bạn được phân quyền
+              </h1>
+              <p className="mt-1 text-xs text-slate-500">
+                Đăng nhập với <strong>{access.email}</strong>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+            >
+              <LogOut size={14} />
+              Đăng xuất
+            </button>
+          </div>
+
+          <div className="mt-4 grid gap-3">
+            {access.eventAssignments.map((item) => (
+              <Link
+                key={item.eventId}
+                href={`/admin/events/${item.eventId}/portal`}
+                className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-400 hover:shadow"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-base font-black text-slate-950">{item.eventName}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        item.role === "manager"
+                          ? "bg-teal-50 text-teal-800 ring-1 ring-teal-200"
+                          : "bg-slate-100 text-slate-700 ring-1 ring-slate-200"
+                      }`}
+                    >
+                      {item.role === "manager" ? "Quản trị sự kiện" : "Chỉ xem sự kiện"}
+                    </span>
+                    {item.eventSlug ? (
+                      <span className="font-mono text-[11px] text-slate-500">
+                        /e/{item.eventSlug}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white">
+                  Mở Portal
+                  <ChevronRight size={14} />
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isEventWorkspace) {
     return (

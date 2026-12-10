@@ -324,8 +324,16 @@ function formatVnd(amount: number): string {
 }
 
 export function PortalRegistrationFieldsManager() {
-  const { eventId, data, loading: portalLoading, error: portalError, canWrite, refresh, setData } =
-    useEventPortal();
+  const {
+    eventId,
+    data,
+    loading: portalLoading,
+    error: portalError,
+    canWrite,
+    canManageFormsPayos,
+    refresh,
+    setData,
+  } = useEventPortal();
   const confirm = useConfirm();
 
   const surveyId = data?.event.primary_survey_id ?? null;
@@ -1099,6 +1107,36 @@ export function PortalRegistrationFieldsManager() {
       setSaving(false);
     }
   };
+
+  if (!canManageFormsPayos) {
+    return (
+      <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+          <Lock className="h-6 w-6" />
+        </div>
+        <h2 className="mt-4 text-lg font-black text-slate-950">
+          Biểu mẫu & PayOS do Quản trị viên hệ thống phụ trách
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-slate-600">
+          Tài khoản quản trị sự kiện hiện tạm thời chưa được bật quyền chỉnh sửa trường biểu mẫu và cấu hình thanh toán PayOS. Nếu cần thay đổi câu hỏi hoặc mức phí, vui lòng liên hệ Quản trị viên hệ thống.
+        </p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <Link
+            href={`/admin/events/${eventId}/portal`}
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-800"
+          >
+            Quay lại Tổng quan sự kiện
+          </Link>
+          <Link
+            href={`/admin/events/${eventId}/portal/design?group=register_card`}
+            className="inline-flex h-10 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 px-4 text-xs font-bold text-teal-900 hover:bg-teal-100"
+          >
+            Tuỳ chỉnh Card /dang-ky
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (portalLoading && !data) {
     return (

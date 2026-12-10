@@ -20,6 +20,7 @@ import { useConfirm } from "@/lib/ui/confirm";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "./PageHeader";
+import { EventPermissionsSection } from "./EventPermissionsSection";
 
 type AdminMember = {
   id: string;
@@ -383,6 +384,11 @@ export function PermissionsView() {
               <RoleGuide />
             </aside>
           </div>
+
+          <EventPermissionsSection
+            canManage={canManage}
+            registeredUsers={registeredUsers}
+          />
         </>
       )}
     </div>

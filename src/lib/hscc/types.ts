@@ -323,6 +323,28 @@ export interface HsccPortalEventMeta {
   landing_updated_at: string | null;
 }
 
+export type HsccEventMemberRole = "manager" | "viewer";
+
+export interface HsccEventMember {
+  id: string;
+  eventId: string;
+  email: string;
+  role: HsccEventMemberRole;
+  active: boolean;
+  grantedBy: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface HsccPortalPermissions {
+  eventRole: "owner" | "admin" | "manager" | "viewer";
+  isGlobalAdmin: boolean;
+  canWriteContent: boolean;
+  canManageFormsPayos: boolean;
+  canReconcilePayments: boolean;
+  canManageMembers: boolean;
+}
+
 export interface HsccPortalAdminPayload {
   ok: true;
   event: HsccPortalEventMeta;
@@ -339,6 +361,7 @@ export interface HsccPortalAdminPayload {
   sessions: HsccSession[];
   primarySurveySummary: LandingSurveySummary | null;
   surveys: LandingSurveySummary[];
+  permissions?: HsccPortalPermissions;
   migrationRequired?: boolean;
 }
 

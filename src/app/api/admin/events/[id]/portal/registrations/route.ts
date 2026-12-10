@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authorizeAdminApi } from "@/lib/server/admin-api";
+import { authorizeEventPortalApi } from "@/lib/server/admin-api";
 import { arrivalSummary, normalizeSessionConfig } from "@/lib/checkin-sessions";
 import {
   attendanceQuestionPriority,
@@ -142,14 +142,14 @@ function formatQuestionValueForExport(value: unknown, question: DisplayQuestion)
 }
 
 export async function GET(request: Request, context: RouteContext) {
-  const auth = await authorizeAdminApi(request, false);
-  if ("error" in auth) {
-    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  }
-
   const { id: eventId } = await context.params;
   if (!isValidUuid(eventId)) {
     return NextResponse.json({ ok: false, error: "ID sự kiện không hợp lệ." }, { status: 400 });
+  }
+
+  const auth = await authorizeEventPortalApi(request, eventId, "read");
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   }
 
   const eventRow = await verifyEventExists(auth.service, eventId);

@@ -177,6 +177,8 @@ function createPortalMockService(initial) {
     surveys: [...(initial.surveys ?? [])],
     survey_questions: [...(initial.survey_questions ?? [])],
     survey_responses: [...(initial.survey_responses ?? [])],
+    admin_members: [...(initial.admin_members ?? [])],
+    event_members: [...(initial.event_members ?? [])],
   };
   let idSeq = 100;
   const nextUuid = () => {
@@ -194,6 +196,9 @@ function createPortalMockService(initial) {
       else if (op.type === "like") {
         const prefix = String(op.val).replace(/%$/, "");
         result = result.filter((r) => typeof r[op.col] === "string" && r[op.col].startsWith(prefix));
+      } else if (op.type === "ilike") {
+        const target = String(op.val).toLowerCase();
+        result = result.filter((r) => typeof r[op.col] === "string" && r[op.col].toLowerCase() === target);
       }
     }
     return result;
@@ -233,6 +238,7 @@ function createPortalMockService(initial) {
             in(col, vals) { ops.push({ type: "in", col, vals }); return chain; },
             gt(col, val) { ops.push({ type: "gt", col, val }); return chain; },
             like(col, val) { ops.push({ type: "like", col, val }); return chain; },
+            ilike(col, val) { ops.push({ type: "ilike", col, val }); return chain; },
             order(col, cfg) { orders.push({ col, ascending: cfg?.ascending !== false }); return chain; },
             limit(n) { limitVal = n; return chain; },
             maybeSingle: async () => {
@@ -828,6 +834,24 @@ test("Portal APIs enforce draft/published isolation, 409 STALE_REVISION, idempot
         }
         return { ...currentAuth, service: mockService };
       },
+      async authorizeEventPortalApi(_req, _eventId, capability = "read") {
+        const canWrite = currentAuth.role === "owner" || currentAuth.role === "admin";
+        if (capability !== "read" && !canWrite) {
+          return { error: "Tài khoản chỉ có quyền xem.", status: 403 };
+        }
+        return {
+          userId: currentAuth.userId,
+          email: currentAuth.email,
+          globalRole: currentAuth.role,
+          eventRole: currentAuth.role,
+          isGlobalAdmin: true,
+          canWriteContent: canWrite,
+          canManageFormsPayos: canWrite,
+          canReconcilePayments: canWrite,
+          canManageMembers: currentAuth.role === "owner",
+          service: mockService,
+        };
+      },
     },
   });
 
@@ -1247,6 +1271,24 @@ test("Portal registrations exposes payer fields/fallback/search/filter and POST 
         }
         return { ...currentAuth, service: mockService };
       },
+      async authorizeEventPortalApi(_req, _eventId, capability = "read") {
+        const canWrite = currentAuth.role === "owner" || currentAuth.role === "admin";
+        if (capability !== "read" && !canWrite) {
+          return { error: "Tài khoản chỉ có quyền xem.", status: 403 };
+        }
+        return {
+          userId: currentAuth.userId,
+          email: currentAuth.email,
+          globalRole: currentAuth.role,
+          eventRole: currentAuth.role,
+          isGlobalAdmin: true,
+          canWriteContent: canWrite,
+          canManageFormsPayos: canWrite,
+          canReconcilePayments: canWrite,
+          canManageMembers: currentAuth.role === "owner",
+          service: mockService,
+        };
+      },
     },
   });
 
@@ -1385,5 +1427,263 @@ test("Portal registrations exposes payer fields/fallback/search/filter and POST 
     if (prevEnv.cid === undefined) delete process.env.PAYOS_CLIENT_ID; else process.env.PAYOS_CLIENT_ID = prevEnv.cid;
     if (prevEnv.akey === undefined) delete process.env.PAYOS_API_KEY; else process.env.PAYOS_API_KEY = prevEnv.akey;
     if (prevEnv.ckey === undefined) delete process.env.PAYOS_CHECKSUM_KEY; else process.env.PAYOS_CHECKSUM_KEY = prevEnv.ckey;
+  }
+});
+
+// ─── 6. Per-Event Scoped Permissions (event_members) ─────────────────────────
+
+test("Per-event manager can edit assigned event content and export CSV, but is blocked from Forms/PayOS, payment reconcile, other events, and member management", async () => {
+  const prevSite = process.env.NEXT_PUBLIC_SITE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.NEXT_PUBLIC_SITE_URL = "https://app.isolution.vn";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "unit-test-service-secret";
+
+  const EVENT_A = "aaaa1111-1111-4111-8111-111111111111";
+  const EVENT_B = "bbbb2222-2222-4222-8222-222222222222";
+  const SURVEY_A = "cccc3333-3333-4333-8333-333333333333";
+  const SURVEY_OTHER = "dddd4444-4444-4444-8444-444444444444";
+
+  const mockService = createPortalMockService({
+    events: [
+      {
+        id: EVENT_A,
+        name: "Hội nghị TMH 2027",
+        slug: "tmh2027",
+        portal_mode: "hscc",
+        landing_enabled: true,
+        landing_status: "published",
+        hscc_config: {},
+        hscc_published_config: null,
+        primary_survey_id: SURVEY_A,
+        form_ids: [SURVEY_A],
+        landing_updated_at: "2026-12-10T01:00:00.000Z",
+      },
+      {
+        id: EVENT_B,
+        name: "Sự kiện khách hàng khác",
+        slug: "other-event",
+        portal_mode: "hscc",
+        landing_enabled: true,
+        landing_status: "draft",
+        hscc_config: {},
+        hscc_published_config: null,
+        primary_survey_id: SURVEY_OTHER,
+        form_ids: [SURVEY_OTHER],
+        landing_updated_at: "2026-12-10T01:00:00.000Z",
+      },
+    ],
+    surveys: [
+      { id: SURVEY_A, title: "Form TMH 2027", form_type: "registration" },
+      { id: SURVEY_OTHER, title: "Form Khách Khác (Bí mật)", form_type: "registration" },
+    ],
+    admin_members: [
+      { id: "am-1", email: "owner@isolution.vn", role: "owner", active: true },
+      { id: "am-2", email: "staff@isolution.vn", role: "admin", active: true },
+    ],
+    event_members: [
+      {
+        id: "1111aaaa-1111-4111-8111-111111111111",
+        event_id: EVENT_A,
+        email: "khach.tmh@benhvien.vn",
+        role: "manager",
+        active: true,
+        granted_by: "owner@isolution.vn",
+        created_at: "2026-12-10T02:00:00.000Z",
+        updated_at: "2026-12-10T02:00:00.000Z",
+      },
+    ],
+  });
+
+  const { NextResponse, makeNextRequest } = createNextServerMock();
+  let activePersona = {
+    email: "khach.tmh@benhvien.vn",
+    globalRole: null,
+    assignedEvents: new Map([[EVENT_A, "manager"]]),
+  };
+
+  const { load } = createTsLoader({
+    "next/server": { NextResponse },
+    "next/cache": { revalidatePath: () => {} },
+    "@/lib/server/admin-api": {
+      async authorizeAdminApi(_req, writable) {
+        if (!activePersona.globalRole) {
+          return { error: "Tài khoản chưa được cấp quyền quản trị.", status: 403 };
+        }
+        if (writable && activePersona.globalRole === "viewer") {
+          return { error: "Tài khoản chỉ có quyền xem.", status: 403 };
+        }
+        return {
+          userId: "u-global",
+          email: activePersona.email,
+          role: activePersona.globalRole,
+          service: mockService,
+        };
+      },
+      async authorizeEventPortalApi(_req, eventId, capability = "read") {
+        if (activePersona.globalRole) {
+          const canWrite = activePersona.globalRole !== "viewer";
+          return {
+            userId: "u-global",
+            email: activePersona.email,
+            globalRole: activePersona.globalRole,
+            eventRole: activePersona.globalRole,
+            isGlobalAdmin: true,
+            canWriteContent: canWrite,
+            canManageFormsPayos: canWrite,
+            canReconcilePayments: canWrite,
+            canManageMembers: activePersona.globalRole === "owner",
+            service: mockService,
+          };
+        }
+        const assignedRole = activePersona.assignedEvents.get(eventId);
+        if (!assignedRole) {
+          return { error: "Tài khoản không có quyền truy cập sự kiện này.", status: 403 };
+        }
+        if (capability === "manage_forms_payos" || capability === "reconcile_payments" || capability === "manage_members") {
+          return { error: "Không có quyền thực hiện thao tác này.", status: 403 };
+        }
+        if (capability === "write_content" && assignedRole !== "manager") {
+          return { error: "Chỉ có quyền xem sự kiện này.", status: 403 };
+        }
+        return {
+          userId: "u-event",
+          email: activePersona.email,
+          globalRole: null,
+          eventRole: assignedRole,
+          isGlobalAdmin: false,
+          canWriteContent: assignedRole === "manager",
+          canManageFormsPayos: false,
+          canReconcilePayments: false,
+          canManageMembers: false,
+          service: mockService,
+        };
+      },
+    },
+  });
+
+  try {
+    const portalRoute = load("src/app/api/admin/events/[id]/portal/route.ts");
+    const regsRoute = load("src/app/api/admin/events/[id]/portal/registrations/route.ts");
+    const reconcileRoute = load("src/app/api/admin/events/[id]/portal/registrations/reconcile/route.ts");
+    const membersRoute = load("src/app/api/admin/events/[id]/portal/members/route.ts");
+
+    const ctxA = { params: Promise.resolve({ id: EVENT_A }) };
+    const ctxB = { params: Promise.resolve({ id: EVENT_B }) };
+
+    // 1. Scoped event manager can read EVENT_A portal, sees ONLY SURVEY_A (no cross-client survey leak!), and gets exact capability flags
+    const getARes = await portalRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal`),
+      ctxA,
+    );
+    assert.equal(getARes.status, 200);
+    const getA = await getARes.json();
+    assert.equal(getA.permissions.eventRole, "manager");
+    assert.equal(getA.permissions.isGlobalAdmin, false);
+    assert.equal(getA.permissions.canWriteContent, true);
+    assert.equal(getA.permissions.canManageFormsPayos, false);
+    assert.equal(getA.permissions.canReconcilePayments, false);
+    assert.equal(getA.permissions.canManageMembers, false);
+    assert.deepEqual(getA.surveys.map((s) => s.id), [SURVEY_A]);
+
+    // 2. Scoped manager can edit design/content of EVENT_A
+    const editDesignRes = await portalRoute.PATCH(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal`, {
+        method: "PATCH",
+        body: { action: "save_draft", config: getA.draftConfig },
+      }),
+      ctxA,
+    );
+    assert.equal(editDesignRes.status, 200);
+
+    // 3. Scoped manager CANNOT change primary_survey_id (Forms & PayOS locked -> 403)
+    const hijackSurveyRes = await portalRoute.PATCH(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal`, {
+        method: "PATCH",
+        body: { action: "update_meta", primary_survey_id: SURVEY_OTHER },
+      }),
+      ctxA,
+    );
+    assert.equal(hijackSurveyRes.status, 403);
+
+    // 4. Scoped manager can read registrations & export CSV, but CANNOT reconcile payments (403)
+    const regsGetRes = await regsRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/registrations`),
+      ctxA,
+    );
+    assert.equal(regsGetRes.status, 200);
+
+    const reconcileBlocked = await reconcileRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/registrations/reconcile`, {
+        method: "POST",
+        body: {},
+      }),
+      ctxA,
+    );
+    assert.equal(reconcileBlocked.status, 403);
+
+    // 5. Scoped manager CANNOT read EVENT_B or manage event members (403)
+    const crossEventRes = await portalRoute.GET(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_B}/portal`),
+      ctxB,
+    );
+    assert.equal(crossEventRes.status, 403);
+
+    const membersBlocked = await membersRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/members`, {
+        method: "POST",
+        body: { email: "friend@benhvien.vn", role: "manager" },
+      }),
+      ctxA,
+    );
+    assert.equal(membersBlocked.status, 403);
+
+    // 6. Global admin cannot grant members (403), only global owner can grant/update/delete event_members
+    activePersona = { email: "staff@isolution.vn", globalRole: "admin", assignedEvents: new Map() };
+    const adminGrantBlocked = await membersRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/members`, {
+        method: "POST",
+        body: { email: "new.guest@benhvien.vn", role: "manager" },
+      }),
+      ctxA,
+    );
+    assert.equal(adminGrantBlocked.status, 403);
+
+    activePersona = { email: "owner@isolution.vn", globalRole: "owner", assignedEvents: new Map() };
+    const ownerGrantRes = await membersRoute.POST(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/members`, {
+        method: "POST",
+        body: { email: "new.guest@benhvien.vn", role: "manager" },
+      }),
+      ctxA,
+    );
+    assert.equal(ownerGrantRes.status, 200);
+    const granted = await ownerGrantRes.json();
+    assert.equal(granted.member.email, "new.guest@benhvien.vn");
+    assert.equal(granted.member.role, "manager");
+
+    // Global owner can update role -> viewer and revoke
+    const ownerPatchRes = await membersRoute.PATCH(
+      makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/members`, {
+        method: "PATCH",
+        body: { id: granted.member.id, role: "viewer" },
+      }),
+      ctxA,
+    );
+    assert.equal(ownerPatchRes.status, 200);
+    assert.equal((await ownerPatchRes.json()).member.role, "viewer");
+
+    const ownerDeleteRes = await membersRoute.DELETE(
+      makeNextRequest(
+        `https://app.isolution.vn/api/admin/events/${EVENT_A}/portal/members?memberId=${granted.member.id}`,
+        { method: "DELETE" },
+      ),
+      ctxA,
+    );
+    assert.equal(ownerDeleteRes.status, 200);
+  } finally {
+    if (prevSite === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+    else process.env.NEXT_PUBLIC_SITE_URL = prevSite;
+    if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
   }
 });

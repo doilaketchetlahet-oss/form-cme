@@ -11,6 +11,7 @@ import {
   slugifySpeakerName,
   type HsccPortalAdminPayload,
   type HsccPortalEventMeta,
+  type HsccPortalPermissions,
   type HsccPortalSummary,
   type HsccPublicPayload,
   type HsccRecentRegistration,
@@ -887,6 +888,7 @@ export function buildAdminPortalPayload(input: {
     recentRegistrations: HsccRecentRegistration[];
   };
   surveys: HsccPortalAdminPayload["surveys"];
+  permissions?: HsccPortalPermissions;
   migrationRequired?: boolean;
 }): HsccPortalAdminPayload {
   const event = normalizePortalEventMeta(input.row);
@@ -934,6 +936,14 @@ export function buildAdminPortalPayload(input: {
     ? input.surveys.find((s) => s.id === event.primary_survey_id) ?? null
     : null;
 
+  // Never leak other clients' forms to event-scoped users
+  const visibleSurveys =
+    input.permissions && !input.permissions.isGlobalAdmin
+      ? primarySurveySummary
+        ? [primarySurveySummary]
+        : []
+      : input.surveys;
+
   return {
     ok: true,
     event,
@@ -949,7 +959,8 @@ export function buildAdminPortalPayload(input: {
     sessionGroups: input.sessionGroups,
     sessions: input.sessions,
     primarySurveySummary,
-    surveys: input.surveys,
+    surveys: visibleSurveys,
+    ...(input.permissions ? { permissions: input.permissions } : {}),
     ...(input.migrationRequired ? { migrationRequired: true } : {}),
   };
 }
@@ -958,7 +969,8 @@ export async function loadAdminHsccPortal(input: {
   request: Request;
   service: SupabaseClient;
   eventId: string;
-  role: "owner" | "admin" | "viewer";
+  role: "owner" | "admin" | "manager" | "viewer";
+  permissions?: HsccPortalPermissions;
 }): Promise<
   | { ok: true; payload: HsccPortalAdminPayload }
   | { ok: false; status: number; error: string; migrationRequired?: boolean }
@@ -1064,6 +1076,7 @@ export async function loadAdminHsccPortal(input: {
       sessions: program.sessions,
       regStats,
       surveys,
+      permissions: input.permissions,
       migrationRequired,
     }),
   };

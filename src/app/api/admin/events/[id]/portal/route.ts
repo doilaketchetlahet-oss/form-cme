@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { authorizeAdminApi } from "@/lib/server/admin-api";
+import { authorizeEventPortalApi } from "@/lib/server/admin-api";
 import {
   isEmptyHsccConfig,
   MAX_HSCC_CONFIG_BYTES,
@@ -39,21 +39,31 @@ type RouteContext = {
 };
 
 export async function GET(request: Request, context: RouteContext) {
-  const auth = await authorizeAdminApi(request, false);
-  if ("error" in auth) {
-    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  }
-
   const { id: eventId } = await context.params;
   if (!isValidUuid(eventId)) {
     return NextResponse.json({ ok: false, error: "ID sự kiện không hợp lệ." }, { status: 400 });
   }
 
+  const auth = await authorizeEventPortalApi(request, eventId, "read");
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
+  }
+
+  const permissions = {
+    eventRole: auth.eventRole,
+    isGlobalAdmin: auth.isGlobalAdmin,
+    canWriteContent: auth.canWriteContent,
+    canManageFormsPayos: auth.canManageFormsPayos,
+    canReconcilePayments: auth.canReconcilePayments,
+    canManageMembers: auth.canManageMembers,
+  };
+
   const result = await loadAdminHsccPortal({
     request,
     service: auth.service,
     eventId,
-    role: auth.role,
+    role: auth.eventRole,
+    permissions,
   });
 
   if (!result.ok) {
@@ -67,14 +77,14 @@ export async function GET(request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const auth = await authorizeAdminApi(request, true);
-  if ("error" in auth) {
-    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
-  }
-
   const { id: eventId } = await context.params;
   if (!isValidUuid(eventId)) {
     return NextResponse.json({ ok: false, error: "ID sự kiện không hợp lệ." }, { status: 400 });
+  }
+
+  const auth = await authorizeEventPortalApi(request, eventId, "write_content");
+  if ("error" in auth) {
+    return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
   }
 
   const rawText = await request.text().catch(() => "");
@@ -220,8 +230,14 @@ export async function PATCH(request: Request, context: RouteContext) {
     nextDomain = domainCheck.domain;
   }
 
-  // Primary survey validation + form_ids sync
+  // Primary survey validation + form_ids sync (global owners/admins only)
   if (payload?.primary_survey_id !== undefined) {
+    if (!auth.canManageFormsPayos) {
+      return NextResponse.json(
+        { ok: false, error: "Tài khoản quản trị sự kiện tạm thời không được phép thay đổi Biểu mẫu & PayOS." },
+        { status: 403 },
+      );
+    }
     if (payload.primary_survey_id === null || payload.primary_survey_id === "") {
       updatePatch.primary_survey_id = null;
     } else if (!isValidUuid(payload.primary_survey_id)) {
@@ -350,6 +366,14 @@ export async function PATCH(request: Request, context: RouteContext) {
       sessions: program.sessions,
       regStats,
       surveys,
+      permissions: {
+        eventRole: auth.eventRole,
+        isGlobalAdmin: auth.isGlobalAdmin,
+        canWriteContent: auth.canWriteContent,
+        canManageFormsPayos: auth.canManageFormsPayos,
+        canReconcilePayments: auth.canReconcilePayments,
+        canManageMembers: auth.canManageMembers,
+      },
       migrationRequired: program.missingTables,
     }),
   );
