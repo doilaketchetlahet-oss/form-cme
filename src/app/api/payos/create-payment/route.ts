@@ -4,6 +4,7 @@ import {
   createOrderCode,
   createPayOSClient,
   createPayOSDescription,
+  detectPaymentProvider,
   isPayOSCheckoutExpired,
   normalizePaymentConfig,
   resolvePaymentCharge,
@@ -103,6 +104,7 @@ export async function POST(req: NextRequest) {
     answers: Record<string, unknown> | null;
     payment_status: string | null;
     payment_amount: number | null;
+    payment_link_id?: string | null;
     payment_checkout_url: string | null;
     payment_raw: Record<string, unknown> | null;
     submitted_at: string | null;
@@ -114,7 +116,7 @@ export async function POST(req: NextRequest) {
   if (email) {
     const { data: existing } = await supabase
       .from("survey_responses")
-      .select("id, answers, payment_status, payment_amount, payment_checkout_url, payment_raw, submitted_at")
+      .select("id, answers, payment_status, payment_amount, payment_link_id, payment_checkout_url, payment_raw, submitted_at")
       .eq("survey_id", surveyId)
       .ilike("email", email)
       .order("submitted_at", { ascending: true })
@@ -143,10 +145,18 @@ export async function POST(req: NextRequest) {
       );
       const effectiveAmount = existingCharge.ok ? existingCharge.amount : (row.payment_amount ?? charge.amount);
 
+      const existingProvider = detectPaymentProvider(row);
+      const isExistingPayOS = existingProvider !== "vnpay" && existingProvider !== "bank_transfer";
       const expired = isPayOSCheckoutExpired(row.payment_raw, row.submitted_at, paymentConfig.expiresInMinutes);
       const amountMatches = row.payment_amount === effectiveAmount;
 
-      if (row.payment_status === "pending" && row.payment_checkout_url && !expired && amountMatches) {
+      if (
+        row.payment_status === "pending"
+        && isExistingPayOS
+        && row.payment_checkout_url
+        && !expired
+        && amountMatches
+      ) {
         return NextResponse.json({
           ok: true,
           duplicate: true,
@@ -343,6 +353,7 @@ export async function POST(req: NextRequest) {
         payment_link_id: paymentLink.paymentLinkId,
         payment_checkout_url: paymentLink.checkoutUrl,
         payment_raw: paymentLink,
+        payment_error: null,
         paid_at: paymentLink.status === "PAID" ? new Date().toISOString() : null,
       })
       .eq("id", responseId)

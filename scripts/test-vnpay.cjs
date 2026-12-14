@@ -1010,3 +1010,100 @@ test("buildReportExport uses 'Mã giao dịch VNPAY' and extracts VNPAY payer me
   assert.equal(table.rows[0][table.headers.indexOf("Số TK chuyển")], "VNP14600777");
   assert.equal(table.rows[0][table.headers.indexOf("Thời gian GD ngân hàng")], "2026-12-09 16:25:00");
 });
+
+// ─── 6. Switching Payment Provider (VNPAY -> PayOS) Must Not Reuse Old Link ──
+
+test("POST /api/payos/create-payment regenerates a fresh PayOS link instead of resuming a pending VNPAY link", async () => {
+  const SURVEY_ID = "99999999-9999-4999-8999-999999999999";
+  const RESP_ID = "99999999-9999-4999-8999-999999999901";
+
+  const db = createInMemorySupabase({
+    surveys: [
+      {
+        id: SURVEY_ID,
+        title: "Form đổi từ VNPAY về PayOS",
+        form_type: "registration",
+        is_closed: false,
+        close_at: null,
+        checkin_theme: null,
+        payment_config: { enabled: true, paymentMethod: "payos", amount: 5_000, expiresInMinutes: 60 },
+      },
+    ],
+    survey_responses: [
+      {
+        id: RESP_ID,
+        survey_id: SURVEY_ID,
+        email: "switch@bv.vn",
+        answers: {},
+        payment_status: "pending",
+        payment_amount: 5_000,
+        payment_order_code: 88001122,
+        payment_link_id: "vnpay:20261214100632",
+        payment_checkout_url: "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=88001122",
+        payment_raw: {
+          provider: "vnpay",
+          expiredAt: Math.floor(Date.now() / 1000) + 3600,
+        },
+        submitted_at: new Date().toISOString(),
+      },
+    ],
+  });
+
+  let payosCreateCalls = 0;
+  const { NextResponse, makeNextRequest } = createNextServerMock();
+  const { load } = createTsLoader({
+    "next/server": { NextResponse },
+    "@supabase/supabase-js": { createClient: () => db.client },
+    "@payos/node": {
+      PayOS: class {
+        constructor() {
+          this.paymentRequests = {
+            create: async (args) => {
+              payosCreateCalls += 1;
+              return {
+                status: "PENDING",
+                amount: args.amount,
+                orderCode: args.orderCode,
+                paymentLinkId: "payos-fresh-link-id",
+                checkoutUrl: "https://pay.payos.vn/web/fresh-payos-order",
+                expiredAt: args.expiredAt,
+              };
+            },
+          };
+        }
+      },
+    },
+  });
+
+  const payosCreateRoute = load("src/app/api/payos/create-payment/route.ts");
+
+  await withEnv(
+    {
+      NEXT_PUBLIC_SUPABASE_URL: "https://mock.supabase.co",
+      SUPABASE_SERVICE_ROLE_KEY: "service-role-key",
+      NEXT_PUBLIC_SITE_URL: "https://dangky.hoithaotructuyen.net",
+      PAYOS_CLIENT_ID: "cid",
+      PAYOS_API_KEY: "akey",
+      PAYOS_CHECKSUM_KEY: "ckey",
+    },
+    async () => {
+      const res = await payosCreateRoute.POST(
+        makeNextRequest("https://dangky.hoithaotructuyen.net/api/payos/create-payment", {
+          method: "POST",
+          body: {
+            surveyId: SURVEY_ID,
+            answers: {},
+            email: "switch@bv.vn",
+          },
+        }),
+      );
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.ok, true);
+      assert.equal(payosCreateCalls, 1);
+      assert.equal(body.checkoutUrl, "https://pay.payos.vn/web/fresh-payos-order");
+      assert.equal(db.tables.survey_responses[0].payment_checkout_url, "https://pay.payos.vn/web/fresh-payos-order");
+      assert.equal(db.tables.survey_responses[0].payment_link_id, "payos-fresh-link-id");
+    },
+  );
+});

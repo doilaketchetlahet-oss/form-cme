@@ -7,6 +7,8 @@ import { createBoothServiceClient } from "@/lib/server/booth-public-access";
 import { UUID_RE } from "@/lib/prize-draw";
 import type { Survey, SurveyQuestion } from "@/lib/surveys";
 
+export const dynamic = "force-dynamic";
+
 const PUBLIC_SURVEY_COLUMNS = [
   "id",
   "prize_campaign_id",
