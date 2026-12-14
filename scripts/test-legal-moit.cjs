@@ -84,6 +84,12 @@ test("legal-config.ts: defaults, env overrides, strict online.gov.vn badge URL v
 
   const defaults = legal.getLegalConfig({});
   assert.equal(defaults.brandName, "I-solution Manager");
+  assert.equal(defaults.ownerName, "CÔNG TY TNHH THIẾT KẾ MỸ THUẬT - DỊCH VỤ QUẢNG CÁO PHI LAO");
+  assert.equal(defaults.businessRegNumber, "0303746573");
+  assert.equal(defaults.businessRegIssuedDate, "07/04/2005");
+  assert.equal(defaults.businessRegIssuedBy, "Sở Kế hoạch và Đầu tư Thành phố Hồ Chí Minh");
+  assert.equal(defaults.address, "1262 Trường Sa, Phường Phú Nhuận, Thành phố Hồ Chí Minh, Việt Nam");
+  assert.equal(defaults.representative, "PHAN NGỌC HỒNG");
   assert.equal(defaults.moitNotificationUrl, "");
   assert.equal(defaults.moitBadgeType, "notify");
   assert.equal(legal.formatHotlineHref(defaults.hotline), null);

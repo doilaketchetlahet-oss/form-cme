@@ -106,12 +106,12 @@ export const LEGAL_POLICY_LINKS: readonly LegalPolicyLink[] = [
 
 export const DEFAULT_SITE_LEGAL_CONFIG: SiteLegalConfig = {
   brandName: "I-solution Manager",
-  ownerName: "CÔNG TY TNHH [TÊN ĐƠN VỊ THEO GPKD]",
-  businessRegNumber: "[Đang cập nhật Mã số DN / GCN ĐKKD]",
-  businessRegIssuedDate: "[Ngày/Tháng/Năm cấp]",
-  businessRegIssuedBy: "Sở Kế hoạch và Đầu tư [Tỉnh / Thành phố]",
-  address: "[Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố theo GPKD]",
-  representative: "[Họ và tên Người đại diện pháp luật]",
+  ownerName: "CÔNG TY TNHH THIẾT KẾ MỸ THUẬT - DỊCH VỤ QUẢNG CÁO PHI LAO",
+  businessRegNumber: "0303746573",
+  businessRegIssuedDate: "07/04/2005",
+  businessRegIssuedBy: "Sở Kế hoạch và Đầu tư Thành phố Hồ Chí Minh",
+  address: "1262 Trường Sa, Phường Phú Nhuận, Thành phố Hồ Chí Minh, Việt Nam",
+  representative: "PHAN NGỌC HỒNG",
   hotline: "[Số điện thoại hỗ trợ]",
   email: "hotro@hoithaotructuyen.net",
   websiteDomain: "dangky.hoithaotructuyen.net",
