@@ -61,6 +61,14 @@ import {
 } from "@/lib/choice-other";
 import { QRCodeView } from "@/components/ui/QRCodeView";
 import { BankTransferVietQRCard } from "@/components/survey/BankTransferVietQRCard";
+import { VnDateField } from "@/components/survey/VnDateField";
+import {
+  isBirthDateQuestion,
+  isDateFieldQuestion,
+  isEmailFieldQuestion,
+  validateDateField,
+  validateEmailField,
+} from "@/lib/field-validation";
 import { buildPublicUrl } from "@/lib/site-url";
 
 const SurveyFileUpload = dynamic(
@@ -384,6 +392,7 @@ export function PublicSurveyView({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showValidation, setShowValidation] = useState(false);
+  const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
   const [addressCompleteMap, setAddressCompleteMap] = useState<Record<string, boolean>>({});
   const [responseId, setResponseId] = useState<string | null>(null);
   const [isDuplicate, setIsDuplicate] = useState(false);
@@ -758,35 +767,77 @@ export function PublicSurveyView({
     }
   };
 
+  const getQuestionValidationError = (q: SurveyQuestion): string | null => {
+    if (q.type === "section" || q.type === "image_banner") return null;
+    if (!isQuestionVisible(q)) return null;
+
+    const a = answers[q.id];
+    const strVal = typeof a === "string" ? a : "";
+    const isEmpty =
+      a === undefined ||
+      a === "" ||
+      (typeof a === "string" && a.trim() === "") ||
+      (Array.isArray(a) && a.length === 0);
+
+    // Email-labeled text field: validate both requiredness AND format (even when optional & non-empty)
+    if (isEmailFieldQuestion(q)) {
+      return validateEmailField(strVal, q.required);
+    }
+
+    // Date field (explicit type="date" or text date-of-birth field like "NGÀY/THÁNG/NĂM SINH")
+    if (
+      isDateFieldQuestion(q) &&
+      !survey?.checkin_theme?.addressFieldEnabled?.[q.id]
+    ) {
+      return validateDateField(strVal, {
+        required: q.required,
+        disallowFuture: isBirthDateQuestion(q),
+      });
+    }
+
+    // Phone field: validate both requiredness AND VN 10-digit format (even when optional & non-empty)
+    if (q.type === "phone") {
+      if (isEmpty) return q.required ? "Vui lòng nhập số điện thoại" : null;
+      if (!VN_PHONE_RE.test(strVal.trim())) {
+        return "Vui lòng nhập số điện thoại Việt Nam hợp lệ (10 số, bắt đầu bằng 0)";
+      }
+      return null;
+    }
+
+    if (!q.required) return null;
+
+    if (isEmpty) return "Vui lòng trả lời câu hỏi này";
+
+    if (
+      (q.type === "text" || q.type === "province") &&
+      survey?.checkin_theme?.addressFieldEnabled?.[q.id]
+    ) {
+      const tracked = addressCompleteMap[q.id];
+      if (tracked === false) {
+        return "Vui lòng chọn đủ Tỉnh/Thành phố, Phường/Xã và nhập địa chỉ cụ thể";
+      }
+      if (tracked === undefined && !isVnAddressComplete(parseVnAddress(String(a ?? "")))) {
+        return "Vui lòng chọn đủ Tỉnh/Thành phố, Phường/Xã và nhập địa chỉ cụ thể";
+      }
+    }
+
+    if (
+      q.type === "choice" &&
+      isChoiceOtherEnabled(survey?.checkin_theme, q.id) &&
+      isChoiceOtherSelected(a, q.options)
+    ) {
+      const otherVal = answers[choiceOtherKey(q.id)];
+      if (typeof otherVal !== "string" || !otherVal.trim()) {
+        return "Vui lòng nhập nội dung cụ thể cho mục Khác";
+      }
+    }
+
+    return null;
+  };
+
   const getInvalidQuestions = (): string[] => {
     return questions
-      .filter((q) => q.required && q.type !== "section" && q.type !== "image_banner")
-      .filter((q) => isQuestionVisible(q))
-      .filter((q) => {
-        const a = answers[q.id];
-        if (a === undefined || a === "") return true;
-        if (Array.isArray(a) && a.length === 0) return true;
-        if (q.type === "phone" && typeof a === "string" && !VN_PHONE_RE.test(a)) return true;
-        if (
-          (q.type === "text" || q.type === "province") &&
-          survey?.checkin_theme?.addressFieldEnabled?.[q.id]
-        ) {
-          const tracked = addressCompleteMap[q.id];
-          if (tracked === false) return true;
-          if (tracked === undefined && !isVnAddressComplete(parseVnAddress(String(a ?? "")))) {
-            return true;
-          }
-        }
-        if (
-          q.type === "choice" &&
-          isChoiceOtherEnabled(survey?.checkin_theme, q.id) &&
-          isChoiceOtherSelected(a, q.options)
-        ) {
-          const otherVal = answers[choiceOtherKey(q.id)];
-          if (typeof otherVal !== "string" || !otherVal.trim()) return true;
-        }
-        return false;
-      })
+      .filter((q) => getQuestionValidationError(q) !== null)
       .map((q) => q.id);
   };
 
@@ -1639,6 +1690,16 @@ export function PublicSurveyView({
           const isBlockingDuplicate =
             dupStateForQ?.state === "duplicate" &&
             (dupStateForQ.status === "paid" || dupStateForQ.status === "registered");
+          const isEmailField = q.type === "text" && isEmailFieldQuestion(q);
+          const rawTextVal = typeof answers[q.id] === "string" ? (answers[q.id] as string) : "";
+          const emailFormatError = isEmailField
+            ? validateEmailField(rawTextVal, q.required)
+            : null;
+          const showInlineEmailError =
+            isEmailField &&
+            Boolean(emailFormatError) &&
+            !isInvalid &&
+            (touchedFields[q.id] || (rawTextVal.trim().length > 0 && /\s/.test(rawTextVal.trim())));
 
           if (q.type === "section") {
             const sectionBody = q.options?.[0]?.trim() || "";
@@ -1744,13 +1805,10 @@ export function PublicSurveyView({
               </div>
 
               {isInvalid && (
-                <div className="flex items-center gap-1.5 mb-3 text-red-500">
-                  <AlertCircle size={13} />
+                <div className="flex items-center gap-1.5 mb-3 text-red-500" data-question-error={q.id}>
+                  <AlertCircle size={13} className="shrink-0" />
                   <span className="text-xs font-medium">
-                    {(q.type === "text" || q.type === "province") &&
-                    survey?.checkin_theme?.addressFieldEnabled?.[q.id]
-                      ? "Vui lòng chọn đủ Tỉnh/Thành phố, Phường/Xã và nhập địa chỉ cụ thể"
-                      : "Vui lòng trả lời câu hỏi này"}
+                    {getQuestionValidationError(q) || "Vui lòng trả lời câu hỏi này"}
                   </span>
                 </div>
               )}
@@ -2460,7 +2518,7 @@ export function PublicSurveyView({
                 );
               })()}
 
-              {/* Text — single line (or Vietnam 2-tier post-merger address selector) */}
+              {/* Text — single line (or Vietnam 2-tier address / hybrid Vietnamese date / validated email) */}
               {q.type === "text" && (
                 survey?.checkin_theme?.addressFieldEnabled?.[q.id] ? (
                   <VnAddressField
@@ -2478,11 +2536,29 @@ export function PublicSurveyView({
                       );
                     }}
                   />
+                ) : isDateFieldQuestion(q) ? (
+                  <VnDateField
+                    questionId={q.id}
+                    ariaLabel={q.text}
+                    value={(answers[q.id] as string) ?? ""}
+                    required={q.required}
+                    outputFormat="vn"
+                    disallowFuture={isBirthDateQuestion(q)}
+                    showValidation={showValidation}
+                    hideInlineError={isInvalid}
+                    isDark={isDark}
+                    accentColor={accent}
+                    inputSurfaceStyle={inputSurfaceStyle}
+                    onChange={(nextDate) => setAnswer(q.id, nextDate)}
+                  />
                 ) : (
                   <div>
                     <input
-                      type="text"
-                      value={(answers[q.id] as string) ?? ""}
+                      type={isEmailField ? "email" : "text"}
+                      inputMode={isEmailField ? "email" : undefined}
+                      autoComplete={isEmailField ? "email" : undefined}
+                      aria-invalid={showInlineEmailError || isInvalid || undefined}
+                      value={rawTextVal}
                       onChange={(e) => {
                         const nextVal = e.target.value;
                         setAnswer(q.id, nextVal);
@@ -2491,19 +2567,36 @@ export function PublicSurveyView({
                         }
                       }}
                       onBlur={(e) => {
+                        const nextVal = isEmailField ? e.target.value.trim() : e.target.value;
+                        if (isEmailField) {
+                          setTouchedFields((prev) => (prev[q.id] ? prev : { ...prev, [q.id]: true }));
+                          if (nextVal !== e.target.value) {
+                            setAnswer(q.id, nextVal);
+                          }
+                        }
                         if (duplicateCheckMap.has(q.id)) {
-                          scheduleDuplicateCheck(q.id, e.target.value, { immediate: true });
+                          scheduleDuplicateCheck(q.id, nextVal, { immediate: true });
                         }
                       }}
-                      placeholder="Nhập câu trả lời..."
+                      placeholder={isEmailField ? "ten@gmail.com" : "Nhập câu trả lời..."}
                       style={
-                        isBlockingDuplicate
+                        isBlockingDuplicate || showInlineEmailError || isInvalid
                           ? { ...inputSurfaceStyle, borderColor: "#ef4444" }
                           : inputSurfaceStyle
                       }
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 transition-all"
                     />
-                    {renderDuplicateFeedback(q)}
+                    {showInlineEmailError && emailFormatError ? (
+                      <p
+                        role="alert"
+                        data-email-error={q.id}
+                        className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-red-500"
+                      >
+                        <AlertCircle size={13} className="shrink-0" />
+                        <span>{emailFormatError}</span>
+                      </p>
+                    ) : null}
+                    {!emailFormatError ? renderDuplicateFeedback(q) : null}
                   </div>
                 )
               )}
@@ -2562,15 +2655,21 @@ export function PublicSurveyView({
                 </div>
               )}
 
-              {/* Date */}
+              {/* Date — hybrid type dd/mm/yyyy or click calendar popover (stores ISO yyyy-mm-dd) */}
               {q.type === "date" && (
-                <input
-                  type="date"
+                <VnDateField
+                  questionId={q.id}
+                  ariaLabel={q.text}
                   value={(answers[q.id] as string) ?? ""}
-                  max={new Date().toISOString().slice(0, 10)}
-                  onChange={(e) => setAnswer(q.id, e.target.value)}
-                  style={inputSurfaceStyle}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 transition-all"
+                  required={q.required}
+                  outputFormat="iso"
+                  disallowFuture={isBirthDateQuestion(q)}
+                  showValidation={showValidation}
+                  hideInlineError={isInvalid}
+                  isDark={isDark}
+                  accentColor={accent}
+                  inputSurfaceStyle={inputSurfaceStyle}
+                  onChange={(nextDate) => setAnswer(q.id, nextDate)}
                 />
               )}
 

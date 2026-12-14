@@ -6,6 +6,11 @@ import {
 } from "@/lib/duplicate-check";
 import { findAttendeeName } from "@/lib/email-template";
 import {
+  isEmailFieldQuestion,
+  isValidEmailAddress,
+  validateEmailField,
+} from "@/lib/field-validation";
+import {
   formatBankTransferContent,
   isEarlyBirdActive,
   normalizePaymentConfig,
@@ -144,6 +149,22 @@ export async function POST(req: NextRequest, context: RouteContext) {
   }
 
   const questions = (questionRows ?? []) as QuestionRow[];
+
+  // Server-side validation for email fields so malformed emails cannot bypass client checks
+  for (const q of questions) {
+    if (!isEmailFieldQuestion(q)) continue;
+    const rawEmailAns = answers[q.id];
+    const emailErr = validateEmailField(rawEmailAns, Boolean(q.required));
+    if (emailErr) {
+      return NextResponse.json({ ok: false, error: emailErr }, { status: 400, headers: NO_STORE });
+    }
+  }
+  if (typeof body?.email === "string" && body.email.trim() && !isValidEmailAddress(body.email)) {
+    return NextResponse.json(
+      { ok: false, error: "Email chưa đúng định dạng (VD: ten@gmail.com)." },
+      { status: 400, headers: NO_STORE },
+    );
+  }
 
   // Derive authoritative email, name, phone, hall
   let email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";

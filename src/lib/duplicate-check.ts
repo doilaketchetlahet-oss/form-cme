@@ -24,7 +24,9 @@ export interface NormalizedDuplicateCheckConfig {
   autoDetectEmailPhone: boolean;
 }
 
-const EMAIL_VALUE_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_VALUE_RE =
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+const EMAIL_TLD_RE = /\.[a-zA-Z]{2,24}$/;
 const VN_PHONE_RE = /^0[3-9]\d{8}$/;
 const ID_NUMBER_RE = /^[A-Z0-9]{6,32}$/;
 
@@ -209,7 +211,10 @@ export function normalizeDuplicateValue(
 
   if (kind === "email") {
     const email = str.trim().toLowerCase();
-    return EMAIL_VALUE_RE.test(email) ? email : null;
+    if (!email || email.includes("..") || email.startsWith(".") || email.includes(".@")) {
+      return null;
+    }
+    return EMAIL_VALUE_RE.test(email) && EMAIL_TLD_RE.test(email) ? email : null;
   }
 
   if (kind === "phone") {

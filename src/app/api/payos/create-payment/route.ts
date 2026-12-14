@@ -13,6 +13,7 @@ import { resolveSafeRequestOrigin } from "@/lib/server/event-origin";
 import { getCanonicalSiteUrl } from "@/lib/site-url";
 import { sendCheckinEmail } from "@/lib/server/checkin-email";
 import { findDuplicateRegistration } from "@/lib/server/duplicate-check";
+import { isValidEmailAddress } from "@/lib/field-validation";
 import type { DuplicateCheckQuestionLike, DuplicateCheckSurveyLike } from "@/lib/duplicate-check";
 
 export const runtime = "nodejs";
@@ -50,6 +51,12 @@ export async function POST(req: NextRequest) {
 
   if (!surveyId || !answers || typeof answers !== "object" || Array.isArray(answers)) {
     return NextResponse.json({ ok: false, error: "Dữ liệu thanh toán không hợp lệ." }, { status: 400 });
+  }
+  if (email && !isValidEmailAddress(email)) {
+    return NextResponse.json(
+      { ok: false, error: "Email chưa đúng định dạng (VD: ten@gmail.com)." },
+      { status: 400 },
+    );
   }
 
   const supabase = createStrictServiceClient();
