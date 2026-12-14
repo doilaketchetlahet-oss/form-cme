@@ -542,6 +542,24 @@ export default function HomePage() {
             ) : (
               <span className={styles.footerHotlineText}>Hotline: {legalConfig.hotline}</span>
             )}
+            {legalConfig.companyWebsite ? (
+              <a
+                href={`https://${legalConfig.companyWebsite.replace(/^https?:\/\//i, "")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Website: {legalConfig.companyWebsite.replace(/^https?:\/\//i, "")}
+              </a>
+            ) : null}
+            {legalConfig.facebookUrl ? (
+              <a
+                href={legalConfig.facebookUrl.startsWith("http") ? legalConfig.facebookUrl : `https://${legalConfig.facebookUrl}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {legalConfig.facebookUrl.replace(/^https?:\/\//i, "")}
+              </a>
+            ) : null}
             <span>{legalConfig.workingHours}</span>
           </div>
         </div>

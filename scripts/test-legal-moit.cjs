@@ -90,9 +90,14 @@ test("legal-config.ts: defaults, env overrides, strict online.gov.vn badge URL v
   assert.equal(defaults.businessRegIssuedBy, "Sở Kế hoạch và Đầu tư Thành phố Hồ Chí Minh");
   assert.equal(defaults.address, "1262 Trường Sa, Phường Phú Nhuận, Thành phố Hồ Chí Minh, Việt Nam");
   assert.equal(defaults.representative, "PHAN NGỌC HỒNG");
+  assert.equal(defaults.hotline, "0903 873 896");
+  assert.equal(defaults.email, "sales@philao.com");
+  assert.equal(defaults.companyWebsite, "www.philao.com");
+  assert.equal(defaults.facebookUrl, "https://facebook.com/philao.com");
   assert.equal(defaults.moitNotificationUrl, "");
   assert.equal(defaults.moitBadgeType, "notify");
-  assert.equal(legal.formatHotlineHref(defaults.hotline), null);
+  assert.equal(legal.formatHotlineHref(defaults.hotline), "tel:0903873896");
+  assert.equal(legal.formatHotlineHref("[Số điện thoại hỗ trợ]"), null);
   assert.equal(legal.LEGAL_POLICY_LINKS.length, 5);
 
   // Strict online.gov.vn validation

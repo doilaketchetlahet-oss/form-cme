@@ -31,6 +31,10 @@ export interface SiteLegalConfig {
   hotline: string;
   /** Email liên hệ chính thức */
   email: string;
+  /** Website doanh nghiệp chủ quản (VD: www.philao.com) */
+  companyWebsite: string;
+  /** Trang Facebook chính thức (VD: https://facebook.com/philao.com) */
+  facebookUrl: string;
   /** Tên miền chính thức */
   websiteDomain: string;
   /** Giờ làm việc / tiếp nhận hỗ trợ */
@@ -112,8 +116,10 @@ export const DEFAULT_SITE_LEGAL_CONFIG: SiteLegalConfig = {
   businessRegIssuedBy: "Sở Kế hoạch và Đầu tư Thành phố Hồ Chí Minh",
   address: "1262 Trường Sa, Phường Phú Nhuận, Thành phố Hồ Chí Minh, Việt Nam",
   representative: "PHAN NGỌC HỒNG",
-  hotline: "[Số điện thoại hỗ trợ]",
-  email: "hotro@hoithaotructuyen.net",
+  hotline: "0903 873 896",
+  email: "sales@philao.com",
+  companyWebsite: "www.philao.com",
+  facebookUrl: "https://facebook.com/philao.com",
   websiteDomain: "dangky.hoithaotructuyen.net",
   workingHours: "08:00 – 17:30 (Thứ 2 – Thứ 6, trừ ngày lễ)",
   copyrightYear: "2026",
@@ -200,6 +206,16 @@ export function getLegalConfig(
     ),
     hotline: readEnv(env, "NEXT_PUBLIC_LEGAL_HOTLINE", DEFAULT_SITE_LEGAL_CONFIG.hotline),
     email: readEnv(env, "NEXT_PUBLIC_LEGAL_EMAIL", DEFAULT_SITE_LEGAL_CONFIG.email),
+    companyWebsite: readEnv(
+      env,
+      "NEXT_PUBLIC_LEGAL_COMPANY_WEBSITE",
+      DEFAULT_SITE_LEGAL_CONFIG.companyWebsite,
+    ),
+    facebookUrl: readEnv(
+      env,
+      "NEXT_PUBLIC_LEGAL_FACEBOOK_URL",
+      DEFAULT_SITE_LEGAL_CONFIG.facebookUrl,
+    ),
     websiteDomain: readEnv(env, "NEXT_PUBLIC_LEGAL_DOMAIN", DEFAULT_SITE_LEGAL_CONFIG.websiteDomain),
     workingHours: readEnv(env, "NEXT_PUBLIC_LEGAL_WORKING_HOURS", DEFAULT_SITE_LEGAL_CONFIG.workingHours),
     copyrightYear: readEnv(env, "NEXT_PUBLIC_LEGAL_COPYRIGHT_YEAR", DEFAULT_SITE_LEGAL_CONFIG.copyrightYear),

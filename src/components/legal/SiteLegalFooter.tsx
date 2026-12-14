@@ -97,6 +97,10 @@ export function SiteLegalFooter({
   const config = configOverride ?? getLegalConfig();
   const hotlineHref = formatHotlineHref(config.hotline);
   const regLine = formatBusinessRegLine(config);
+  const companyWebsiteLabel = (config.companyWebsite || "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  const companyWebsiteHref = companyWebsiteLabel ? `https://${companyWebsiteLabel}` : "";
+  const facebookLabel = (config.facebookUrl || "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  const facebookHref = facebookLabel ? `https://${facebookLabel}` : "";
 
   const handleLinkClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (disableNavigation) {
@@ -162,6 +166,37 @@ export function SiteLegalFooter({
                     {config.email}
                   </a>
                 </span>
+                {companyWebsiteHref ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Website:{" "}
+                      <a
+                        href={companyWebsiteHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={handleLinkClick}
+                        className="font-semibold text-white underline-offset-2 hover:underline"
+                      >
+                        {companyWebsiteLabel}
+                      </a>
+                    </span>
+                  </>
+                ) : null}
+                {facebookHref ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <a
+                      href={facebookHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleLinkClick}
+                      className="font-semibold text-white underline-offset-2 hover:underline"
+                    >
+                      {facebookLabel}
+                    </a>
+                  </>
+                ) : null}
               </p>
             </div>
 
@@ -272,6 +307,37 @@ export function SiteLegalFooter({
                   {config.email}
                 </a>
               </span>
+              {companyWebsiteHref ? (
+                <>
+                  <span aria-hidden="true" className="text-slate-300">|</span>
+                  <span>
+                    <span className="font-semibold text-slate-700">Website:</span>{" "}
+                    <a
+                      href={companyWebsiteHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleLinkClick}
+                      className="font-medium text-sky-700 hover:underline"
+                    >
+                      {companyWebsiteLabel}
+                    </a>
+                  </span>
+                </>
+              ) : null}
+              {facebookHref ? (
+                <>
+                  <span aria-hidden="true" className="text-slate-300">|</span>
+                  <a
+                    href={facebookHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={handleLinkClick}
+                    className="font-medium text-sky-700 hover:underline"
+                  >
+                    {facebookLabel}
+                  </a>
+                </>
+              ) : null}
             </p>
           </div>
 
