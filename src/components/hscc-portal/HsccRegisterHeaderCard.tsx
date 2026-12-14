@@ -357,7 +357,7 @@ export function HsccRegisterHeaderCard({
     })();
 
     const itemBaseClass = `${
-      pillsLayout === "grid_2" ? "flex w-full items-center" : "inline-flex items-center"
+      pillsLayout === "grid_2" ? "flex w-full items-center" : "inline-flex max-w-full items-center"
     } gap-1.5 rounded-full ${isCompactPills ? "px-2.5 py-1" : "px-3 py-1"}`;
 
     return (
@@ -375,7 +375,7 @@ export function HsccRegisterHeaderCard({
                 />
               ) : null}
               {renderBadgeIcon(pill.icon, isOverlay, isCompactPills)}
-              <span className={pill.tabular ? "tabular-nums" : undefined}>{pill.text}</span>
+              <span className={`min-w-0 break-words ${pill.tabular ? "tabular-nums" : ""}`}>{pill.text}</span>
             </>
           );
 
@@ -599,7 +599,7 @@ export function HsccRegisterHeaderCard({
 
           {/* Card Content Body */}
           <div
-            className={`relative z-10 ${inlineActive ? "px-6 pb-6 pt-3 sm:px-8 sm:pb-8 sm:pt-4" : "p-6 sm:p-8"} ${
+            className={`relative z-10 ${inlineActive ? "px-5 pb-5 pt-3 sm:px-8 sm:pb-8 sm:pt-4" : "p-5 sm:p-8"} ${
               isCentered ? "text-center" : "text-left"
             }`}
           >

@@ -146,7 +146,7 @@ export default async function PublicHsccRegisterPage({
 
       <main
         id="main-content"
-        className="hscc-medical-soft-bg flex-1 px-4 py-8 sm:px-6 lg:px-8"
+        className="hscc-medical-soft-bg flex-1 px-3 py-6 sm:px-6 sm:py-8 lg:px-8"
       >
         <div className="mx-auto max-w-3xl">
           {/* Customizable Event Summary Header Card */}
@@ -154,7 +154,7 @@ export default async function PublicHsccRegisterPage({
 
           {/* Embedded Registration Form + PayOS Checkout */}
           <section
-            className={`${hasTopHeaderContent ? "mt-6" : ""} rounded-2xl border bg-white p-5 shadow-sm sm:p-8`}
+            className={`${hasTopHeaderContent ? "mt-5 sm:mt-6" : ""} rounded-2xl border bg-white p-3.5 shadow-sm sm:p-8`}
             style={{ borderColor: "var(--hscc-card-border)" }}
           >
             {portal.primarySurvey ? (

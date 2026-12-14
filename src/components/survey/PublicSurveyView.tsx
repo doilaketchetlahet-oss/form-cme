@@ -382,11 +382,9 @@ export function PublicSurveyView({
     );
   });
   const [answers, setAnswers] = useState<Record<string, SurveyAnswerValue>>(() => {
-    const base = preview ? {} : loadInitialDraft(surveyId);
-    const patch = hasMatchingPreload
+    return hasMatchingPreload
       ? resolvePrefillPatch(prefillAnswers, initialQuestions ?? [])
       : {};
-    return { ...base, ...patch };
   });
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -699,6 +697,21 @@ export function PublicSurveyView({
     });
     setError(null);
   };
+
+  // Restore saved localStorage draft after hydration so SSR and client initial HTML always match.
+  useEffect(() => {
+    if (preview) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      const draft = loadInitialDraft(surveyId);
+      if (Object.keys(draft).length === 0) return;
+      setAnswers((prev) => ({ ...draft, ...prev }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [preview, surveyId]);
 
   // Auto-save draft to localStorage (debounced 500ms). Cleared on submit / 7d expiry.
   useEffect(() => {
@@ -1776,7 +1789,7 @@ export function PublicSurveyView({
             <div
               key={q.id}
               data-question-id={q.id}
-              className={`rounded-2xl p-5 shadow-sm border transition-colors ${
+              className={`scroll-mt-20 rounded-2xl p-4 sm:p-5 shadow-sm border transition-colors ${
                 isDark
                   ? ""
                   : isInvalid || isBlockingDuplicate
@@ -2028,7 +2041,7 @@ export function PublicSurveyView({
                                   ? "rgba(148, 163, 184, 0.35)"
                                   : "#cbd5e1",
                           }}
-                          className="w-full min-w-0 cursor-pointer rounded-xl border px-3.5 py-3 text-sm font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                          className="w-full min-h-[44px] min-w-0 cursor-pointer rounded-xl border px-3.5 py-2.5 text-base font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/20 sm:py-3 sm:text-sm"
                         >
                           <option value="">-- Chọn gói / hình thức tham dự --</option>
                           {(q.options ?? []).map((opt, oi) => {
@@ -2242,7 +2255,7 @@ export function PublicSurveyView({
                                 ? "rgba(148, 163, 184, 0.35)"
                                 : "#cbd5e1",
                         }}
-                        className="w-full min-w-0 cursor-pointer rounded-xl border bg-slate-50 px-3.5 py-3 text-sm font-medium text-slate-800 transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                        className="w-full min-h-[44px] min-w-0 cursor-pointer rounded-xl border bg-slate-50 px-3.5 py-2.5 text-base font-medium text-slate-800 transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/20 sm:py-3 sm:text-sm"
                       >
                         <option value="">-- Chọn một đáp án --</option>
                         {(q.options ?? []).map((opt, oi) => (
@@ -2503,7 +2516,7 @@ export function PublicSurveyView({
                                 ? { ...inputSurfaceStyle, borderColor: "#ef4444" }
                                 : inputSurfaceStyle
                             }
-                            className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 transition-all focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                            className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-base text-slate-800 placeholder:text-slate-400 transition-all focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 sm:text-sm"
                           />
                         </label>
                         {isOtherMissing && (
@@ -2584,7 +2597,7 @@ export function PublicSurveyView({
                           ? { ...inputSurfaceStyle, borderColor: "#ef4444" }
                           : inputSurfaceStyle
                       }
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 transition-all"
+                      className="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 transition-all sm:px-4 sm:py-3 sm:text-sm"
                     />
                     {showInlineEmailError && emailFormatError ? (
                       <p
@@ -2609,7 +2622,7 @@ export function PublicSurveyView({
                   placeholder="Nhập câu trả lời..."
                   rows={3}
                   style={inputSurfaceStyle}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 resize-none transition-all"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 resize-none transition-all sm:px-4 sm:py-3 sm:text-sm"
                 />
               )}
 

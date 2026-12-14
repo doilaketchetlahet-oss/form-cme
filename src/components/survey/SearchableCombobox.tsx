@@ -225,7 +225,7 @@ export function SearchableCombobox({
           if (!disabled) onInteract?.();
         }}
         data-combobox-trigger={testId}
-        className="flex min-h-[44px] w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-all focus:outline-none disabled:cursor-not-allowed"
+        className="flex min-h-[44px] w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-base transition-all focus:outline-none disabled:cursor-not-allowed sm:text-sm"
         style={{
           backgroundColor: disabled
             ? isDark
@@ -262,9 +262,9 @@ export function SearchableCombobox({
               tabIndex={-1}
               aria-label={`Xóa ${ariaLabel}`}
               onClick={handleClear}
-              className="flex h-5 w-5 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-200/80 hover:text-slate-700"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-200/80 hover:text-slate-700 sm:h-6 sm:w-6"
             >
-              <X size={13} />
+              <X size={15} />
             </span>
           ) : null}
           <ChevronDown
@@ -313,7 +313,7 @@ export function SearchableCombobox({
               }}
               onKeyDown={handleKeyDown}
               placeholder={searchPlaceholder}
-              className="min-w-0 flex-1 bg-transparent text-sm focus:outline-none"
+              className="min-h-[40px] min-w-0 flex-1 bg-transparent text-base focus:outline-none sm:min-h-0 sm:text-sm"
               style={{ color: isDark ? "#f8fafc" : "#0f172a" }}
             />
             {query ? (
@@ -325,9 +325,9 @@ export function SearchableCombobox({
                   setActiveIndex(0);
                   searchInputRef.current?.focus();
                 }}
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 sm:h-6 sm:w-6"
               >
-                <X size={13} />
+                <X size={15} />
               </button>
             ) : null}
           </div>
@@ -390,7 +390,7 @@ export function SearchableCombobox({
                       data-combobox-option={opt.value}
                       onMouseEnter={() => setActiveIndex(idx)}
                       onClick={() => handleSelect(opt)}
-                      className="flex w-full min-w-0 items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors"
+                      className="flex min-h-[44px] w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-2.5 text-left transition-colors sm:min-h-0 sm:items-start sm:py-2"
                       style={{
                         backgroundColor: isSelected
                           ? isDark

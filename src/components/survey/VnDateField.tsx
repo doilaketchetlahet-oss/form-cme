@@ -288,7 +288,7 @@ export function VnDateField({
           aria-invalid={showError || undefined}
           value={textInput}
           maxLength={10}
-          placeholder="dd/mm/yyyy (VD: 15/08/1985)"
+          placeholder="dd/mm/yyyy"
           onChange={(e) => handleTextChange(e.target.value)}
           onBlur={handleBlur}
           onKeyDown={(e) => {
@@ -301,10 +301,10 @@ export function VnDateField({
             ...inputSurfaceStyle,
             ...(showError ? { borderColor: "#ef4444" } : {}),
           }}
-          className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-4 pr-20 text-sm font-medium tabular-nums text-slate-800 placeholder:font-normal placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/20 transition-all"
+          className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-3.5 pr-[88px] text-base font-medium tabular-nums text-slate-800 placeholder:font-normal placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/20 transition-all sm:py-3 sm:pl-4 sm:text-sm"
         />
 
-        <div className="absolute right-2 flex items-center gap-1">
+        <div className="absolute right-1.5 flex items-center gap-1">
           {textInput ? (
             <button
               type="button"
@@ -317,7 +317,7 @@ export function VnDateField({
                   : "text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
               }`}
             >
-              <X size={15} />
+              <X size={16} />
             </button>
           ) : null}
 
@@ -328,7 +328,7 @@ export function VnDateField({
             aria-expanded={open}
             title="Bấm để chọn ngày trên lịch"
             data-vn-date-toggle={questionId}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition ${
               open
                 ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                 : isDark
@@ -336,7 +336,7 @@ export function VnDateField({
                   : "border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:bg-emerald-50/70 hover:text-emerald-700"
             }`}
           >
-            <CalendarDays size={16} />
+            <CalendarDays size={17} />
           </button>
         </div>
       </div>
@@ -369,33 +369,33 @@ export function VnDateField({
           role="dialog"
           aria-label="Chọn ngày trên lịch"
           data-vn-date-popover={questionId}
-          className={`absolute left-0 top-full z-50 mt-2 w-full max-w-[320px] rounded-2xl border p-3.5 shadow-xl ${
+          className={`absolute left-1/2 top-full z-50 mt-2 w-[min(320px,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border p-3.5 shadow-xl sm:left-0 sm:w-[320px] sm:translate-x-0 ${
             isDark
               ? "border-slate-700 bg-slate-900 text-slate-100"
               : "border-slate-200 bg-white text-slate-900"
           }`}
         >
           {/* Month / Year quick selector bar */}
-          <div className="mb-3 flex items-center justify-between gap-1">
+          <div className="mb-3 flex items-center justify-between gap-1.5">
             <button
               type="button"
               onClick={handlePrevMonth}
               aria-label="Tháng trước"
-              className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition ${
+              className={`inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-lg border transition sm:h-8 sm:w-8 ${
                 isDark
                   ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
                   : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
               }`}
             >
-              <ChevronLeft size={15} />
+              <ChevronLeft size={16} />
             </button>
 
-            <div className="flex min-w-0 flex-1 items-center justify-center gap-1">
+            <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
               <select
                 aria-label="Chọn tháng"
                 value={viewMonth}
                 onChange={(e) => setViewMonth(Number(e.target.value))}
-                className={`h-8 min-w-0 flex-1 whitespace-nowrap rounded-lg border px-1.5 text-xs font-bold focus:outline-none ${
+                className={`h-10 min-w-0 flex-1 whitespace-nowrap rounded-lg border px-1.5 text-base font-bold focus:outline-none sm:h-8 sm:text-xs ${
                   isDark
                     ? "border-slate-700 bg-slate-800 text-slate-100"
                     : "border-slate-200 bg-white text-slate-800"
@@ -412,7 +412,7 @@ export function VnDateField({
                 aria-label="Chọn năm"
                 value={viewYear}
                 onChange={(e) => setViewYear(Number(e.target.value))}
-                className={`h-8 w-[72px] shrink-0 whitespace-nowrap rounded-lg border px-1.5 text-xs font-bold tabular-nums focus:outline-none ${
+                className={`h-10 w-[82px] shrink-0 whitespace-nowrap rounded-lg border px-1.5 text-base font-bold tabular-nums focus:outline-none sm:h-8 sm:w-[74px] sm:text-xs ${
                   isDark
                     ? "border-slate-700 bg-slate-800 text-slate-100"
                     : "border-slate-200 bg-white text-slate-800"
@@ -430,13 +430,13 @@ export function VnDateField({
               type="button"
               onClick={handleNextMonth}
               aria-label="Tháng sau"
-              className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition ${
+              className={`inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-lg border transition sm:h-8 sm:w-8 ${
                 isDark
                   ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
                   : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
               }`}
             >
-              <ChevronRight size={15} />
+              <ChevronRight size={16} />
             </button>
           </div>
 
@@ -458,7 +458,7 @@ export function VnDateField({
           <div className="grid grid-cols-7 gap-1">
             {cells.map((day, idx) => {
               if (day === null) {
-                return <span key={`empty-${idx}`} className="h-9" />;
+                return <span key={`empty-${idx}`} className="h-10 sm:h-9" />;
               }
               const disabled = isFutureDay(viewYear, viewMonth, day);
               const isSelected =
@@ -482,7 +482,7 @@ export function VnDateField({
                         ? { borderColor: accentColor, color: accentColor }
                         : undefined
                   }
-                  className={`flex h-9 w-full items-center justify-center rounded-lg text-xs font-semibold tabular-nums transition ${
+                  className={`flex h-10 w-full items-center justify-center rounded-lg text-sm font-semibold tabular-nums transition sm:h-9 sm:text-xs ${
                     disabled
                       ? "cursor-not-allowed opacity-30"
                       : isSelected
@@ -509,7 +509,7 @@ export function VnDateField({
             <button
               type="button"
               onClick={handleClear}
-              className="rounded-md px-2 py-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+              className="min-h-[36px] rounded-lg px-2.5 py-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 sm:min-h-0 sm:px-2 sm:py-1"
             >
               Xóa
             </button>
@@ -518,14 +518,14 @@ export function VnDateField({
                 type="button"
                 onClick={handlePickToday}
                 style={{ color: accentColor }}
-                className="rounded-md px-2 py-1 transition hover:bg-emerald-50"
+                className="min-h-[36px] rounded-lg px-2.5 py-1.5 transition hover:bg-emerald-50 sm:min-h-0 sm:px-2 sm:py-1"
               >
                 Hôm nay
               </button>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className={`rounded-md px-2.5 py-1 transition ${
+                className={`min-h-[36px] rounded-lg px-3 py-1.5 transition sm:min-h-0 sm:px-2.5 sm:py-1 ${
                   isDark
                     ? "bg-slate-800 text-slate-200 hover:bg-slate-700"
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200"
