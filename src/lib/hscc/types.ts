@@ -5,9 +5,12 @@ export type PortalMode = "hscc" | "builder";
 
 export type HsccThemePresetId =
   | "botanical-green"
+  | "coastal-blue"
   | "royal-navy"
   | "crimson-gala"
   | "ocean-teal";
+
+export type HsccHeroDisplayMode = "overlay" | "kv_banner";
 
 export type HsccEditableElementId =
   | "navbar-org"
@@ -168,6 +171,7 @@ export interface HsccSiteConfig {
     registerLabel: string;
   };
   hero: {
+    displayMode: HsccHeroDisplayMode;
     imageUrl: string;
     eyebrow: string;
     titleLine1: string;

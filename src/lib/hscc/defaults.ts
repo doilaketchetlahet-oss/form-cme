@@ -73,6 +73,25 @@ export const HSCC_THEME_PRESETS: Record<HsccThemePresetId, HsccThemePreset> = {
       overviewCellBg: "#a8d18c",
     },
   },
+  "coastal-blue": {
+    id: "coastal-blue",
+    name: "Biển Xanh Hội Nghị (KV)",
+    tagline: "Xanh biển trời Phan Thiết kết hợp xanh đậm học thuật & đỏ điểm nhấn",
+    swatches: ["#eef7fc", "#cbe7fa", "#1b4b8a", "#c81e2b"],
+    colors: {
+      pageBg: "#eef7fc",
+      navbarBg: "#cbe7fa",
+      navbarBorder: "#8ec5ec",
+      primary: "#1b4b8a",
+      primaryDark: "#10305e",
+      accentCrimson: "#c81e2b",
+      accentBlue: "#163e7a",
+      ctaBg: "#d85116",
+      ctaHover: "#b63f0d",
+      cardBorder: "#9ecceb",
+      overviewCellBg: "#d9eefb",
+    },
+  },
   "royal-navy": {
     id: "royal-navy",
     name: "Học thuật Xanh Dương",
@@ -134,6 +153,7 @@ export const HSCC_THEME_PRESETS: Record<HsccThemePresetId, HsccThemePreset> = {
 
 export const HSCC_THEME_PRESET_LIST: HsccThemePreset[] = [
   HSCC_THEME_PRESETS["botanical-green"],
+  HSCC_THEME_PRESETS["coastal-blue"],
   HSCC_THEME_PRESETS["royal-navy"],
   HSCC_THEME_PRESETS["crimson-gala"],
   HSCC_THEME_PRESETS["ocean-teal"],
@@ -211,6 +231,7 @@ export function buildDefaultHsccConfig(seed: HsccSeedInput): HsccSiteConfig {
       registerLabel: "Đăng ký",
     },
     hero: {
+      displayMode: "overlay",
       imageUrl: HSCC_DEFAULT_ASSETS.heroImage,
       eyebrow: `Hội nghị Khoa học Thường niên · ${organizer}`,
       titleLine1: line1,

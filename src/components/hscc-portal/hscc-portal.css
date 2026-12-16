@@ -66,29 +66,31 @@
 
 .hscc-program-pattern-bg {
   background:
+    radial-gradient(ellipse 68% 26rem at 12% 0%, color-mix(in srgb, var(--hscc-navbar-bg) 34%, transparent), transparent 72%),
+    radial-gradient(ellipse 62% 24rem at 92% 4%, color-mix(in srgb, var(--hscc-overview-cell) 32%, transparent), transparent 70%),
+    radial-gradient(ellipse 75% 22rem at 50% 100%, color-mix(in srgb, var(--hscc-navbar-bg) 28%, transparent), transparent 72%),
     linear-gradient(
       180deg,
-      color-mix(in srgb, var(--hscc-page-bg) 82%, transparent),
-      rgba(255, 255, 255, 0.72) 46%,
-      color-mix(in srgb, var(--hscc-page-bg) 86%, transparent)
-    ),
-    url("/hscc/images/pattern-bg.png") center top / cover no-repeat;
+      var(--hscc-page-bg) 0%,
+      color-mix(in srgb, var(--hscc-page-bg) 42%, #ffffff) 46%,
+      var(--hscc-page-bg) 100%
+    );
 }
 
 .hscc-medical-soft-bg {
   background:
-    radial-gradient(circle at 8% 16%, color-mix(in srgb, var(--hscc-overview-cell) 28%, transparent), transparent 18rem),
-    radial-gradient(circle at 90% 18%, rgba(239, 139, 34, 0.16), transparent 16rem),
+    radial-gradient(circle at 8% 16%, color-mix(in srgb, var(--hscc-overview-cell) 34%, transparent), transparent 18rem),
+    radial-gradient(circle at 90% 18%, color-mix(in srgb, var(--hscc-cta) 12%, transparent), transparent 16rem),
     linear-gradient(180deg, var(--hscc-page-bg) 0%, #ffffff 48%, var(--hscc-page-bg) 100%);
 }
 
 .hscc-hex-accent {
   pointer-events: none;
   background-image:
-    linear-gradient(30deg, rgba(20, 184, 166, 0.12) 12%, transparent 12.5%, transparent 87%, rgba(20, 184, 166, 0.12) 87.5%, rgba(20, 184, 166, 0.12)),
-    linear-gradient(150deg, rgba(20, 184, 166, 0.12) 12%, transparent 12.5%, transparent 87%, rgba(20, 184, 166, 0.12) 87.5%, rgba(20, 184, 166, 0.12));
+    linear-gradient(30deg, color-mix(in srgb, var(--hscc-primary) 10%, transparent) 12%, transparent 12.5%, transparent 87%, color-mix(in srgb, var(--hscc-primary) 10%, transparent) 87.5%, color-mix(in srgb, var(--hscc-primary) 10%, transparent)),
+    linear-gradient(150deg, color-mix(in srgb, var(--hscc-primary) 10%, transparent) 12%, transparent 12.5%, transparent 87%, color-mix(in srgb, var(--hscc-primary) 10%, transparent) 87.5%, color-mix(in srgb, var(--hscc-primary) 10%, transparent));
   background-size: 42px 72px;
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 /* ─── Simple Element Editor (click-to-edit preview highlights) ─────────── */

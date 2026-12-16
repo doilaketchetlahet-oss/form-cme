@@ -78,6 +78,8 @@ export function HsccPublicSite({
       <main id="main-content" className="relative z-0" style={{ backgroundColor: "var(--hscc-page-bg)" }}>
         <HsccHero
           config={config}
+          basePath={basePath}
+          hasPrimarySurvey={Boolean(primarySurvey)}
           editMode={editMode}
           activeElement={activeElement}
           onSelectElement={onSelectElement}

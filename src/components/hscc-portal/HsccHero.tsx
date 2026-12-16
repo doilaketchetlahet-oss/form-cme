@@ -1,6 +1,7 @@
 "use client";
 
-import { CalendarDays, MapPin } from "lucide-react";
+import { ArrowRight, CalendarDays, ListOrdered, MapPin } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   formatVietnamDateRange,
@@ -9,10 +10,12 @@ import {
   type HsccEditableElementId,
   type HsccSiteConfig,
 } from "@/lib/hscc";
-import { buildEditableProps } from "./edit-utils";
+import { buildEditableProps, resolveRegistrationLink } from "./edit-utils";
 
 export interface HsccHeroProps {
   config: HsccSiteConfig;
+  basePath?: string;
+  hasPrimarySurvey?: boolean;
   editMode?: boolean;
   activeElement?: HsccEditableElementId | null;
   onSelectElement?: (elementId: HsccEditableElementId) => void;
@@ -35,11 +38,13 @@ function computeRemaining(targetTime: number) {
 
 function HeroCountdown({
   targetIso,
+  compact = false,
   editMode,
   activeElement,
   onSelectElement,
 }: {
   targetIso: string;
+  compact?: boolean;
   editMode?: boolean;
   activeElement?: HsccEditableElementId | null;
   onSelectElement?: (elementId: HsccEditableElementId) => void;
@@ -76,7 +81,11 @@ function HeroCountdown({
   return (
     <div
       {...buildEditableProps("hero-countdown", { editMode, activeElement, onSelectElement })}
-      className="mx-auto mt-5 max-w-md rounded-2xl border bg-white/90 px-3 py-3 shadow-sm backdrop-blur-sm @2xl:mt-6 @2xl:px-4 @2xl:py-3.5"
+      className={
+        compact
+          ? "w-full rounded-2xl border bg-white/95 px-3 py-3 text-center shadow-xs @2xl:px-4 @2xl:py-3.5"
+          : "mx-auto mt-5 max-w-md rounded-2xl border bg-white/90 px-3 py-3 shadow-sm backdrop-blur-sm @2xl:mt-6 @2xl:px-4 @2xl:py-3.5"
+      }
       style={{ borderColor: "var(--hscc-card-border)" }}
     >
       <p
@@ -117,6 +126,8 @@ function HeroCountdown({
 
 export function HsccHero({
   config,
+  basePath = "",
+  hasPrimarySurvey = false,
   editMode = false,
   activeElement = null,
   onSelectElement,
@@ -133,6 +144,218 @@ export function HsccHero({
   const venuePrimary = [config.hero.venueName?.trim(), config.hero.venueCity?.trim()]
     .filter(Boolean)
     .join(" - ");
+
+  const regLink = resolveRegistrationLink(config, basePath, hasPrimarySurvey);
+
+  // Full Key Visual Banner Mode: showcases the complete official KV uncropped on desktop & mobile,
+  // paired with a crisp non-overlapping conference info, CTA, and countdown strip directly below.
+  if (config.hero.displayMode === "kv_banner") {
+    const heroAlt = [config.hero.titleLine1, config.hero.titleLine2].filter(Boolean).join(" — ") || "Key Visual Hội nghị";
+    const programHref = config.sections.showOverview ? "#program-overview" : "#schedule";
+
+    return (
+      <section
+        className="relative isolate overflow-hidden border-b"
+        style={{
+          backgroundColor: "var(--hscc-page-bg)",
+          borderColor: "var(--hscc-navbar-border)",
+        }}
+      >
+        {/* Full-bleed KV Showcase Strip with cohesive sky-tinted side framing on wide displays */}
+        <div
+          {...buildEditableProps("hero-image", editOpts)}
+          className="relative w-full"
+          style={{
+            background:
+              "linear-gradient(180deg, color-mix(in srgb, var(--hscc-primary) 72%, #2986d6) 0%, color-mix(in srgb, var(--hscc-navbar-bg) 82%, #ffffff) 78%, var(--hscc-page-bg) 100%)",
+          }}
+        >
+          <div className="mx-auto max-w-6xl @4xl:px-6 @4xl:pt-4 @5xl:px-8">
+            <div
+              className="overflow-hidden bg-[#1e75c4] shadow-[0_14px_40px_rgba(16,48,94,0.16)] @4xl:rounded-2xl @4xl:ring-1 @4xl:ring-white/50"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={heroBgUrl}
+                alt={heroAlt}
+                fetchPriority="high"
+                decoding="async"
+                className="block h-auto w-full"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Clean Conference Summary, Date/Venue, CTA & Live Countdown Card */}
+        <div className="mx-auto max-w-6xl px-3.5 py-5 @2xl:px-6 @2xl:py-7 @5xl:px-8 @5xl:py-8">
+          <div
+            className="rounded-2xl border bg-white/95 p-4 shadow-sm backdrop-blur-xs @2xl:rounded-3xl @2xl:p-6 @5xl:p-7"
+            style={{ borderColor: "var(--hscc-card-border)" }}
+          >
+            <div className="grid grid-cols-1 gap-5 @4xl:grid-cols-[1fr_auto] @4xl:items-center @4xl:gap-8">
+              <div className="min-w-0 text-left">
+                {config.hero.eyebrow || editMode ? (
+                  <p
+                    {...buildEditableProps("hero-eyebrow", editOpts)}
+                    className="hscc-title text-[11px] uppercase tracking-wide @2xl:text-xs"
+                    style={{ color: "var(--hscc-blue)" }}
+                  >
+                    {config.hero.eyebrow || "Thêm dòng tiêu đề phụ..."}
+                  </p>
+                ) : null}
+
+                <h1
+                  {...buildEditableProps("hero-title", editOpts)}
+                  className="hscc-title mt-1.5 text-balance text-lg uppercase leading-snug @2xl:text-2xl @5xl:text-[1.7rem]"
+                  style={{ color: "var(--hscc-crimson)" }}
+                >
+                  <span className="block">{config.hero.titleLine1 || "Hội nghị Khoa học Thường niên"}</span>
+                  {config.hero.titleLine2 ? (
+                    <span className="mt-0.5 block text-[0.88em]" style={{ color: "var(--hscc-primary-dark)" }}>
+                      {config.hero.titleLine2}
+                    </span>
+                  ) : null}
+                </h1>
+
+                {config.hero.description ? (
+                  <p
+                    {...buildEditableProps("hero-description", editOpts)}
+                    className="mt-2.5 max-w-3xl whitespace-pre-line text-sm font-medium leading-6 @2xl:text-[15px]"
+                    style={{ color: "var(--hscc-ink)" }}
+                  >
+                    {config.hero.description}
+                  </p>
+                ) : null}
+
+                {/* Structured Date & Venue Pills */}
+                <div
+                  {...buildEditableProps("hero-meta", editOpts)}
+                  className="mt-4 grid gap-2 text-sm font-semibold @2xl:grid-cols-2 @2xl:gap-3"
+                  style={{ color: "var(--hscc-primary-dark)" }}
+                >
+                  <div
+                    className="flex items-start gap-2.5 rounded-xl border px-3 py-2.5"
+                    style={{
+                      backgroundColor: "var(--hscc-soft-surface)",
+                      borderColor: "var(--hscc-row-border)",
+                    }}
+                  >
+                    <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#ef8b22]" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-black uppercase tracking-wider opacity-75">
+                        Thời gian
+                      </span>
+                      <strong className="block text-sm font-extrabold tabular-nums">
+                        Ngày {dateLabel}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {venuePrimary || config.hero.venueAddress ? (
+                    <div
+                      className="flex items-start gap-2.5 rounded-xl border px-3 py-2.5"
+                      style={{
+                        backgroundColor: "var(--hscc-soft-surface)",
+                        borderColor: "var(--hscc-row-border)",
+                      }}
+                    >
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#ef8b22]" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <span className="block text-[10px] font-black uppercase tracking-wider opacity-75">
+                          Địa điểm
+                        </span>
+                        <strong className="block text-sm font-extrabold leading-snug">
+                          {venuePrimary || config.hero.venueAddress}
+                        </strong>
+                        {venuePrimary && config.hero.venueAddress ? (
+                          <span className="mt-0.5 block text-xs font-medium opacity-85">
+                            {config.hero.venueAddress}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Primary & Secondary Quick Actions */}
+                <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                  {regLink.href ? (
+                    regLink.isExternal ? (
+                      <a
+                        href={regLink.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          if (editMode) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onSelectElement?.("registration-section");
+                          }
+                        }}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95"
+                        style={{ backgroundColor: "var(--hscc-cta)" }}
+                      >
+                        {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
+                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </a>
+                    ) : (
+                      <Link
+                        href={regLink.href}
+                        onClick={(e) => {
+                          if (editMode) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onSelectElement?.("registration-section");
+                          }
+                        }}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95"
+                        style={{ backgroundColor: "var(--hscc-cta)" }}
+                      >
+                        {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
+                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </Link>
+                    )
+                  ) : null}
+
+                  <a
+                    href={programHref}
+                    onClick={(e) => {
+                      if (editMode) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onSelectElement?.("program-header");
+                      }
+                    }}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border bg-white px-5 py-2.5 text-sm font-extrabold uppercase transition hover:opacity-85"
+                    style={{
+                      borderColor: "var(--hscc-primary)",
+                      color: "var(--hscc-primary)",
+                    }}
+                  >
+                    <ListOrdered className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    Chương trình tổng quát
+                  </a>
+                </div>
+              </div>
+
+              {/* Live Countdown Side Box */}
+              {config.hero.showCountdown ? (
+                <div className="w-full @4xl:w-[300px] @4xl:shrink-0">
+                  <HeroCountdown
+                    targetIso={config.hero.countdownTargetIso || `${config.hero.startDate}T08:00:00+07:00`}
+                    compact
+                    editMode={editMode}
+                    activeElement={activeElement}
+                    onSelectElement={onSelectElement}
+                  />
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section

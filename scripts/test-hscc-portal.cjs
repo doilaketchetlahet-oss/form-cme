@@ -360,12 +360,12 @@ function createPortalMockService(initial) {
 
 // ─── 1. Defaults, Theme Presets & Config Sanitization ────────────────────────
 
-test("buildDefaultHsccConfig, all 4 HSCC_THEME_PRESETS, and buildHsccSampleSeed produce clean generic defaults", () => {
+test("buildDefaultHsccConfig, all 5 HSCC_THEME_PRESETS, and buildHsccSampleSeed produce clean generic defaults", () => {
   const { load } = createTsLoader();
   const hscc = load("src/lib/hscc/index.ts");
 
-  assert.equal(hscc.HSCC_THEME_PRESET_LIST.length, 4);
-  const expectedIds = ["botanical-green", "royal-navy", "crimson-gala", "ocean-teal"];
+  assert.equal(hscc.HSCC_THEME_PRESET_LIST.length, 5);
+  const expectedIds = ["botanical-green", "coastal-blue", "royal-navy", "crimson-gala", "ocean-teal"];
   assert.deepEqual(hscc.HSCC_THEME_PRESET_LIST.map((p) => p.id), expectedIds);
 
   // Botanical green matches HSCC's canonical palette
@@ -456,6 +456,14 @@ test("sanitizeHsccConfig strips XSS URLs, guards hex colors, enforces sponsor/by
   assert.equal(clean.colors.accentCrimson, "#aa11bb");
   assert.equal(clean.navbar.proceedingsUrl, "");
   assert.equal(clean.navbar.leftLogoUrl, "");
+  assert.equal(clean.hero.displayMode, "overlay");
+
+  const kvCfg = hscc.sanitizeHsccConfig(
+    { themePreset: "coastal-blue", hero: { displayMode: "kv_banner" } },
+    { name: "Hội nghị TMH 2027" },
+  );
+  assert.equal(kvCfg.themePreset, "coastal-blue");
+  assert.equal(kvCfg.hero.displayMode, "kv_banner");
   assert.equal(clean.hero.endDate, "2026-09-20");
   assert.equal(clean.registration.externalUrl, "");
   assert.equal(clean.sponsors.items.length, hscc.MAX_HSCC_SPONSORS);

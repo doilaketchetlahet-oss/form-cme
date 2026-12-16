@@ -36,6 +36,7 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_PRESETS = new Set<HsccThemePresetId>([
   "botanical-green",
+  "coastal-blue",
   "royal-navy",
   "crimson-gala",
   "ocean-teal",
@@ -415,6 +416,7 @@ export function sanitizeHsccConfig(
       registerLabel: cleanStr(nav.registerLabel, defaults.navbar.registerLabel, 50) || "Đăng ký",
     },
     hero: {
+      displayMode: hero.displayMode === "kv_banner" ? "kv_banner" : "overlay",
       imageUrl: sanitizeHsccImageUrl(hero.imageUrl, defaults.hero.imageUrl),
       eyebrow: cleanStr(hero.eyebrow, defaults.hero.eyebrow, 200),
       titleLine1: cleanStr(hero.titleLine1, defaults.hero.titleLine1, 200),

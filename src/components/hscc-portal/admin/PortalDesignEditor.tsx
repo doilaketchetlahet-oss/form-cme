@@ -1252,6 +1252,42 @@ export function PortalDesignEditor({ initialGroup }: { initialGroup?: string } =
                       </span>
                     ) : null}
                   </div>
+                  <div className="mb-3">
+                    <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                      Kiểu hiển thị Hero
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          { id: "overlay", label: "Ảnh nền + Chữ phủ", desc: "Phù hợp ảnh phong cảnh không chữ" },
+                          { id: "kv_banner", label: "Hiển thị trọn ảnh KV", desc: "Không cắt xén, không đè chữ lên KV" },
+                        ] as const
+                      ).map((mode) => {
+                        const selected = (draft.hero.displayMode ?? "overlay") === mode.id;
+                        return (
+                          <button
+                            key={mode.id}
+                            type="button"
+                            disabled={!canWrite}
+                            onClick={() =>
+                              updateDraft((cur) => ({
+                                ...cur,
+                                hero: { ...cur.hero, displayMode: mode.id },
+                              }))
+                            }
+                            className={`rounded-lg border px-2.5 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                              selected
+                                ? "border-sky-600 bg-sky-50 text-sky-950 ring-1 ring-sky-500/30"
+                                : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                            }`}
+                          >
+                            <span className="block text-xs font-extrabold">{mode.label}</span>
+                            <span className="mt-0.5 block text-[10px] text-slate-500">{mode.desc}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <AssetUploadField
                     label="Tải ảnh nền riêng hoặc nhập URL"
                     hint="Khuyến nghị 1920×1080"
