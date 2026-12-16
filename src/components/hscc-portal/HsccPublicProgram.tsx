@@ -12,6 +12,7 @@ import { HsccOverviewTables, HsccScheduleTabs } from "./HsccScheduleTabs";
 import { HsccSpeakersGrid } from "./HsccSpeakersGrid";
 
 export interface HsccPublicProgramProps {
+  eventId?: string;
   config: HsccSiteConfig;
   speakers: HsccSpeaker[];
   sessionGroups: HsccSessionGroup[];
@@ -22,7 +23,10 @@ export interface HsccPublicProgramProps {
   onSelectElement?: (elementId: HsccEditableElementId) => void;
 }
 
+const TMH2027_EVENT_ID = "ef493d51-f816-41bf-bf7f-748c87286901";
+
 export function HsccPublicProgram({
+  eventId,
   config,
   speakers,
   sessionGroups,
@@ -51,7 +55,12 @@ export function HsccPublicProgram({
         />
       ) : null}
 
-      {showOverview ? <HsccOverviewTables sessions={sessions} /> : null}
+      {showOverview ? (
+        <HsccOverviewTables
+          sessions={sessions}
+          italicSublines={eventId === TMH2027_EVENT_ID}
+        />
+      ) : null}
 
       {showSchedule ? (
         <HsccScheduleTabs

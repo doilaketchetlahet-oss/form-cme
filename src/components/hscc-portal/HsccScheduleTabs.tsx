@@ -28,9 +28,13 @@ import { buildEditableProps, joinPortalPath } from "./edit-utils";
 
 export interface HsccOverviewTablesProps {
   sessions: HsccSession[];
+  italicSublines?: boolean;
 }
 
-export function HsccOverviewTables({ sessions }: HsccOverviewTablesProps) {
+export function HsccOverviewTables({
+  sessions,
+  italicSublines = false,
+}: HsccOverviewTablesProps) {
   const tables: HsccOverviewDateTable[] = useMemo(
     () => groupOverviewByDateAndSlot(sessions),
     [sessions],
@@ -113,6 +117,31 @@ export function HsccOverviewTables({ sessions }: HsccOverviewTablesProps) {
                               </div>
                             ))}
                           </div>
+                        ) : italicSublines ? (
+                          (() => {
+                            const lines = formatOverviewTitle(slot.sessions[0].title).split("\n");
+                            if (lines.length <= 1) {
+                              return (
+                                <p className="whitespace-pre-line break-words font-semibold leading-6">
+                                  {lines[0] ?? ""}
+                                </p>
+                              );
+                            }
+                            return (
+                              <div className="min-w-0">
+                                <p className="break-words font-semibold leading-6">{lines[0]}</p>
+                                {lines.slice(1).map((subline, subIdx) => (
+                                  <p
+                                    key={subIdx}
+                                    className="mt-0.5 break-words text-[13px] font-normal italic leading-5"
+                                    style={{ color: "var(--hscc-ink)" }}
+                                  >
+                                    {subline}
+                                  </p>
+                                ))}
+                              </div>
+                            );
+                          })()
                         ) : (
                           <p className="whitespace-pre-line break-words font-semibold leading-6">
                             {formatOverviewTitle(slot.sessions[0].title)}

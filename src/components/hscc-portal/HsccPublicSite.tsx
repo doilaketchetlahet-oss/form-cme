@@ -86,6 +86,7 @@ export function HsccPublicSite({
         />
 
         <HsccPublicProgram
+          eventId={eventId}
           config={config}
           speakers={speakers}
           sessionGroups={sessionGroups}
