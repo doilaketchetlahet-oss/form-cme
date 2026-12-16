@@ -121,7 +121,7 @@ export function HsccSpeakersGrid({
                       {speaker.name}
                     </h3>
                     <p
-                      className="mt-1 line-clamp-2 text-xs font-semibold leading-snug"
+                      className="mt-1 line-clamp-3 text-xs font-semibold leading-snug"
                       style={{ color: "var(--hscc-muted)" }}
                     >
                       {getSpeakerAffiliation(speaker)}
