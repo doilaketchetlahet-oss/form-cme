@@ -168,3 +168,33 @@ test("date field detection, Vietnamese parsing, masking, leap years, and birth-d
   assert.ok(v.validateDateField("15/08", { required: true, today: fixedToday }));
   assert.equal(v.validateDateField("", { required: false, today: fixedToday }), null);
 });
+
+test("uppercase text field detection and Vietnamese uppercase normalization", () => {
+  const { load } = createTsLoader();
+  const v = load("src/lib/field-validation.ts");
+
+  assert.equal(v.isUppercaseTextFieldQuestion({ type: "text", text: "HỌ TÊN (CHỮ IN HOA)" }), true);
+  assert.equal(v.isUppercaseTextFieldQuestion({ type: "text", text: "Họ và tên (viết hoa)" }), true);
+  assert.equal(v.isUppercaseTextFieldQuestion({ type: "text", text: "Full Name (UPPERCASE)" }), true);
+  assert.equal(v.isUppercaseTextFieldQuestion({ type: "text", text: "EMAIL (CHỮ IN HOA)" }), false);
+  assert.equal(v.isUppercaseTextFieldQuestion({ type: "text", text: "CƠ QUAN CÔNG TÁC" }), false);
+  assert.equal(v.isUppercaseTextFieldQuestion({ type: "choice", text: "HỌ TÊN (CHỮ IN HOA)" }), false);
+
+  assert.equal(v.normalizeUppercaseVietnamese("Pham hai bien"), "PHAM HAI BIEN");
+  assert.equal(v.normalizeUppercaseVietnamese("Phạm Hải Biên"), "PHẠM HẢI BIÊN");
+  assert.equal(v.normalizeUppercaseVietnamese("nguyễn đặng thị ưỡn"), "NGUYỄN ĐẶNG THỊ ƯỠN");
+
+  const normalized = v.applyUppercaseAnswersNormalization(
+    { q1: "Phạm Hải Biên", q2: "bacsi@gmail.com", q3: "Bệnh viện TMH" },
+    [
+      { id: "q1", type: "text", text: "HỌ TÊN (CHỮ IN HOA)" },
+      { id: "q2", type: "text", text: "EMAIL" },
+      { id: "q3", type: "text", text: "CƠ QUAN CÔNG TÁC" },
+    ],
+  );
+  assert.deepEqual(normalized, {
+    q1: "PHẠM HẢI BIÊN",
+    q2: "bacsi@gmail.com",
+    q3: "Bệnh viện TMH",
+  });
+});

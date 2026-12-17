@@ -36,6 +36,49 @@ export function isEmailFieldQuestion(question: ValidatableQuestionLike): boolean
 }
 
 /**
+ * Returns true if a text question explicitly requests uppercase input
+ * (e.g. "HỌ TÊN (CHỮ IN HOA)", "Họ và tên (viết hoa)", "Full Name (UPPERCASE)").
+ */
+export function isUppercaseTextFieldQuestion(question: ValidatableQuestionLike): boolean {
+  if (question.type !== "text") return false;
+  if (isEmailFieldQuestion(question) || isDateFieldQuestion(question)) return false;
+  const slug = slugifyQuestionLabel(question.text);
+  if (!slug) return false;
+  return /(?:^|_)(?:chu_in_hoa|in_hoa|viet_hoa|uppercase|all_caps)(?:_|$)/.test(slug);
+}
+
+/**
+ * Converts Vietnamese text cleanly to uppercase (đ -> Đ, ă -> Ă, ư -> Ư, etc.).
+ */
+export function normalizeUppercaseVietnamese(raw: string): string {
+  return String(raw ?? "").toLocaleUpperCase("vi-VN");
+}
+
+/**
+ * Returns a copy of `answers` where string values for uppercase-designated text
+ * questions are normalized with Vietnamese uppercase casing.
+ */
+export function applyUppercaseAnswersNormalization<T extends Record<string, unknown>>(
+  answers: T,
+  questions: readonly ValidatableQuestionLike[],
+): T {
+  let changed = false;
+  let next: Record<string, unknown> | null = null;
+  for (const q of questions) {
+    if (!q.id || !isUppercaseTextFieldQuestion(q)) continue;
+    const rawVal = answers[q.id];
+    if (typeof rawVal !== "string") continue;
+    const upper = normalizeUppercaseVietnamese(rawVal);
+    if (upper !== rawVal) {
+      if (!next) next = { ...answers };
+      next[q.id] = upper;
+      changed = true;
+    }
+  }
+  return (changed && next ? next : answers) as T;
+}
+
+/**
  * Practical RFC-aligned email validator:
  * - Rejects whitespace, missing/multiple `@`, consecutive dots `..`, leading/trailing dot
  * - Requires at least one `.` in domain and valid domain labels + >= 2-letter TLD

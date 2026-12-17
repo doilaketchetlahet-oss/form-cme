@@ -6,6 +6,7 @@ import {
 } from "@/lib/duplicate-check";
 import { findAttendeeName } from "@/lib/email-template";
 import {
+  applyUppercaseAnswersNormalization,
   isEmailFieldQuestion,
   isValidEmailAddress,
   validateEmailField,
@@ -73,8 +74,8 @@ export async function POST(req: NextRequest, context: RouteContext) {
   }
 
   const body = (await req.json().catch(() => null)) as RegisterBody | null;
-  const answers = body?.answers;
-  if (!answers || typeof answers !== "object" || Array.isArray(answers)) {
+  const rawAnswers = body?.answers;
+  if (!rawAnswers || typeof rawAnswers !== "object" || Array.isArray(rawAnswers)) {
     return NextResponse.json(
       { ok: false, error: "Dữ liệu đăng ký không hợp lệ." },
       { status: 400, headers: NO_STORE },
@@ -149,6 +150,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
   }
 
   const questions = (questionRows ?? []) as QuestionRow[];
+  const answers = applyUppercaseAnswersNormalization(rawAnswers, questions);
 
   // Server-side validation for email fields so malformed emails cannot bypass client checks
   for (const q of questions) {

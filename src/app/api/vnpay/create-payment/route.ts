@@ -18,7 +18,7 @@ import { resolveSafeRequestOrigin } from "@/lib/server/event-origin";
 import { getCanonicalSiteUrl } from "@/lib/site-url";
 import { sendCheckinEmail } from "@/lib/server/checkin-email";
 import { findDuplicateRegistration } from "@/lib/server/duplicate-check";
-import { isValidEmailAddress } from "@/lib/field-validation";
+import { applyUppercaseAnswersNormalization, isValidEmailAddress } from "@/lib/field-validation";
 import type { DuplicateCheckQuestionLike, DuplicateCheckSurveyLike } from "@/lib/duplicate-check";
 
 export const runtime = "nodejs";
@@ -49,7 +49,7 @@ function createStrictServiceClient(): SupabaseClient | null {
 export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as Body | null;
   const surveyId = body?.surveyId?.trim();
-  const answers = body?.answers;
+  const rawAnswers = body?.answers;
   const email = body?.email?.trim().toLowerCase() || null;
   const hall = body?.hall?.trim() || null;
   const requestedEventSlug =
@@ -62,9 +62,10 @@ export async function POST(req: NextRequest) {
       : null;
   const locale = body?.locale === "en" ? "en" : "vn";
 
-  if (!surveyId || !answers || typeof answers !== "object" || Array.isArray(answers)) {
+  if (!surveyId || !rawAnswers || typeof rawAnswers !== "object" || Array.isArray(rawAnswers)) {
     return NextResponse.json({ ok: false, error: "Dữ liệu thanh toán không hợp lệ." }, { status: 400 });
   }
+  let answers = rawAnswers;
   if (email && !isValidEmailAddress(email)) {
     return NextResponse.json(
       { ok: false, error: "Email chưa đúng định dạng (VD: ten@gmail.com)." },
@@ -207,6 +208,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (surveyQuestions.length > 0) {
+      answers = applyUppercaseAnswersNormalization(answers, surveyQuestions);
       const nonEmailDup = await findDuplicateRegistration(supabase, {
         surveyId,
         survey: survey as unknown as DuplicateCheckSurveyLike,

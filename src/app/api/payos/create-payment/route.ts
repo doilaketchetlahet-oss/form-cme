@@ -13,7 +13,7 @@ import { resolveSafeRequestOrigin } from "@/lib/server/event-origin";
 import { getCanonicalSiteUrl } from "@/lib/site-url";
 import { sendCheckinEmail } from "@/lib/server/checkin-email";
 import { findDuplicateRegistration } from "@/lib/server/duplicate-check";
-import { isValidEmailAddress } from "@/lib/field-validation";
+import { applyUppercaseAnswersNormalization, isValidEmailAddress } from "@/lib/field-validation";
 import type { DuplicateCheckQuestionLike, DuplicateCheckSurveyLike } from "@/lib/duplicate-check";
 
 export const runtime = "nodejs";
@@ -41,17 +41,18 @@ function createStrictServiceClient(): SupabaseClient | null {
 export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as Body | null;
   const surveyId = body?.surveyId?.trim();
-  const answers = body?.answers;
+  const rawAnswers = body?.answers;
   const email = body?.email?.trim().toLowerCase() || null;
-  const name = body?.name?.trim() || "";
+  let name = body?.name?.trim() || "";
   const hall = body?.hall?.trim() || null;
   const requestedEventSlug = typeof body?.eventSlug === "string" && SLUG_RE.test(body.eventSlug.trim())
     ? body.eventSlug.trim()
     : null;
 
-  if (!surveyId || !answers || typeof answers !== "object" || Array.isArray(answers)) {
+  if (!surveyId || !rawAnswers || typeof rawAnswers !== "object" || Array.isArray(rawAnswers)) {
     return NextResponse.json({ ok: false, error: "Dữ liệu thanh toán không hợp lệ." }, { status: 400 });
   }
+  let answers = rawAnswers;
   if (email && !isValidEmailAddress(email)) {
     return NextResponse.json(
       { ok: false, error: "Email chưa đúng định dạng (VD: ten@gmail.com)." },
@@ -196,6 +197,15 @@ export async function POST(req: NextRequest) {
     }
 
     if (surveyQuestions.length > 0) {
+      answers = applyUppercaseAnswersNormalization(answers, surveyQuestions);
+      if (name) {
+        const upperNameQ = surveyQuestions.find(
+          (q) => typeof answers[q.id] === "string" && String(answers[q.id]).trim().toLowerCase() === name.toLowerCase(),
+        );
+        if (upperNameQ && typeof answers[upperNameQ.id] === "string") {
+          name = String(answers[upperNameQ.id]).trim();
+        }
+      }
       const nonEmailDup = await findDuplicateRegistration(supabase, {
         surveyId,
         survey: survey as unknown as DuplicateCheckSurveyLike,

@@ -66,6 +66,8 @@ import {
   isBirthDateQuestion,
   isDateFieldQuestion,
   isEmailFieldQuestion,
+  isUppercaseTextFieldQuestion,
+  normalizeUppercaseVietnamese,
   validateDateField,
   validateEmailField,
 } from "@/lib/field-validation";
@@ -391,6 +393,7 @@ export function PublicSurveyView({
   const [error, setError] = useState<string | null>(null);
   const [showValidation, setShowValidation] = useState(false);
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
+  const composingFieldRef = useRef<Record<string, boolean>>({});
   const [addressCompleteMap, setAddressCompleteMap] = useState<Record<string, boolean>>({});
   const [responseId, setResponseId] = useState<string | null>(null);
   const [isDuplicate, setIsDuplicate] = useState(false);
@@ -1001,7 +1004,11 @@ export function PublicSurveyView({
         continue;
       }
       const q = questions.find((x) => x.id === qId);
-      normalized[qId] = q ? normalizeAnswer(val, q.type) : val;
+      const normVal = q ? normalizeAnswer(val, q.type) : val;
+      normalized[qId] =
+        q && isUppercaseTextFieldQuestion(q) && typeof normVal === "string"
+          ? normalizeUppercaseVietnamese(normVal)
+          : normVal;
     }
 
     if (survey.prize_campaign_id) {
@@ -1704,6 +1711,7 @@ export function PublicSurveyView({
             dupStateForQ?.state === "duplicate" &&
             (dupStateForQ.status === "paid" || dupStateForQ.status === "registered");
           const isEmailField = q.type === "text" && isEmailFieldQuestion(q);
+          const isUppercaseField = q.type === "text" && isUppercaseTextFieldQuestion(q);
           const rawTextVal = typeof answers[q.id] === "string" ? (answers[q.id] as string) : "";
           const emailFormatError = isEmailField
             ? validateEmailField(rawTextVal, q.required)
@@ -2570,20 +2578,68 @@ export function PublicSurveyView({
                       type={isEmailField ? "email" : "text"}
                       inputMode={isEmailField ? "email" : undefined}
                       autoComplete={isEmailField ? "email" : undefined}
+                      autoCapitalize={isUppercaseField ? "characters" : undefined}
                       aria-invalid={showInlineEmailError || isInvalid || undefined}
                       value={rawTextVal}
+                      onCompositionStart={() => {
+                        if (isUppercaseField) composingFieldRef.current[q.id] = true;
+                      }}
+                      onCompositionEnd={(e) => {
+                        if (!isUppercaseField) return;
+                        composingFieldRef.current[q.id] = false;
+                        const upper = normalizeUppercaseVietnamese(e.currentTarget.value);
+                        setAnswer(q.id, upper);
+                        if (duplicateCheckMap.has(q.id)) {
+                          scheduleDuplicateCheck(q.id, upper);
+                        }
+                      }}
                       onChange={(e) => {
-                        const nextVal = e.target.value;
+                        const rawNext = e.target.value;
+                        const nativeComposing = Boolean(
+                          (e.nativeEvent as InputEvent | undefined)?.isComposing,
+                        );
+                        const isComposingNow = Boolean(composingFieldRef.current[q.id] || nativeComposing);
+                        let nextVal = rawNext;
+                        if (isUppercaseField && !isComposingNow) {
+                          const inputEl = e.currentTarget;
+                          const selStart = inputEl.selectionStart;
+                          const selEnd = inputEl.selectionEnd;
+                          nextVal = normalizeUppercaseVietnamese(rawNext);
+                          if (
+                            nextVal !== rawNext &&
+                            selStart !== null &&
+                            selEnd !== null &&
+                            selStart < rawNext.length
+                          ) {
+                            requestAnimationFrame(() => {
+                              try {
+                                inputEl.setSelectionRange(selStart, selEnd);
+                              } catch {
+                                /* ignore selection errors on unsupported inputs */
+                              }
+                            });
+                          }
+                        }
                         setAnswer(q.id, nextVal);
                         if (duplicateCheckMap.has(q.id)) {
                           scheduleDuplicateCheck(q.id, nextVal);
                         }
                       }}
                       onBlur={(e) => {
-                        const nextVal = isEmailField ? e.target.value.trim() : e.target.value;
+                        const rawBlurred = e.target.value;
+                        const nextVal = isEmailField
+                          ? rawBlurred.trim()
+                          : isUppercaseField
+                            ? normalizeUppercaseVietnamese(rawBlurred).trim()
+                            : rawBlurred;
                         if (isEmailField) {
                           setTouchedFields((prev) => (prev[q.id] ? prev : { ...prev, [q.id]: true }));
-                          if (nextVal !== e.target.value) {
+                          if (nextVal !== rawBlurred) {
+                            setAnswer(q.id, nextVal);
+                          }
+                        } else if (isUppercaseField) {
+                          composingFieldRef.current[q.id] = false;
+                          if (nextVal !== rawBlurred) {
                             setAnswer(q.id, nextVal);
                           }
                         }
@@ -2597,7 +2653,9 @@ export function PublicSurveyView({
                           ? { ...inputSurfaceStyle, borderColor: "#ef4444" }
                           : inputSurfaceStyle
                       }
-                      className="w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 transition-all sm:px-4 sm:py-3 sm:text-sm"
+                      className={`w-full min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/20 transition-all sm:px-4 sm:py-3 sm:text-sm ${
+                        isUppercaseField ? "uppercase placeholder:normal-case" : ""
+                      }`}
                     />
                     {showInlineEmailError && emailFormatError ? (
                       <p
