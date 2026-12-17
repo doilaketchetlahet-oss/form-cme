@@ -104,6 +104,7 @@ export function HsccRegistrationSection({
     >
       <div className="mx-auto max-w-6xl">
         <div
+          data-hscc-reveal=""
           className="rounded-2xl border bg-white p-5 shadow-sm @2xl:rounded-3xl @2xl:p-8 @4xl:p-10"
           style={{ borderColor: "var(--hscc-card-border)" }}
         >

@@ -58,6 +58,7 @@ export function HsccSpeakersGrid({
       <div className="hscc-hex-accent absolute right-3 top-10 h-64 w-52" aria-hidden="true" />
       <div className="relative mx-auto max-w-6xl">
         <div
+          data-hscc-reveal=""
           className="flex flex-col gap-2 border-b pb-5 @xl:flex-row @xl:items-end @xl:justify-between"
           style={{ borderColor: "var(--hscc-card-border)" }}
         >
@@ -81,7 +82,7 @@ export function HsccSpeakersGrid({
         </div>
 
         {visibleSpeakers.length > 0 ? (
-          <div className="mt-8 grid grid-cols-1 gap-4 @xl:grid-cols-2 @4xl:grid-cols-3 @5xl:grid-cols-4">
+          <div data-hscc-reveal="" data-hscc-reveal-delay="1" className="mt-8 grid grid-cols-1 gap-4 @xl:grid-cols-2 @4xl:grid-cols-3 @5xl:grid-cols-4">
             {visibleSpeakers.map((speaker) => {
               const avatarUrl = sanitizeHsccImageUrl(speaker.avatarUrl, "");
               const roles = rolesMap.get(speaker.id);

@@ -189,6 +189,7 @@ export function HsccHero({
         {/* Clean Conference Summary, Date/Venue, CTA & Live Countdown Card */}
         <div className="mx-auto max-w-6xl px-3.5 py-5 @2xl:px-6 @2xl:py-7 @5xl:px-8 @5xl:py-8">
           <div
+            data-hscc-reveal=""
             className="rounded-2xl border bg-white/95 p-4 shadow-sm backdrop-blur-xs @2xl:rounded-3xl @2xl:p-6 @5xl:p-7"
             style={{ borderColor: "var(--hscc-card-border)" }}
           >

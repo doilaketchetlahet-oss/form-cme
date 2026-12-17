@@ -45,7 +45,7 @@ export function HsccOverviewTables({
   return (
     <section id="program-overview" className="scroll-mt-24 px-4 pt-10 @2xl:px-6 @2xl:pt-16 @5xl:px-8">
       <div className="mx-auto max-w-6xl">
-        <div className="mx-auto max-w-3xl text-center">
+        <div data-hscc-reveal="" className="mx-auto max-w-3xl text-center">
           <h2
             className="hscc-title text-2xl uppercase leading-tight @2xl:text-4xl"
             style={{ color: "var(--hscc-primary-dark)" }}
@@ -55,9 +55,11 @@ export function HsccOverviewTables({
         </div>
 
         <div className="mx-auto mt-6 grid max-w-5xl gap-6">
-          {tables.map((table) => (
+          {tables.map((table, tableIdx) => (
             <section
               key={table.date}
+              data-hscc-reveal=""
+              data-hscc-reveal-delay={tableIdx === 1 ? "1" : tableIdx >= 2 ? "2" : undefined}
               className="overflow-hidden rounded-xl border bg-white"
               style={{ borderColor: "var(--hscc-card-border)" }}
             >
@@ -246,6 +248,7 @@ export function HsccScheduleTabs({
       <div className="mx-auto max-w-6xl">
         <div
           {...buildEditableProps("program-header", editOpts)}
+          data-hscc-reveal=""
           className="flex flex-col gap-2 border-b pb-5 @2xl:flex-row @2xl:items-end @2xl:justify-between"
           style={{ borderColor: "var(--hscc-card-border)" }}
         >
@@ -369,6 +372,8 @@ export function HsccScheduleTabs({
             <div
               id="hscc-program-panel"
               role="tabpanel"
+              data-hscc-reveal=""
+              data-hscc-reveal-delay="1"
               aria-labelledby={`hscc-program-tab-${Math.max(
                 0,
                 visibleTabs.findIndex((tab) => tab.id === activeTab?.id),

@@ -165,7 +165,34 @@
   transform: translateY(0);
 }
 
+/* ─── Subtle One-Time Scroll Reveal (Landing Page Only) ────────────────── */
+.hscc-site-root [data-hscc-reveal][data-hscc-reveal-state="pending"] {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+  will-change: opacity, transform;
+}
+
+.hscc-site-root [data-hscc-reveal][data-hscc-reveal-state="visible"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hscc-site-root [data-hscc-reveal][data-hscc-reveal-delay="1"][data-hscc-reveal-state="visible"] {
+  transition-delay: 70ms;
+}
+
+.hscc-site-root [data-hscc-reveal][data-hscc-reveal-delay="2"][data-hscc-reveal-state="visible"] {
+  transition-delay: 140ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .hscc-site-root [data-hscc-reveal][data-hscc-reveal-state="pending"] {
+    opacity: 1;
+    transform: none;
+  }
   .hscc-site-root *,
   .hscc-site-root *::before,
   .hscc-site-root *::after {

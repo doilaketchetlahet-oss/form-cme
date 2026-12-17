@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import type {
   HsccEditableElementId,
   HsccSession,
@@ -15,6 +16,7 @@ import { HsccPublicProgram } from "./HsccPublicProgram";
 import { HsccRegistrationSection } from "./HsccRegistrationSection";
 import { HsccSiteFooter } from "./HsccSiteFooter";
 import { HsccSponsorsSection } from "./HsccSponsorsSection";
+import { useHsccScrollReveal } from "./useHsccScrollReveal";
 
 export interface HsccPublicSiteProps {
   eventId: string;
@@ -47,10 +49,13 @@ export function HsccPublicSite({
   activeElement = null,
   onSelectElement,
 }: HsccPublicSiteProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useHsccScrollReveal(rootRef, editMode);
   const themeStyle = buildHsccThemeStyle(config);
 
   return (
     <div
+      ref={rootRef}
       data-lp-root="true"
       data-hscc-site="true"
       data-event-id={eventId}

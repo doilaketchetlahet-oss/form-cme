@@ -55,7 +55,7 @@ export function HsccSponsorsSection({
       ) : null}
 
       {bannerUrl ? (
-        <div className="mx-auto max-w-7xl">
+        <div data-hscc-reveal="" className="mx-auto max-w-7xl">
           <img
             className="block h-auto w-full"
             src={bannerUrl}
