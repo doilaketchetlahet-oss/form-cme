@@ -459,11 +459,23 @@ test("sanitizeHsccConfig strips XSS URLs, guards hex colors, enforces sponsor/by
   assert.equal(clean.hero.displayMode, "overlay");
 
   const kvCfg = hscc.sanitizeHsccConfig(
-    { themePreset: "coastal-blue", hero: { displayMode: "kv_banner" } },
+    {
+      themePreset: "coastal-blue",
+      hero: { displayMode: "kv_banner" },
+      watchOnline: {
+        enabled: true,
+        label: "Xem online",
+        url: "javascript:alert(1)",
+        unavailableMessage: "Chương trình chưa diễn ra.",
+      },
+    },
     { name: "Hội nghị TMH 2027" },
   );
   assert.equal(kvCfg.themePreset, "coastal-blue");
   assert.equal(kvCfg.hero.displayMode, "kv_banner");
+  assert.equal(kvCfg.watchOnline?.enabled, true);
+  assert.equal(kvCfg.watchOnline?.url, "");
+  assert.equal(kvCfg.watchOnline?.unavailableMessage, "Chương trình chưa diễn ra.");
   assert.equal(clean.hero.endDate, "2026-09-20");
   assert.equal(clean.registration.externalUrl, "");
   assert.equal(clean.sponsors.items.length, hscc.MAX_HSCC_SPONSORS);

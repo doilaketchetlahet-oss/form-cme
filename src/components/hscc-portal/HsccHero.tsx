@@ -11,6 +11,7 @@ import {
   type HsccSiteConfig,
 } from "@/lib/hscc";
 import { buildEditableProps, resolveRegistrationLink } from "./edit-utils";
+import { HsccWatchOnlineButton } from "./HsccWatchOnlineButton";
 
 export interface HsccHeroProps {
   config: HsccSiteConfig;
@@ -317,6 +318,14 @@ export function HsccHero({
                       </Link>
                     )
                   ) : null}
+
+                  <HsccWatchOnlineButton
+                    config={config}
+                    basePath={basePath}
+                    hasPrimarySurvey={hasPrimarySurvey}
+                    variant="hero"
+                    editMode={editMode}
+                  />
 
                   <a
                     href={programHref}

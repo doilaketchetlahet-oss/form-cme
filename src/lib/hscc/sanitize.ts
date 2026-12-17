@@ -20,6 +20,7 @@ import type {
   HsccSponsorItem,
   HsccThemeColors,
   HsccThemePresetId,
+  HsccWatchOnlineConfig,
 } from "./types";
 
 export const MAX_HSCC_CONFIG_BYTES = 256 * 1024;
@@ -375,6 +376,21 @@ export function sanitizeHsccConfig(
   const footer = isRecord(raw.footer) ? raw.footer : {};
   const seo = isRecord(raw.seo) ? raw.seo : {};
   const stats = isRecord(raw.stats) ? raw.stats : {};
+  const rawWatchOnline = isRecord(raw.watchOnline) ? raw.watchOnline : null;
+  const watchOnline: HsccWatchOnlineConfig | undefined = rawWatchOnline
+    ? {
+        enabled: cleanBool(rawWatchOnline.enabled, false),
+        label: cleanStr(rawWatchOnline.label, "Xem online", 40) || "Xem online",
+        url: sanitizeHsccUrl(rawWatchOnline.url),
+        unavailableMessage:
+          cleanMultiline(
+            rawWatchOnline.unavailableMessage,
+            "Chương trình chưa diễn ra. Kênh xem trực tuyến sẽ được mở khi hội nghị bắt đầu.",
+            300,
+          )
+          || "Chương trình chưa diễn ra. Kênh xem trực tuyến sẽ được mở khi hội nghị bắt đầu.",
+      }
+    : undefined;
 
   const startDate =
     typeof hero.startDate === "string" && ISO_DATE_RE.test(hero.startDate.trim())
@@ -473,6 +489,7 @@ export function sanitizeHsccConfig(
     stats: {
       totalPosters,
     },
+    ...(watchOnline ? { watchOnline } : {}),
   };
 }
 

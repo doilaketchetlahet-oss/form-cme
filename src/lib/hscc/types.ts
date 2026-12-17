@@ -156,6 +156,13 @@ export interface HsccRegisterCardConfig {
   customBadges: HsccRegisterCardBadge[];
 }
 
+export interface HsccWatchOnlineConfig {
+  enabled: boolean;
+  label: string;
+  url: string;
+  unavailableMessage: string;
+}
+
 export interface HsccSiteConfig {
   version: 1;
   themePreset: HsccThemePresetId;
@@ -225,6 +232,7 @@ export interface HsccSiteConfig {
   stats: {
     totalPosters: number;
   };
+  watchOnline?: HsccWatchOnlineConfig;
 }
 
 export interface HsccSeedInput {

@@ -15,6 +15,7 @@ import {
 } from "@/lib/payment-pricing";
 import { PublicSurveyView } from "@/components/survey/PublicSurveyView";
 import { buildEditableProps, joinPortalPath, resolveRegistrationLink } from "./edit-utils";
+import { HsccWatchOnlineButton } from "./HsccWatchOnlineButton";
 
 export interface HsccRegistrationSectionProps {
   config: HsccSiteConfig;
@@ -288,50 +289,59 @@ export function HsccRegistrationSection({
 
             {!isInlineEmbedded ? (
               <div className="flex flex-col gap-2.5 @2xl:items-start @4xl:items-end">
-                {ctaHref ? (
-                  regLink.isExternal ? (
-                    <a
-                      href={ctaHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => {
-                        if (editMode) {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          onSelectElement?.("registration-section");
-                        }
-                      }}
-                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:w-auto @2xl:px-7"
-                      style={{ backgroundColor: "var(--hscc-cta)" }}
-                    >
-                      {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
-                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    </a>
+                <div className="flex w-full flex-col gap-2.5 @2xl:w-auto @2xl:flex-row @2xl:flex-wrap @2xl:items-center @4xl:justify-end">
+                  {ctaHref ? (
+                    regLink.isExternal ? (
+                      <a
+                        href={ctaHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          if (editMode) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onSelectElement?.("registration-section");
+                          }
+                        }}
+                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:w-auto @2xl:px-7"
+                        style={{ backgroundColor: "var(--hscc-cta)" }}
+                      >
+                        {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
+                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </a>
+                    ) : (
+                      <Link
+                        href={ctaHref}
+                        onClick={(e) => {
+                          if (editMode) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onSelectElement?.("registration-section");
+                          }
+                        }}
+                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:w-auto @2xl:px-7"
+                        style={{ backgroundColor: "var(--hscc-cta)" }}
+                      >
+                        {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
+                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </Link>
+                    )
                   ) : (
-                    <Link
-                      href={ctaHref}
-                      onClick={(e) => {
-                        if (editMode) {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          onSelectElement?.("registration-section");
-                        }
-                      }}
-                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:w-auto @2xl:px-7"
+                    <span
+                      className="inline-flex h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white opacity-60 @2xl:w-auto @2xl:px-7"
                       style={{ backgroundColor: "var(--hscc-cta)" }}
                     >
                       {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
-                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    </Link>
-                  )
-                ) : (
-                  <span
-                    className="inline-flex h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white opacity-60 @2xl:w-auto @2xl:px-7"
-                    style={{ backgroundColor: "var(--hscc-cta)" }}
-                  >
-                    {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
-                  </span>
-                )}
+                    </span>
+                  )}
+                  <HsccWatchOnlineButton
+                    config={config}
+                    basePath={basePath}
+                    hasPrimarySurvey={Boolean(primarySurvey)}
+                    variant="section"
+                    editMode={editMode}
+                  />
+                </div>
                 {paymentConfig && (isBankTransfer || showEarlyBirdPill) ? (
                   <p
                     className="text-xs font-semibold @4xl:text-right"

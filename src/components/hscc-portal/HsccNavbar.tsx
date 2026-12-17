@@ -9,6 +9,7 @@ import {
   normalizeBasePath,
   resolveRegistrationLink,
 } from "./edit-utils";
+import { HsccWatchOnlineButton } from "./HsccWatchOnlineButton";
 
 export interface HsccNavbarProps {
   config: HsccSiteConfig;
@@ -41,6 +42,7 @@ export function HsccNavbar({
   const isProceedingsExternal = Boolean(proceedingsHref && /^https?:\/\//i.test(proceedingsHref));
 
   const reg = resolveRegistrationLink(config, basePath, hasPrimarySurvey);
+  const hasWatchOnline = Boolean(config.watchOnline?.enabled);
   const editOpts = { editMode, activeElement, onSelectElement };
 
   const handleNavClick = (event: React.MouseEvent, elementId: HsccEditableElementId) => {
@@ -122,7 +124,9 @@ export function HsccNavbar({
             className="flex items-center gap-1.5 @2xl:gap-2"
           >
             <a
-              className="whitespace-nowrap rounded-full bg-white/75 px-2.5 py-1.5 transition hover:bg-white focus:outline-none focus-visible:ring-2 @2xl:px-3.5 @2xl:py-2 @5xl:px-4"
+              className={`${
+                hasWatchOnline ? "hidden @xl:inline-flex" : "inline-flex"
+              } whitespace-nowrap rounded-full bg-white/75 px-2.5 py-1.5 transition hover:bg-white focus:outline-none focus-visible:ring-2 @2xl:px-3.5 @2xl:py-2 @5xl:px-4`}
               style={{ color: "var(--hscc-primary-dark)" }}
               href={scheduleHref}
               onClick={(e) => handleNavClick(e, "navbar-links")}
@@ -215,6 +219,16 @@ export function HsccNavbar({
               </span>
             )}
           </div>
+
+          <HsccWatchOnlineButton
+            config={config}
+            basePath={basePath}
+            hasPrimarySurvey={hasPrimarySurvey}
+            onSubpage={onSubpage}
+            variant="navbar"
+            editMode={editMode}
+            onActionClick={() => setMobileMenuOpen(false)}
+          />
         </nav>
 
         {/* Right: Partner Logo + Mobile Menu Toggle */}
@@ -316,6 +330,15 @@ export function HsccNavbar({
                 {config.navbar.registerLabel || "Đăng ký"}
               </a>
             ) : null}
+            <HsccWatchOnlineButton
+              config={config}
+              basePath={basePath}
+              hasPrimarySurvey={hasPrimarySurvey}
+              onSubpage={onSubpage}
+              variant="mobile-menu"
+              editMode={editMode}
+              onActionClick={() => setMobileMenuOpen(false)}
+            />
           </div>
         </div>
       ) : null}
