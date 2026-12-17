@@ -58,7 +58,7 @@ export function HsccWatchOnlineButton({
 
   const buttonClasses =
     variant === "navbar"
-      ? "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-white shadow-sm transition hover:brightness-110 focus:outline-none focus-visible:ring-2 @2xl:px-3.5 @2xl:py-2 @5xl:px-4"
+      ? "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 font-black uppercase text-white shadow-sm transition hover:brightness-110 focus:outline-none focus-visible:ring-2 @2xl:px-3.5 @2xl:py-2 @5xl:px-4"
       : variant === "mobile-menu"
         ? "inline-flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-black uppercase text-white transition hover:brightness-110"
         : variant === "section"
