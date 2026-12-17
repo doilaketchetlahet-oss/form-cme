@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Clock3, MapPin, UsersRound } from "lucide-react";
+import { CalendarDays, Clock3, FileText, MapPin, UsersRound } from "lucide-react";
 import Link from "next/link";
 import {
   Fragment,
@@ -18,13 +18,16 @@ import {
   getSpeakerAffiliation,
   groupOverviewByDateAndSlot,
   normalizeSearchText,
+  parsePdfReportUrl,
   type HsccEditableElementId,
   type HsccOverviewDateTable,
   type HsccSession,
   type HsccSessionGroup,
   type HsccSpeaker,
+  type HsccThemeColors,
 } from "@/lib/hscc";
 import { buildEditableProps, joinPortalPath } from "./edit-utils";
+import { HsccPdfViewerModal } from "./HsccPdfViewerModal";
 
 export interface HsccOverviewTablesProps {
   sessions: HsccSession[];
@@ -211,6 +214,12 @@ export function HsccScheduleTabs({
     [activeDate, tabs],
   );
   const [selectedTabId, setSelectedTabId] = useState("");
+  const [activeReport, setActiveReport] = useState<{
+    title: string;
+    subtitle?: string;
+    url: string;
+    colors?: Partial<HsccThemeColors>;
+  } | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const activeTab = visibleTabs.find((tab) => tab.id === selectedTabId) ?? visibleTabs[0];
 
@@ -471,6 +480,10 @@ export function HsccScheduleTabs({
                           isPosterProgram
                           && session.posterSession !== null
                           && session.posterSession !== previousPosterSession;
+                        const reportPdf = session.reportPdfUrl
+                          ? parsePdfReportUrl(session.reportPdfUrl)
+                          : null;
+                        const reportPdfLabel = session.reportPdfLabel?.trim() || "Xem bài báo cáo";
 
                         if (isInlineChairRow(session)) {
                           return (
@@ -563,6 +576,68 @@ export function HsccScheduleTabs({
                                     {affiliation ? ` - ${affiliation}` : ""}
                                   </p>
                                 ) : null}
+                                {reportPdf ? (
+                                  <div className="mt-2.5">
+                                    <button
+                                      type="button"
+                                      data-session-report-btn={session.id}
+                                      onClick={(e) => {
+                                        if (editMode) {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                          return;
+                                        }
+                                        const siteRoot = e.currentTarget.closest<HTMLElement>(
+                                          "[data-hscc-site='true']",
+                                        );
+                                        const computed = siteRoot ? getComputedStyle(siteRoot) : null;
+                                        const resolvedColors: Partial<HsccThemeColors> | undefined =
+                                          computed
+                                            ? {
+                                                pageBg:
+                                                  computed.getPropertyValue("--hscc-page-bg").trim()
+                                                  || undefined,
+                                                primary:
+                                                  computed.getPropertyValue("--hscc-primary").trim()
+                                                  || undefined,
+                                                primaryDark:
+                                                  computed
+                                                    .getPropertyValue("--hscc-primary-dark")
+                                                    .trim() || undefined,
+                                                cardBorder:
+                                                  computed
+                                                    .getPropertyValue("--hscc-card-border")
+                                                    .trim() || undefined,
+                                                overviewCellBg:
+                                                  computed
+                                                    .getPropertyValue("--hscc-overview-cell")
+                                                    .trim() || undefined,
+                                                ctaBg:
+                                                  computed.getPropertyValue("--hscc-cta").trim()
+                                                  || undefined,
+                                              }
+                                            : undefined;
+                                        setActiveReport({
+                                          title: session.title,
+                                          subtitle: speaker
+                                            ? `${speaker.name}${affiliation ? ` - ${affiliation}` : ""}`
+                                            : undefined,
+                                          url: reportPdf.rawUrl,
+                                          colors: resolvedColors,
+                                        });
+                                      }}
+                                      className="inline-flex min-h-[36px] max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-left text-xs font-extrabold transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2"
+                                      style={{
+                                        backgroundColor: "var(--hscc-soft-surface)",
+                                        borderColor: "var(--hscc-card-border)",
+                                        color: "var(--hscc-primary)",
+                                      }}
+                                    >
+                                      <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                      <span className="truncate">{reportPdfLabel}</span>
+                                    </button>
+                                  </div>
+                                ) : null}
                               </div>
                             </li>
                           </Fragment>
@@ -593,6 +668,15 @@ export function HsccScheduleTabs({
           </div>
         )}
       </div>
+
+      <HsccPdfViewerModal
+        open={Boolean(activeReport)}
+        title={activeReport?.title ?? ""}
+        subtitle={activeReport?.subtitle}
+        url={activeReport?.url ?? ""}
+        colors={activeReport?.colors}
+        onClose={() => setActiveReport(null)}
+      />
     </section>
   );
 }

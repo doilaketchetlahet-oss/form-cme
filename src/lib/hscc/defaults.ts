@@ -253,6 +253,8 @@ export function buildDefaultHsccConfig(seed: HsccSeedInput): HsccSiteConfig {
       showSpeakers: true,
       showRegistration: true,
       showSponsors: true,
+      showVideos: true,
+      showNews: true,
     },
     registration: {
       mode: "embedded_form",
@@ -287,6 +289,16 @@ export function buildDefaultHsccConfig(seed: HsccSeedInput): HsccSiteConfig {
     },
     stats: {
       totalPosters: 12,
+    },
+    videos: {
+      heading: "Video & Clip Hội nghị",
+      subtitle: "",
+      items: [],
+    },
+    news: {
+      heading: "Thông tin & Tin tức",
+      subtitle: "",
+      items: [],
     },
   };
 }

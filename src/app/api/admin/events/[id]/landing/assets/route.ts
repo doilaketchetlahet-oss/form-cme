@@ -9,7 +9,19 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const ALLOWED_IMAGE_MIME = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]);
-const ALLOWED_SLOTS = new Set(["hero", "avatar", "logo", "gallery", "og", "favicon", "section", "brochure"]);
+const ALLOWED_SLOTS = new Set([
+  "hero",
+  "avatar",
+  "logo",
+  "gallery",
+  "og",
+  "favicon",
+  "section",
+  "brochure",
+  "report_pdf",
+  "document",
+]);
+const PDF_ONLY_SLOTS = new Set(["brochure", "report_pdf", "document"]);
 
 const PRIMARY_BUCKET = "event-landing-assets";
 const FALLBACK_BUCKET = "survey-uploads";
@@ -49,7 +61,7 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const contentLength = Number(request.headers.get("content-length") || "0");
-  if (Number.isFinite(contentLength) && contentLength > MAX_PDF_BYTES + 32_768) {
+  if (Number.isFinite(contentLength) && contentLength > MAX_PDF_BYTES + 65_536) {
     return NextResponse.json({ ok: false, error: "Tệp vượt quá dung lượng cho phép (tối đa 10 MB)." }, { status: 413 });
   }
 
@@ -83,9 +95,10 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const mime = (file.type || "").toLowerCase();
-  const isPdf = mime === "application/pdf" || slot === "brochure";
+  const fileNameLower = (file.name || "").toLowerCase();
+  const isPdf = mime === "application/pdf" || PDF_ONLY_SLOTS.has(slot);
 
-  if (mime === "image/svg+xml" || file.name.toLowerCase().endsWith(".svg")) {
+  if (mime === "image/svg+xml" || fileNameLower.endsWith(".svg")) {
     return NextResponse.json(
       { ok: false, error: "Không hỗ trợ tải SVG trực tiếp vì lý do bảo mật. Hãy dùng PNG hoặc WebP." },
       { status: 400 },
@@ -100,10 +113,13 @@ export async function POST(request: Request, context: RouteContext) {
   let height: number | undefined;
 
   if (isPdf) {
-    if (mime !== "application/pdf") {
+    const allowedPdfMime =
+      mime === "application/pdf"
+      || ((mime === "" || mime === "application/octet-stream") && fileNameLower.endsWith(".pdf"));
+    if (!allowedPdfMime) {
       return NextResponse.json({ ok: false, error: "Tài liệu đính kèm phải có định dạng PDF." }, { status: 400 });
     }
-    if (file.size > MAX_PDF_BYTES) {
+    if (file.size > MAX_PDF_BYTES || rawBuffer.length > MAX_PDF_BYTES) {
       return NextResponse.json({ ok: false, error: "Tệp PDF tối đa 10 MB." }, { status: 413 });
     }
     // Validate %PDF- magic header
@@ -147,6 +163,13 @@ export async function POST(request: Request, context: RouteContext) {
     }
   }
 
+  const safeFilename =
+    (file.name || "")
+      .trim()
+      .replace(/[\u0000-\u001F\u007F/\\]/g, "_")
+      .slice(0, 160)
+    || `upload.${outExt}`;
+
   const objectPath = isPdf
     ? `events/${eventId}/docs/${randomUUID()}.${outExt}`
     : `events/${eventId}/${slot}/${randomUUID()}.${outExt}`;
@@ -172,6 +195,8 @@ export async function POST(request: Request, context: RouteContext) {
         return NextResponse.json({
           ok: true,
           url: publicUrl,
+          filename: safeFilename,
+          mimeType: outContentType,
           bucket,
           path: fallbackPath,
           size: outBuffer.length,
@@ -190,6 +215,8 @@ export async function POST(request: Request, context: RouteContext) {
   return NextResponse.json({
     ok: true,
     url: publicUrl,
+    filename: safeFilename,
+    mimeType: outContentType,
     bucket,
     path: objectPath,
     size: outBuffer.length,

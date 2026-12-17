@@ -60,6 +60,26 @@ export interface HsccSponsorItem {
   websiteUrl?: string;
 }
 
+export interface HsccVideoItem {
+  id: string;
+  title: string;
+  description?: string;
+  youtubeUrl: string;
+}
+
+export interface HsccNewsItem {
+  id: string;
+  title: string;
+  summary: string;
+  content: string;
+  category?: string;
+  publishedAt: string;
+  coverImageUrl?: string;
+  attachmentUrl?: string;
+  attachmentLabel?: string;
+  pinned?: boolean;
+}
+
 export type HsccRegisterCardLayout =
   | "classic"
   | "banner_top"
@@ -200,6 +220,8 @@ export interface HsccSiteConfig {
     showSpeakers: boolean;
     showRegistration: boolean;
     showSponsors: boolean;
+    showVideos?: boolean;
+    showNews?: boolean;
   };
   registration: {
     mode: "embedded_form" | "external_url";
@@ -231,6 +253,16 @@ export interface HsccSiteConfig {
   };
   stats: {
     totalPosters: number;
+  };
+  videos?: {
+    heading: string;
+    subtitle?: string;
+    items: HsccVideoItem[];
+  };
+  news?: {
+    heading: string;
+    subtitle?: string;
+    items: HsccNewsItem[];
   };
   watchOnline?: HsccWatchOnlineConfig;
 }
@@ -285,6 +317,8 @@ export interface HsccSession {
   speakerId: string | null;
   groupId: string | null;
   posterSession: 1 | 2 | null;
+  reportPdfUrl?: string;
+  reportPdfLabel?: string;
   sortOrder: number;
   createdAt?: string;
   updatedAt?: string;

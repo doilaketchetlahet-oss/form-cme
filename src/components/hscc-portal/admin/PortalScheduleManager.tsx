@@ -2,8 +2,12 @@
 
 import {
   AlertCircle,
+  AlertTriangle,
   CalendarClock,
+  CheckCircle2,
   Edit3,
+  ExternalLink,
+  FileText,
   Info,
   Loader2,
   Plus,
@@ -11,10 +15,12 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
+import { parsePdfReportUrl } from "@/lib/hscc/media";
 import {
   DEFAULT_HALL_PRESETS,
   formatVietnamDate,
@@ -31,8 +37,10 @@ import type {
 } from "@/lib/hscc/types";
 import { useConfirm } from "@/lib/ui/confirm";
 import { HsccCombobox, type ComboboxOption } from "./HsccCombobox";
-import { portalFetchJson } from "./portal-api";
+import { portalFetchJson, uploadPortalAsset } from "./portal-api";
 import { useEventPortal } from "./PortalContext";
+
+const MAX_REPORT_PDF_BYTES = 10 * 1024 * 1024;
 
 function containsPoster(text: string): boolean {
   return normalizeSearchText(text).includes("poster");
@@ -485,7 +493,21 @@ export function PortalScheduleManager() {
                       )}
                     </td>
                     <td className="min-w-[320px] px-5 py-4 font-semibold text-slate-950">
-                      {session.title}
+                      <div className="flex flex-wrap items-start gap-2">
+                        <span className="min-w-0 flex-1">{session.title}</span>
+                        {session.reportPdfUrl?.trim() ? (
+                          <span
+                            title={
+                              session.reportPdfLabel?.trim() ||
+                              "Có bài báo cáo PDF đính kèm"
+                            }
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-extrabold text-sky-700"
+                          >
+                            <FileText className="h-3 w-3" aria-hidden="true" />
+                            PDF
+                          </span>
+                        ) : null}
+                      </div>
                     </td>
                     <td className="min-w-[250px] px-5 py-4">
                       {speaker ? (
@@ -633,6 +655,10 @@ function ScheduleModal({
   const [posterSession, setPosterSession] = useState<"" | "1" | "2">(
     session?.posterSession === 1 ? "1" : session?.posterSession === 2 ? "2" : "",
   );
+  const [reportPdfUrl, setReportPdfUrl] = useState(session?.reportPdfUrl ?? "");
+  const [reportPdfLabel, setReportPdfLabel] = useState(session?.reportPdfLabel ?? "");
+  const [uploadingPdf, setUploadingPdf] = useState(false);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
   const [sortOrder, setSortOrder] = useState(String(session?.sortOrder ?? defaultSortOrder));
 
   const [submitting, setSubmitting] = useState(false);
@@ -642,8 +668,15 @@ function ScheduleModal({
     hallName?: string;
     title?: string;
     speaker?: string;
+    reportPdfUrl?: string;
   }>({});
   const [formError, setFormError] = useState<string | null>(null);
+
+  const isOverviewHall = hallName.trim() === OVERVIEW_HALL_NAME;
+  const parsedPdfReport = useMemo(
+    () => (reportPdfUrl.trim() ? parsePdfReportUrl(reportPdfUrl) : null),
+    [reportPdfUrl],
+  );
 
   const selectedGroup = useMemo(() => {
     const trimmed = groupValue.trim();
@@ -700,7 +733,7 @@ function ScheduleModal({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || submitting) return;
+      if (event.key !== "Escape" || submitting || uploadingPdf) return;
       const active = document.activeElement;
       if (active?.getAttribute("role") === "combobox" && active.getAttribute("aria-expanded") === "true") {
         return;
@@ -709,7 +742,42 @@ function ScheduleModal({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, submitting]);
+  }, [onClose, submitting, uploadingPdf]);
+
+  const handlePdfFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || submitting || uploadingPdf) return;
+
+    const isPdfFile =
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdfFile) {
+      toast.error("Chỉ hỗ trợ tệp định dạng PDF (.pdf).");
+      return;
+    }
+    if (file.size > MAX_REPORT_PDF_BYTES) {
+      toast.error(
+        "Tệp PDF vượt quá 10MB. Vui lòng tải lên Google Drive và dán link chia sẻ.",
+      );
+      return;
+    }
+
+    setUploadingPdf(true);
+    try {
+      const uploadedUrl = await uploadPortalAsset(eventId, file, "report_pdf");
+      setReportPdfUrl(uploadedUrl);
+      if (errors.reportPdfUrl) {
+        setErrors((prev) => ({ ...prev, reportPdfUrl: undefined }));
+      }
+      toast.success("Đã tải tệp PDF báo cáo lên thành công.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Tải tệp PDF lên thất bại.",
+      );
+    } finally {
+      setUploadingPdf(false);
+    }
+  };
 
   const handleGroupChange = (nextVal: string) => {
     setGroupValue(nextVal);
@@ -734,6 +802,7 @@ function ScheduleModal({
       hallName?: string;
       title?: string;
       speaker?: string;
+      reportPdfUrl?: string;
     } = {};
 
     if (!sessionDate.trim()) nextErrors.sessionDate = "Vui lòng chọn ngày.";
@@ -742,6 +811,10 @@ function ScheduleModal({
     if (!title.trim()) nextErrors.title = "Vui lòng nhập chủ đề báo cáo / hoạt động.";
     if (!noSpeaker && !speakerValue.trim()) {
       nextErrors.speaker = "Vui lòng chọn hoặc nhập báo cáo viên (hoặc chọn không có báo cáo viên).";
+    }
+    if (!isOverviewHall && reportPdfUrl.trim() && !parsePdfReportUrl(reportPdfUrl)) {
+      nextErrors.reportPdfUrl =
+        "Link bài báo cáo chưa hợp lệ. Hãy dán link Google Drive hoặc đường dẫn https://... hợp lệ.";
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -767,6 +840,8 @@ function ScheduleModal({
         showPosterSelector && (posterSession === "1" || posterSession === "2")
           ? Number(posterSession)
           : null,
+      reportPdfUrl: isOverviewHall ? "" : reportPdfUrl.trim(),
+      reportPdfLabel: isOverviewHall ? "" : reportPdfLabel.trim(),
       sort_order: Number.isFinite(parsedOrder) ? Math.round(parsedOrder) : 0,
     };
 
@@ -810,7 +885,7 @@ function ScheduleModal({
       className="fixed inset-0 z-50 grid place-items-center bg-slate-950/55 px-4 py-6"
       role="presentation"
       onMouseDown={() => {
-        if (!submitting) onClose();
+        if (!submitting && !uploadingPdf) onClose();
       }}
     >
       <div
@@ -832,7 +907,7 @@ function ScheduleModal({
           <button
             type="button"
             aria-label="Đóng"
-            disabled={submitting}
+            disabled={submitting || uploadingPdf}
             className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 disabled:opacity-50"
             onClick={onClose}
           >
@@ -1002,10 +1077,137 @@ function ScheduleModal({
             </Field>
           ) : null}
 
+          {!isOverviewHall ? (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/75 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-sky-700" aria-hidden="true" />
+                  <span className="text-sm font-bold text-slate-900">
+                    Bài báo cáo PDF (Tùy chọn)
+                  </span>
+                </div>
+                {reportPdfUrl.trim() ? (
+                  parsedPdfReport?.kind === "gdrive" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Google Drive (tự động xem trước)
+                    </span>
+                  ) : parsedPdfReport?.kind === "direct_pdf" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-800">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      File PDF trực tiếp
+                    </span>
+                  ) : parsedPdfReport?.kind === "external" ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                      Liên kết tài liệu hợp lệ
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                      <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                      Link chưa hợp lệ
+                    </span>
+                  )
+                ) : null}
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <input
+                  type="text"
+                  value={reportPdfUrl}
+                  disabled={submitting || uploadingPdf}
+                  onChange={(event) => {
+                    setReportPdfUrl(event.target.value);
+                    if (errors.reportPdfUrl) {
+                      setErrors((prev) => ({ ...prev, reportPdfUrl: undefined }));
+                    }
+                  }}
+                  placeholder="Dán link Google Drive hoặc link PDF trực tiếp..."
+                  className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-700 focus:ring-2 focus:ring-blue-700/20 disabled:opacity-60"
+                />
+                <input
+                  ref={pdfInputRef}
+                  type="file"
+                  accept="application/pdf"
+                  className="hidden"
+                  onChange={(e) => void handlePdfFileChange(e)}
+                />
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={submitting || uploadingPdf}
+                    onClick={() => pdfInputRef.current?.click()}
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-sky-300 bg-white px-3 text-xs font-bold text-sky-800 transition hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {uploadingPdf ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>{uploadingPdf ? "Đang tải..." : "Tải file PDF (≤ 10MB)"}</span>
+                  </button>
+                  {parsedPdfReport ? (
+                    <a
+                      href={parsedPdfReport.openUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Mở thử tài liệu"
+                      aria-label="Mở thử tài liệu"
+                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800"
+                    >
+                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                    </a>
+                  ) : null}
+                  {reportPdfUrl.trim() ? (
+                    <button
+                      type="button"
+                      disabled={submitting || uploadingPdf}
+                      onClick={() => {
+                        setReportPdfUrl("");
+                        if (errors.reportPdfUrl) {
+                          setErrors((prev) => ({ ...prev, reportPdfUrl: undefined }));
+                        }
+                      }}
+                      title="Xóa đường dẫn PDF"
+                      aria-label="Xóa đường dẫn PDF"
+                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {errors.reportPdfUrl ? (
+                <p className="text-xs font-semibold text-rose-700">{errors.reportPdfUrl}</p>
+              ) : null}
+
+              <p className="text-xs leading-relaxed text-slate-600">
+                Khuyên dùng link Google Drive (chế độ Bất kỳ ai có liên kết đều xem được) cho file
+                nặng &gt; 10MB; hoặc tải trực tiếp PDF ≤ 10MB lên web.
+              </p>
+
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-bold text-slate-700">
+                  Nhãn nút xem báo cáo (tùy chọn)
+                </span>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={reportPdfLabel}
+                  disabled={submitting || uploadingPdf}
+                  onChange={(event) => setReportPdfLabel(event.target.value)}
+                  placeholder="Xem bài báo cáo"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-700 focus:ring-2 focus:ring-blue-700/20 disabled:opacity-60"
+                />
+              </label>
+            </div>
+          ) : null}
+
           <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:justify-end">
             <button
               type="button"
-              disabled={submitting}
+              disabled={submitting || uploadingPdf}
               className="inline-flex h-11 items-center justify-center rounded-lg border border-slate-200 px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
               onClick={onClose}
             >
@@ -1014,7 +1216,7 @@ function ScheduleModal({
             <button
               type="submit"
               className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-blue-800 px-5 text-sm font-black text-white transition hover:bg-blue-900 disabled:cursor-not-allowed disabled:opacity-70"
-              disabled={submitting}
+              disabled={submitting || uploadingPdf}
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
               Lưu

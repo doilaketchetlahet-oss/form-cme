@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
+import { sanitizeHsccUrl } from "@/lib/hscc";
 import { authorizeEventPortalApi } from "@/lib/server/admin-api";
 import {
   ensureUniqueSpeakerSlug,
@@ -18,7 +19,7 @@ export const runtime = "nodejs";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SESSION_SELECT =
-  "id, event_id, title, time, session_date, hall_name, speaker_id, group_id, poster_session, sort_order, created_at, updated_at";
+  "id, event_id, title, time, session_date, hall_name, speaker_id, group_id, poster_session, report_pdf_url, report_pdf_label, sort_order, created_at, updated_at";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -71,9 +72,23 @@ type SessionBody = {
   newGroupName?: string | null;
   posterSession?: 1 | 2 | null;
   poster_session?: 1 | 2 | null;
+  reportPdfUrl?: string | null;
+  report_pdf_url?: string | null;
+  reportPdfLabel?: string | null;
+  report_pdf_label?: string | null;
   sortOrder?: number;
   sort_order?: number;
 };
+
+function sanitizeReportPdfUrl(raw: unknown): string {
+  const safe = sanitizeHsccUrl(raw);
+  if (!safe || safe.startsWith("#") || /^(?:mailto:|tel:)/i.test(safe)) return "";
+  return safe;
+}
+
+function sanitizeReportPdfLabel(raw: unknown): string {
+  return typeof raw === "string" ? raw.trim().slice(0, 80) : "";
+}
 
 function parsePosterSession(raw: unknown): 1 | 2 | null {
   if (raw === 1 || raw === "1") return 1;
@@ -182,6 +197,8 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const posterSession = parsePosterSession(body?.posterSession ?? body?.poster_session);
+  const reportPdfUrl = sanitizeReportPdfUrl(body?.reportPdfUrl ?? body?.report_pdf_url);
+  const reportPdfLabel = sanitizeReportPdfLabel(body?.reportPdfLabel ?? body?.report_pdf_label);
   const sortOrderRaw = body?.sortOrder ?? body?.sort_order;
   const sortOrder = Number.isFinite(Number(sortOrderRaw)) ? Math.round(Number(sortOrderRaw)) : 0;
 
@@ -196,6 +213,8 @@ export async function POST(request: Request, context: RouteContext) {
       speaker_id: speakerId,
       group_id: groupId,
       poster_session: posterSession,
+      report_pdf_url: reportPdfUrl,
+      report_pdf_label: reportPdfLabel,
       sort_order: sortOrder,
       updated_at: new Date().toISOString(),
     })
@@ -347,6 +366,12 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   if (body?.posterSession !== undefined || body?.poster_session !== undefined) {
     patch.poster_session = parsePosterSession(body.posterSession ?? body.poster_session);
+  }
+  if (body?.reportPdfUrl !== undefined || body?.report_pdf_url !== undefined) {
+    patch.report_pdf_url = sanitizeReportPdfUrl(body.reportPdfUrl ?? body.report_pdf_url);
+  }
+  if (body?.reportPdfLabel !== undefined || body?.report_pdf_label !== undefined) {
+    patch.report_pdf_label = sanitizeReportPdfLabel(body.reportPdfLabel ?? body.report_pdf_label);
   }
   const sortOrderRaw = body?.sortOrder ?? body?.sort_order;
   if (sortOrderRaw !== undefined && Number.isFinite(Number(sortOrderRaw))) {

@@ -67,6 +67,8 @@ export function isMissingHsccSchemaError(
     || msg.includes("event_speakers")
     || msg.includes("event_session_groups")
     || msg.includes("event_sessions")
+    || msg.includes("report_pdf_url")
+    || msg.includes("report_pdf_label")
   );
 }
 
@@ -202,6 +204,8 @@ export function mapSessionRow(row: Record<string, unknown>): HsccSession {
     speakerId: row.speaker_id ? String(row.speaker_id) : null,
     groupId: row.group_id ? String(row.group_id) : null,
     posterSession,
+    reportPdfUrl: String(row.report_pdf_url ?? ""),
+    reportPdfLabel: String(row.report_pdf_label ?? ""),
     sortOrder: Number(row.sort_order ?? 0) || 0,
     createdAt: row.created_at ? String(row.created_at) : undefined,
     updatedAt: row.updated_at ? String(row.updated_at) : undefined,
@@ -347,24 +351,42 @@ export async function loadEventProgramData(
       .limit(500),
     service
       .from("event_sessions")
-      .select("id, event_id, title, time, session_date, hall_name, speaker_id, group_id, poster_session, sort_order, created_at, updated_at")
+      .select("id, event_id, title, time, session_date, hall_name, speaker_id, group_id, poster_session, report_pdf_url, report_pdf_label, sort_order, created_at, updated_at")
       .eq("event_id", eventId)
       .order("session_date", { ascending: true })
       .order("sort_order", { ascending: true })
       .limit(1000),
   ]);
 
+  let sessionRows = (sessionsRes.data ?? null) as Record<string, unknown>[] | null;
+  let sessionError = sessionsRes.error;
+  if (
+    sessionError
+    && ((sessionError.message ?? "").toLowerCase().includes("report_pdf_url")
+      || (sessionError.message ?? "").toLowerCase().includes("report_pdf_label"))
+  ) {
+    const fallbackRes = await service
+      .from("event_sessions")
+      .select("id, event_id, title, time, session_date, hall_name, speaker_id, group_id, poster_session, sort_order, created_at, updated_at")
+      .eq("event_id", eventId)
+      .order("session_date", { ascending: true })
+      .order("sort_order", { ascending: true })
+      .limit(1000);
+    sessionRows = (fallbackRes.data ?? null) as Record<string, unknown>[] | null;
+    sessionError = fallbackRes.error;
+  }
+
   if (
     isMissingHsccSchemaError(speakersRes.error)
     || isMissingHsccSchemaError(groupsRes.error)
-    || isMissingHsccSchemaError(sessionsRes.error)
+    || isMissingHsccSchemaError(sessionError)
   ) {
     return { speakers: [], sessionGroups: [], sessions: [], missingTables: true };
   }
 
   const speakers = ((speakersRes.data ?? []) as Record<string, unknown>[]).map(mapSpeakerRow);
   const sessionGroups = ((groupsRes.data ?? []) as Record<string, unknown>[]).map(mapSessionGroupRow);
-  const sessions = ((sessionsRes.data ?? []) as Record<string, unknown>[]).map(mapSessionRow);
+  const sessions = (sessionRows ?? []).map(mapSessionRow);
   const hydrated = hydrateProgramRelations(speakers, sessionGroups, sessions);
 
   return { ...hydrated, missingTables: false };

@@ -12,10 +12,12 @@ import type { Survey, SurveyQuestion } from "@/lib/surveys";
 import { buildHsccThemeStyle } from "./edit-utils";
 import { HsccHero } from "./HsccHero";
 import { HsccNavbar } from "./HsccNavbar";
+import { HsccNewsSection } from "./HsccNewsSection";
 import { HsccPublicProgram } from "./HsccPublicProgram";
 import { HsccRegistrationSection } from "./HsccRegistrationSection";
 import { HsccSiteFooter } from "./HsccSiteFooter";
 import { HsccSponsorsSection } from "./HsccSponsorsSection";
+import { HsccVideosSection } from "./HsccVideosSection";
 import { useHsccScrollReveal } from "./useHsccScrollReveal";
 
 export interface HsccPublicSiteProps {
@@ -101,6 +103,10 @@ export function HsccPublicSite({
           activeElement={activeElement}
           onSelectElement={onSelectElement}
         />
+
+        <HsccNewsSection config={config} editMode={editMode} />
+
+        <HsccVideosSection config={config} editMode={editMode} />
 
         <HsccRegistrationSection
           config={config}

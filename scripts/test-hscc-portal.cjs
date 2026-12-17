@@ -1707,3 +1707,486 @@ test("Per-event manager can edit assigned event content and export CSV, but is b
     else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
   }
 });
+
+// ─── 7. Media Helpers (YouTube & Google Drive / Direct PDF) ──────────────────
+
+test("extractYouTubeVideoId and parseYouTubeUrl parse all valid YouTube formats and reject invalid/XSS URLs", () => {
+  const { load } = createTsLoader();
+  const hscc = load("src/lib/hscc/index.ts");
+
+  const VID = "dQw4w9WgXcQ";
+  const validUrls = [
+    `https://www.youtube.com/watch?v=${VID}`,
+    `https://youtube.com/watch?v=${VID}&list=PL123&t=42s`,
+    `https://m.youtube.com/watch?v=${VID}`,
+    `https://youtu.be/${VID}`,
+    `https://youtu.be/${VID}?si=abc123`,
+    `https://www.youtube.com/embed/${VID}?rel=0`,
+    `https://www.youtube-nocookie.com/embed/${VID}`,
+    `https://www.youtube.com/shorts/${VID}`,
+    `https://www.youtube.com/live/${VID}?feature=share`,
+  ];
+
+  for (const url of validUrls) {
+    assert.equal(hscc.extractYouTubeVideoId(url), VID, `Expected ${VID} from ${url}`);
+    const parsed = hscc.parseYouTubeUrl(url);
+    assert.deepEqual(parsed, {
+      videoId: VID,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${VID}?rel=0`,
+      thumbnailUrl: `https://i.ytimg.com/vi/${VID}/hqdefault.jpg`,
+      watchUrl: `https://www.youtube.com/watch?v=${VID}`,
+    });
+  }
+
+  const invalidUrls = [
+    null,
+    undefined,
+    "",
+    "   ",
+    VID, // bare ID is not a URL
+    "https://www.youtube.com/watch?v=short",
+    "https://www.youtube.com/watch?v=tooLongVideoId123",
+    "https://www.youtube.com/watch?v=bad$char!12",
+    `https://youtube.com.evil.com/watch?v=${VID}`,
+    `https://notyoutube.com/watch?v=${VID}`,
+    `javascript:alert('https://youtu.be/${VID}')`,
+    `data:text/html,<script>alert(1)</script>`,
+    "https://vimeo.com/123456789",
+  ];
+
+  for (const bad of invalidUrls) {
+    assert.equal(hscc.extractYouTubeVideoId(bad), null, `Expected null for ${String(bad)}`);
+    assert.equal(hscc.parseYouTubeUrl(bad), null, `Expected null parse for ${String(bad)}`);
+  }
+});
+
+test("extractGoogleDriveFileId and parsePdfReportUrl classify gdrive, direct_pdf, external, and reject XSS", () => {
+  const { load } = createTsLoader();
+  const hscc = load("src/lib/hscc/index.ts");
+
+  const FILE_ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+  const driveUrls = [
+    `https://drive.google.com/file/d/${FILE_ID}/view?usp=sharing`,
+    `https://drive.google.com/file/d/${FILE_ID}/preview`,
+    `https://drive.google.com/u/0/file/d/${FILE_ID}/view`,
+    `https://drive.google.com/open?id=${FILE_ID}`,
+    `https://drive.google.com/uc?export=download&id=${FILE_ID}`,
+    `https://docs.google.com/file/d/${FILE_ID}/edit`,
+  ];
+
+  for (const url of driveUrls) {
+    assert.equal(hscc.extractGoogleDriveFileId(url), FILE_ID, `Expected ${FILE_ID} from ${url}`);
+    const parsed = hscc.parsePdfReportUrl(url);
+    assert.deepEqual(parsed, {
+      kind: "gdrive",
+      rawUrl: new URL(url).toString(),
+      previewUrl: `https://drive.google.com/file/d/${FILE_ID}/preview`,
+      openUrl: `https://drive.google.com/file/d/${FILE_ID}/view`,
+      downloadUrl: `https://drive.google.com/uc?export=download&id=${FILE_ID}`,
+      driveFileId: FILE_ID,
+    });
+  }
+
+  // Invalid Google Drive IDs/hosts
+  assert.equal(hscc.extractGoogleDriveFileId("https://drive.google.com/file/d/short/view"), null);
+  assert.equal(hscc.extractGoogleDriveFileId("https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrSt"), null);
+  assert.equal(hscc.extractGoogleDriveFileId(`https://evil.com/file/d/${FILE_ID}/view`), null);
+
+  // Direct PDF & Supabase Storage PDF
+  const supaPdf =
+    "https://obckjffquzziqzrdmufk.supabase.co/storage/v1/object/public/event-landing-assets/events/123/docs/abc.pdf";
+  const parsedSupa = hscc.parsePdfReportUrl(supaPdf);
+  assert.deepEqual(parsedSupa, {
+    kind: "direct_pdf",
+    rawUrl: supaPdf,
+    previewUrl: supaPdf,
+    openUrl: supaPdf,
+    downloadUrl: supaPdf,
+  });
+
+  const directPdfWithQuery = "https://cdn.hoithao.vn/files/bai-bao-cao.PDF?v=2";
+  assert.equal(hscc.parsePdfReportUrl(directPdfWithQuery)?.kind, "direct_pdf");
+
+  const relPdf = "/uploads/bao-cao-1.pdf";
+  assert.equal(hscc.parsePdfReportUrl(relPdf)?.kind, "direct_pdf");
+
+  // External safe URL
+  const extUrl = "https://hoithao.example.vn/tai-lieu/phien-1";
+  assert.deepEqual(hscc.parsePdfReportUrl(extUrl), {
+    kind: "external",
+    rawUrl: extUrl,
+    previewUrl: extUrl,
+    openUrl: extUrl,
+    downloadUrl: extUrl,
+  });
+
+  // XSS / unsafe schemes rejected
+  for (const unsafe of [
+    null,
+    undefined,
+    "",
+    "javascript:alert(1)",
+    "data:application/pdf;base64,JVBERi0xLjQK",
+    "vbscript:msgbox(1)",
+    "//evil.example.com/report.pdf",
+    "mailto:btc@hoithao.vn",
+    "#section",
+  ]) {
+    assert.equal(hscc.parsePdfReportUrl(unsafe), null, `Expected null for unsafe PDF URL: ${String(unsafe)}`);
+  }
+});
+
+// ─── 8. Videos & News Config Sanitization ────────────────────────────────────
+
+test("HSCC videos and news config defaults, enforces caps, deduplicates IDs, and strips XSS URLs", () => {
+  const { load } = createTsLoader();
+  const hscc = load("src/lib/hscc/index.ts");
+
+  // Defaults & legacy configs
+  const def = hscc.buildDefaultHsccConfig({ name: "Hội nghị HSCC 2026" });
+  assert.equal(def.sections.showVideos, true);
+  assert.equal(def.sections.showNews, true);
+  assert.deepEqual(def.videos, {
+    heading: "Video & Clip Hội nghị",
+    subtitle: "",
+    items: [],
+  });
+  assert.deepEqual(def.news, {
+    heading: "Thông tin & Tin tức",
+    subtitle: "",
+    items: [],
+  });
+
+  const legacy = hscc.sanitizeHsccConfig({ hero: { titleLine1: "Legacy" } }, { name: "Legacy Event" });
+  assert.equal(legacy.sections.showVideos, true);
+  assert.equal(legacy.sections.showNews, true);
+  assert.equal(legacy.videos.heading, "Video & Clip Hội nghị");
+  assert.equal(legacy.news.heading, "Thông tin & Tin tức");
+
+  // Dirty videos & news input
+  const dirty = {
+    sections: {
+      showVideos: false,
+      showNews: true,
+    },
+    videos: {
+      heading: "  Clip giới thiệu  ",
+      subtitle: "  Video chính thức\r\nHội nghị  ",
+      items: [
+        {
+          id: "v-xss",
+          title: "Video độc hại",
+          description: "Thử XSS",
+          youtubeUrl: "javascript:alert(1)",
+        },
+        {
+          id: "v-empty",
+          title: "   ",
+          youtubeUrl: "data:text/html,evil",
+        },
+        ...Array.from({ length: 25 }, (_, i) => ({
+          id: "dup-vid",
+          title: `Clip ${i + 1}`,
+          youtubeUrl: i === 0 ? "https://youtu.be/dQw4w9WgXcQ" : `https://www.youtube.com/watch?v=abcDEF123_${String(i % 10)}`,
+        })),
+      ],
+    },
+    news: {
+      heading: "  Thông báo mới  ",
+      subtitle: "Cập nhật từ Ban Tổ chức",
+      items: [
+        {
+          id: "n-xss",
+          title: "Thông báo có link độc hại",
+          summary: "Tóm tắt",
+          content: "Nội dung chi tiết\r\nDòng 2",
+          category: "Thông báo",
+          publishedAt: "2026-08-15",
+          coverImageUrl: "javascript:alert(1)",
+          attachmentUrl: "data:text/html,<script>alert(1)</script>",
+          attachmentLabel: "Tải PDF",
+          pinned: true,
+        },
+        {
+          id: "n-empty",
+          title: "  ",
+          summary: "",
+          content: "",
+        },
+        ...Array.from({ length: 45 }, (_, i) => ({
+          id: "dup-news",
+          title: `Tin tức ${i + 1}`,
+          summary: `Tóm tắt ${i + 1}`,
+          content: `Nội dung ${i + 1}`,
+          publishedAt: i === 0 ? "not-a-date" : "2026-08-20",
+          coverImageUrl: "https://cdn.example.vn/cover.webp",
+          attachmentUrl: "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+          attachmentLabel: "Xem công văn",
+        })),
+      ],
+    },
+  };
+
+  const clean = hscc.sanitizeHsccConfig(dirty, { name: "Hội nghị Test" });
+  assert.equal(clean.sections.showVideos, false);
+  assert.equal(clean.sections.showNews, true);
+
+  // Videos assertions
+  assert.equal(clean.videos.heading, "Clip giới thiệu");
+  assert.equal(clean.videos.subtitle, "Video chính thức\nHội nghị");
+  assert.equal(clean.videos.items.length, hscc.MAX_HSCC_VIDEOS);
+  assert.equal(clean.videos.items[0].id, "v-xss");
+  assert.equal(clean.videos.items[0].youtubeUrl, ""); // XSS stripped
+  assert.equal(clean.videos.items[1].youtubeUrl, "https://youtu.be/dQw4w9WgXcQ");
+  assert.equal(new Set(clean.videos.items.map((v) => v.id)).size, hscc.MAX_HSCC_VIDEOS);
+
+  // News assertions
+  assert.equal(clean.news.heading, "Thông báo mới");
+  assert.equal(clean.news.items.length, hscc.MAX_HSCC_NEWS);
+  assert.equal(clean.news.items[0].id, "n-xss");
+  assert.equal(clean.news.items[0].content, "Nội dung chi tiết\nDòng 2");
+  assert.equal(clean.news.items[0].publishedAt, "2026-08-15");
+  assert.equal(clean.news.items[0].coverImageUrl, undefined); // XSS stripped
+  assert.equal(clean.news.items[0].attachmentUrl, undefined); // XSS stripped
+  assert.equal(clean.news.items[0].pinned, true);
+  assert.equal(clean.news.items[1].publishedAt, ""); // invalid date cleared
+  assert.equal(clean.news.items[1].coverImageUrl, "https://cdn.example.vn/cover.webp");
+  assert.equal(
+    clean.news.items[1].attachmentUrl,
+    "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view",
+  );
+  assert.equal(new Set(clean.news.items.map((n) => n.id)).size, hscc.MAX_HSCC_NEWS);
+});
+
+// ─── 9. Session reportPdfUrl Persistence & report_pdf Asset Upload ───────────
+
+test("Sessions API sanitizes and persists reportPdfUrl & reportPdfLabel across POST, PATCH, GET", async () => {
+  const EVENT_ID = "11111111-1111-4111-8111-111111111234";
+  const mockService = createPortalMockService({
+    events: [
+      {
+        id: EVENT_ID,
+        name: "Hội nghị Báo cáo PDF",
+        slug: "bao-cao-pdf",
+        event_date: "2026-09-01",
+      },
+    ],
+  });
+
+  const { NextResponse, makeNextRequest } = createNextServerMock();
+  const { load } = createTsLoader({
+    "next/server": { NextResponse },
+    "next/cache": { revalidatePath: () => {} },
+    "@/lib/server/admin-api": {
+      async authorizeEventPortalApi() {
+        return {
+          userId: "u-admin",
+          email: "admin@isolution.vn",
+          globalRole: "admin",
+          eventRole: "admin",
+          isGlobalAdmin: true,
+          canWriteContent: true,
+          canManageFormsPayos: true,
+          canReconcilePayments: true,
+          canManageMembers: false,
+          service: mockService,
+        };
+      },
+    },
+  });
+
+  const sessionsRoute = load("src/app/api/admin/events/[id]/portal/sessions/route.ts");
+  const ctx = { params: Promise.resolve({ id: EVENT_ID }) };
+
+  const driveLink = "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?usp=sharing";
+  const postRes = await sessionsRoute.POST(
+    makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/sessions`, {
+      method: "POST",
+      body: {
+        title: "Cập nhật xử trí sốc nhiễm khuẩn",
+        time: "08:30 - 09:00",
+        sessionDate: "2026-09-01",
+        hallName: "Hội trường 1",
+        reportPdfUrl: driveLink,
+        reportPdfLabel: `  ${"Slide báo cáo ".repeat(10)}  `,
+      },
+    }),
+    ctx,
+  );
+  assert.equal(postRes.status, 200);
+  const postJson = await postRes.json();
+  assert.equal(postJson.session.reportPdfUrl, driveLink);
+  assert.equal(postJson.session.reportPdfLabel.length, 80);
+
+  // XSS URL on POST is stripped to ""
+  const xssPostRes = await sessionsRoute.POST(
+    makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/sessions`, {
+      method: "POST",
+      body: {
+        title: "Bài báo cáo thử XSS",
+        time: "09:00 - 09:30",
+        sessionDate: "2026-09-01",
+        hallName: "Hội trường 1",
+        reportPdfUrl: "javascript:alert(1)",
+        reportPdfLabel: "XSS",
+      },
+    }),
+    ctx,
+  );
+  assert.equal(xssPostRes.status, 200);
+  const xssJson = await xssPostRes.json();
+  assert.equal(xssJson.session.reportPdfUrl, "");
+  assert.equal(xssJson.session.reportPdfLabel, "XSS");
+
+  // PATCH updates reportPdfUrl to direct uploaded PDF and allows clearing
+  const directPdf =
+    "https://obckjffquzziqzrdmufk.supabase.co/storage/v1/object/public/event-landing-assets/events/123/docs/slide.pdf";
+  const patchRes = await sessionsRoute.PATCH(
+    makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/sessions`, {
+      method: "PATCH",
+      body: {
+        id: postJson.session.id,
+        reportPdfUrl: directPdf,
+        reportPdfLabel: "Toàn văn PDF",
+      },
+    }),
+    ctx,
+  );
+  assert.equal(patchRes.status, 200);
+  const patchJson = await patchRes.json();
+  assert.equal(patchJson.session.reportPdfUrl, directPdf);
+  assert.equal(patchJson.session.reportPdfLabel, "Toàn văn PDF");
+
+  // GET returns persisted reportPdfUrl & reportPdfLabel
+  const getRes = await sessionsRoute.GET(
+    makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/sessions`),
+    ctx,
+  );
+  assert.equal(getRes.status, 200);
+  const getJson = await getRes.json();
+  const updated = getJson.sessions.find((s) => s.id === postJson.session.id);
+  assert.equal(updated.reportPdfUrl, directPdf);
+  assert.equal(updated.reportPdfLabel, "Toàn văn PDF");
+
+  // PATCH clears reportPdfUrl when set to ""
+  const clearRes = await sessionsRoute.PATCH(
+    makeNextRequest(`https://app.isolution.vn/api/admin/events/${EVENT_ID}/portal/sessions`, {
+      method: "PATCH",
+      body: {
+        id: postJson.session.id,
+        reportPdfUrl: "",
+        reportPdfLabel: "",
+      },
+    }),
+    ctx,
+  );
+  assert.equal(clearRes.status, 200);
+  const clearJson = await clearRes.json();
+  assert.equal(clearJson.session.reportPdfUrl, "");
+  assert.equal(clearJson.session.reportPdfLabel, "");
+});
+
+test("Landing assets API accepts slot=report_pdf up to 10MB and returns { ok, url, filename, mimeType, size }", async () => {
+  const EVENT_ID = "11111111-1111-4111-8111-111111111555";
+  const uploads = [];
+  const mockService = {
+    from(table) {
+      assert.equal(table, "events");
+      return {
+        select() {
+          return {
+            eq() {
+              return {
+                maybeSingle: async () => ({ data: { id: EVENT_ID }, error: null }),
+              };
+            },
+          };
+        },
+      };
+    },
+    storage: {
+      from(bucket) {
+        return {
+          async upload(objectPath, buf, opts) {
+            uploads.push({ bucket, objectPath, size: buf.length, contentType: opts.contentType });
+            return { data: { path: objectPath }, error: null };
+          },
+          getPublicUrl(objectPath) {
+            return {
+              data: {
+                publicUrl: `https://obckjffquzziqzrdmufk.supabase.co/storage/v1/object/public/${bucket}/${objectPath}`,
+              },
+            };
+          },
+        };
+      },
+    },
+  };
+
+  const { NextResponse } = createNextServerMock();
+  const { load } = createTsLoader({
+    "next/server": { NextResponse },
+    "@/lib/server/admin-api": {
+      async authorizeEventPortalApi() {
+        return {
+          userId: "u-admin",
+          email: "admin@isolution.vn",
+          globalRole: "admin",
+          eventRole: "admin",
+          isGlobalAdmin: true,
+          canWriteContent: true,
+          canManageFormsPayos: true,
+          canReconcilePayments: true,
+          canManageMembers: false,
+          service: mockService,
+        };
+      },
+    },
+  });
+
+  const assetsRoute = load("src/app/api/admin/events/[id]/landing/assets/route.ts");
+  const ctx = { params: Promise.resolve({ id: EVENT_ID }) };
+
+  const makeUploadReq = (file, slot = "report_pdf") => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("slot", slot);
+    return {
+      headers: new Headers(),
+      async formData() {
+        return fd;
+      },
+    };
+  };
+
+  // 1. Valid PDF upload on slot=report_pdf
+  const pdfBytes = Buffer.from("%PDF-1.7\n% Test report PDF content\n%%EOF", "ascii");
+  const pdfFile = new File([pdfBytes], "Bao-cao-phien-1.pdf", { type: "application/pdf" });
+  const okRes = await assetsRoute.POST(makeUploadReq(pdfFile, "report_pdf"), ctx);
+  assert.equal(okRes.status, 200);
+  const okJson = await okRes.json();
+  assert.equal(okJson.ok, true);
+  assert.ok(okJson.url.includes("/storage/v1/object/public/event-landing-assets/"));
+  assert.ok(okJson.url.endsWith(".pdf"));
+  assert.equal(okJson.filename, "Bao-cao-phien-1.pdf");
+  assert.equal(okJson.mimeType, "application/pdf");
+  assert.equal(okJson.size, pdfBytes.length);
+  assert.equal(uploads.length, 1);
+
+  // 2. Non-PDF image rejected on slot=report_pdf
+  const pngFile = new File([Buffer.from([0x89, 0x50, 0x4e, 0x47])], "photo.png", { type: "image/png" });
+  const badMimeRes = await assetsRoute.POST(makeUploadReq(pngFile, "report_pdf"), ctx);
+  assert.equal(badMimeRes.status, 400);
+
+  // 3. Spoofed PDF MIME without %PDF- magic header rejected
+  const fakePdf = new File([Buffer.from("<script>alert(1)</script>")], "fake.pdf", { type: "application/pdf" });
+  const badMagicRes = await assetsRoute.POST(makeUploadReq(fakePdf, "report_pdf"), ctx);
+  assert.equal(badMagicRes.status, 400);
+
+  // 4. Oversized > 10MB PDF rejected with 413
+  const oversized = Buffer.alloc(10 * 1024 * 1024 + 16, 0x20);
+  oversized.write("%PDF-1.7", 0, "ascii");
+  const bigPdf = new File([oversized], "too-big.pdf", { type: "application/pdf" });
+  const bigRes = await assetsRoute.POST(makeUploadReq(bigPdf, "report_pdf"), ctx);
+  assert.equal(bigRes.status, 413);
+});

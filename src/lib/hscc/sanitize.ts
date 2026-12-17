@@ -4,8 +4,10 @@ import {
   buildDefaultHsccRegisterCardConfig,
   HSCC_THEME_PRESETS,
 } from "./defaults";
+import { parseYouTubeUrl } from "./media";
 import { formatVietnamDateRange } from "./program";
 import type {
+  HsccNewsItem,
   HsccRegisterCardAlign,
   HsccRegisterCardBadge,
   HsccRegisterCardBadgeIcon,
@@ -20,11 +22,14 @@ import type {
   HsccSponsorItem,
   HsccThemeColors,
   HsccThemePresetId,
+  HsccVideoItem,
   HsccWatchOnlineConfig,
 } from "./types";
 
 export const MAX_HSCC_CONFIG_BYTES = 256 * 1024;
 export const MAX_HSCC_SPONSORS = 40;
+export const MAX_HSCC_VIDEOS = 20;
+export const MAX_HSCC_NEWS = 40;
 export const MAX_HSCC_REGISTER_CARD_BADGES = 8;
 export const BUILTIN_REGISTER_PILL_KEYS: readonly HsccRegisterCardBuiltinPillKey[] = [
   "date",
@@ -214,6 +219,77 @@ function sanitizeSponsors(rawItems: unknown): HsccSponsorItem[] {
   return items;
 }
 
+function sanitizeVideoItems(rawItems: unknown): HsccVideoItem[] {
+  if (!Array.isArray(rawItems)) return [];
+  const items: HsccVideoItem[] = [];
+  const seenIds = new Set<string>();
+  for (let idx = 0; idx < rawItems.length && items.length < MAX_HSCC_VIDEOS; idx++) {
+    const entry = rawItems[idx];
+    if (!isRecord(entry)) continue;
+    const title = cleanStr(entry.title, "", 200);
+    const description = cleanMultiline(entry.description, "", 600);
+    const rawUrl = typeof entry.youtubeUrl === "string" ? entry.youtubeUrl : "";
+    const parsedYt = parseYouTubeUrl(rawUrl);
+    const safeRaw = sanitizeHsccUrl(rawUrl);
+    const youtubeUrl = parsedYt
+      ? (/^https?:\/\//i.test(safeRaw) ? safeRaw : parsedYt.watchUrl)
+      : (/^https?:\/\//i.test(safeRaw) ? safeRaw : "");
+    if (!title && !youtubeUrl) continue;
+    const rawId = cleanStr(entry.id, `video-${idx + 1}`, 64).replace(/[^a-zA-Z0-9_-]/g, "");
+    let id = rawId || `video-${idx + 1}`;
+    if (seenIds.has(id)) id = `${id}-${idx + 1}`;
+    seenIds.add(id);
+    items.push({
+      id,
+      title: title || `Video ${items.length + 1}`,
+      ...(description ? { description } : {}),
+      youtubeUrl,
+    });
+  }
+  return items;
+}
+
+function sanitizeNewsItems(rawItems: unknown): HsccNewsItem[] {
+  if (!Array.isArray(rawItems)) return [];
+  const items: HsccNewsItem[] = [];
+  const seenIds = new Set<string>();
+  for (let idx = 0; idx < rawItems.length && items.length < MAX_HSCC_NEWS; idx++) {
+    const entry = rawItems[idx];
+    if (!isRecord(entry)) continue;
+    const title = cleanStr(entry.title, "", 240);
+    const summary = cleanMultiline(entry.summary, "", 600);
+    const content = cleanMultiline(entry.content, "", 6000);
+    if (!title && !summary && !content) continue;
+    const rawId = cleanStr(entry.id, `news-${idx + 1}`, 64).replace(/[^a-zA-Z0-9_-]/g, "");
+    let id = rawId || `news-${idx + 1}`;
+    if (seenIds.has(id)) id = `${id}-${idx + 1}`;
+    seenIds.add(id);
+    const category = cleanStr(entry.category, "", 60);
+    const rawPublishedAt = cleanStr(entry.publishedAt, "", 40);
+    const publishedAt =
+      ISO_DATE_RE.test(rawPublishedAt) || (rawPublishedAt && !Number.isNaN(Date.parse(rawPublishedAt)))
+        ? rawPublishedAt
+        : "";
+    const coverImageUrl = sanitizeHsccImageUrl(entry.coverImageUrl, "");
+    const attachmentUrl = sanitizeHsccUrl(entry.attachmentUrl);
+    const attachmentLabel = cleanStr(entry.attachmentLabel, "", 100);
+    const pinned = entry.pinned === true;
+    items.push({
+      id,
+      title: title || `Thông báo ${items.length + 1}`,
+      summary,
+      content,
+      ...(category ? { category } : {}),
+      publishedAt,
+      ...(coverImageUrl ? { coverImageUrl } : {}),
+      ...(attachmentUrl ? { attachmentUrl } : {}),
+      ...(attachmentLabel ? { attachmentLabel } : {}),
+      ...(pinned ? { pinned: true } : {}),
+    });
+  }
+  return items;
+}
+
 function sanitizeRegisterCardBadges(rawBadges: unknown): HsccRegisterCardBadge[] {
   if (!Array.isArray(rawBadges)) return [];
   const badges: HsccRegisterCardBadge[] = [];
@@ -376,6 +452,18 @@ export function sanitizeHsccConfig(
   const footer = isRecord(raw.footer) ? raw.footer : {};
   const seo = isRecord(raw.seo) ? raw.seo : {};
   const stats = isRecord(raw.stats) ? raw.stats : {};
+  const videos = isRecord(raw.videos) ? raw.videos : {};
+  const news = isRecord(raw.news) ? raw.news : {};
+  const defaultVideos = defaults.videos ?? {
+    heading: "Video & Clip Hội nghị",
+    subtitle: "",
+    items: [],
+  };
+  const defaultNews = defaults.news ?? {
+    heading: "Thông tin & Tin tức",
+    subtitle: "",
+    items: [],
+  };
   const rawWatchOnline = isRecord(raw.watchOnline) ? raw.watchOnline : null;
   const watchOnline: HsccWatchOnlineConfig | undefined = rawWatchOnline
     ? {
@@ -454,6 +542,8 @@ export function sanitizeHsccConfig(
       showSpeakers: cleanBool(sections.showSpeakers, defaults.sections.showSpeakers),
       showRegistration: cleanBool(sections.showRegistration, defaults.sections.showRegistration),
       showSponsors: cleanBool(sections.showSponsors, defaults.sections.showSponsors),
+      showVideos: cleanBool(sections.showVideos, defaults.sections.showVideos ?? true),
+      showNews: cleanBool(sections.showNews, defaults.sections.showNews ?? true),
     },
     registration: {
       mode: reg.mode === "external_url" ? "external_url" : "embedded_form",
@@ -488,6 +578,16 @@ export function sanitizeHsccConfig(
     },
     stats: {
       totalPosters,
+    },
+    videos: {
+      heading: cleanStr(videos.heading, defaultVideos.heading, 160),
+      subtitle: cleanMultiline(videos.subtitle, defaultVideos.subtitle ?? "", 400),
+      items: sanitizeVideoItems(videos.items),
+    },
+    news: {
+      heading: cleanStr(news.heading, defaultNews.heading, 160),
+      subtitle: cleanMultiline(news.subtitle, defaultNews.subtitle ?? "", 400),
+      items: sanitizeNewsItems(news.items),
     },
     ...(watchOnline ? { watchOnline } : {}),
   };

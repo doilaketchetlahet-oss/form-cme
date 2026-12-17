@@ -22,6 +22,7 @@ import {
   Mail,
   Menu,
   MicVocal,
+  Newspaper,
   QrCode,
   RefreshCw,
   Rocket,
@@ -83,6 +84,15 @@ const PORTAL_NAV_ITEMS: NavItem[] = [
     shortLabel: "Lịch trình",
     icon: CalendarDays,
     badge: (d) => d.stats.totalSessions,
+  },
+  {
+    segment: "/media",
+    label: "Tin tức & Video",
+    shortLabel: "Tin & Video",
+    icon: Newspaper,
+    badge: (d) =>
+      (d.draftConfig.news?.items?.length ?? 0) +
+      (d.draftConfig.videos?.items?.length ?? 0),
   },
   {
     segment: "/registrations",

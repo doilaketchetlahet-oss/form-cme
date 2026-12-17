@@ -567,6 +567,8 @@ create table if not exists event_sessions (
   speaker_id uuid references event_speakers(id) on delete restrict,
   group_id uuid references event_session_groups(id) on delete set null,
   poster_session smallint,
+  report_pdf_url text not null default '',
+  report_pdf_label text not null default '',
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -574,6 +576,10 @@ create table if not exists event_sessions (
   constraint event_sessions_hall_nonempty check (char_length(trim(hall_name)) > 0),
   constraint event_sessions_poster_check check (poster_session is null or poster_session in (1, 2))
 );
+
+alter table event_sessions
+  add column if not exists report_pdf_url text not null default '',
+  add column if not exists report_pdf_label text not null default '';
 
 create index if not exists idx_event_sessions_event_date_hall
   on event_sessions (event_id, session_date, hall_name, sort_order);
