@@ -1738,6 +1738,13 @@ test("extractYouTubeVideoId and parseYouTubeUrl parse all valid YouTube formats 
     });
   }
 
+  assert.deepEqual(hscc.getYouTubeThumbnailCandidates(VID), [
+    `https://i.ytimg.com/vi/${VID}/maxresdefault.jpg`,
+    `https://i.ytimg.com/vi/${VID}/sddefault.jpg`,
+    `https://i.ytimg.com/vi/${VID}/hqdefault.jpg`,
+  ]);
+  assert.deepEqual(hscc.getYouTubeThumbnailCandidates("invalid"), []);
+
   const invalidUrls = [
     null,
     undefined,

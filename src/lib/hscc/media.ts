@@ -100,6 +100,16 @@ export function extractYouTubeVideoId(rawUrl: string | null | undefined): string
   return YOUTUBE_ID_RE.test(trimmedId) ? trimmedId : null;
 }
 
+export function getYouTubeThumbnailCandidates(videoId: string): string[] {
+  const trimmedId = videoId.trim();
+  if (!YOUTUBE_ID_RE.test(trimmedId)) return [];
+  return [
+    `https://i.ytimg.com/vi/${trimmedId}/maxresdefault.jpg`,
+    `https://i.ytimg.com/vi/${trimmedId}/sddefault.jpg`,
+    `https://i.ytimg.com/vi/${trimmedId}/hqdefault.jpg`,
+  ];
+}
+
 export function parseYouTubeUrl(rawUrl: string | null | undefined): ParsedYouTubeVideo | null {
   const videoId = extractYouTubeVideoId(rawUrl);
   if (!videoId) return null;

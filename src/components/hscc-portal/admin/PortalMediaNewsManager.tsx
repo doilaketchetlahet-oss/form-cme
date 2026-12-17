@@ -41,6 +41,7 @@ import {
 import { toast } from "sonner";
 import {
   formatVietnamDate,
+  getYouTubeThumbnailCandidates,
   MAX_HSCC_NEWS,
   MAX_HSCC_VIDEOS,
   parsePdfReportUrl,
@@ -103,28 +104,51 @@ function swapArrayItems<T>(list: readonly T[], indexA: number, indexB: number): 
 
 function PreviewImage({
   src,
+  fallbackSrcs,
   alt,
   className,
   fallback,
 }: {
   src?: string;
+  fallbackSrcs?: string[];
   alt: string;
   className: string;
   fallback: React.ReactNode;
 }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const cleanSrc = (src ?? "").trim();
-  if (!cleanSrc || failedSrc === cleanSrc) {
+  const sources = [
+    (src ?? "").trim(),
+    ...(fallbackSrcs ?? []).map((s) => s.trim()),
+  ].filter(Boolean);
+  const sourcesKey = sources.join("|");
+  const [step, setStep] = useState<{ key: string; index: number }>({ key: sourcesKey, index: 0 });
+  const currentIndex = step.key === sourcesKey ? step.index : 0;
+  const currentSrc = sources[currentIndex];
+
+  if (!currentSrc) {
     return <>{fallback}</>;
   }
+
+  const advance = () => {
+    setStep({ key: sourcesKey, index: currentIndex + 1 });
+  };
+
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={cleanSrc}
+      src={currentSrc}
       alt={alt}
       loading="lazy"
       decoding="async"
-      onError={() => setFailedSrc(cleanSrc)}
+      onError={advance}
+      onLoad={(e) => {
+        if (
+          fallbackSrcs?.length
+          && e.currentTarget.naturalWidth <= 120
+          && currentIndex + 1 < sources.length
+        ) {
+          advance();
+        }
+      }}
       className={className}
     />
   );
@@ -1051,7 +1075,8 @@ export function PortalMediaNewsManager() {
                         {parsed ? (
                           <>
                             <PreviewImage
-                              src={parsed.thumbnailUrl}
+                              src={getYouTubeThumbnailCandidates(parsed.videoId)[0]}
+                              fallbackSrcs={getYouTubeThumbnailCandidates(parsed.videoId).slice(1)}
                               alt={item.title}
                               className="h-full w-full object-cover"
                               fallback={
@@ -1807,7 +1832,8 @@ function VideoItemModal({
                   </div>
                   <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-emerald-200 bg-slate-950">
                     <PreviewImage
-                      src={parsedYouTube.thumbnailUrl}
+                      src={getYouTubeThumbnailCandidates(parsedYouTube.videoId)[0]}
+                      fallbackSrcs={getYouTubeThumbnailCandidates(parsedYouTube.videoId).slice(1)}
                       alt={title.trim() || "Xem trước video YouTube"}
                       className="h-full w-full object-cover"
                       fallback={

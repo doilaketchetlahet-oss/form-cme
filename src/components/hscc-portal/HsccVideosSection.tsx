@@ -3,6 +3,7 @@
 import { Play, Video } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
+  getYouTubeThumbnailCandidates,
   parseYouTubeUrl,
   type HsccSiteConfig,
   type HsccVideoItem,
@@ -17,6 +18,44 @@ export interface HsccVideosSectionProps {
 interface ValidVideoEntry {
   item: HsccVideoItem;
   parsed: ParsedYouTubeVideo;
+}
+
+function YouTubeThumbnailImage({
+  videoId,
+  alt,
+  className,
+}: {
+  videoId: string;
+  alt: string;
+  className: string;
+}) {
+  const candidates = useMemo(() => getYouTubeThumbnailCandidates(videoId), [videoId]);
+  const [candidateIndex, setCandidateIndex] = useState(0);
+  const src = candidates[candidateIndex] ?? candidates[candidates.length - 1] ?? "";
+
+  const advanceFallback = () => {
+    setCandidateIndex((prev) => (prev + 1 < candidates.length ? prev + 1 : prev));
+  };
+
+  if (!src) return null;
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      onError={advanceFallback}
+      onLoad={(e) => {
+        // YouTube returns a 120x90 gray placeholder when maxresdefault/sddefault is missing
+        if (e.currentTarget.naturalWidth <= 120 && candidateIndex + 1 < candidates.length) {
+          advanceFallback();
+        }
+      }}
+      className={className}
+    />
+  );
 }
 
 export function HsccVideosSection({
@@ -135,11 +174,10 @@ export function HsccVideosSection({
                         }}
                         className="group absolute inset-0 block h-full w-full cursor-pointer overflow-hidden rounded-t-2xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ef8b22]"
                       >
-                        <img
-                          src={parsed.thumbnailUrl}
+                        <YouTubeThumbnailImage
+                          key={parsed.videoId}
+                          videoId={parsed.videoId}
                           alt={displayTitle}
-                          loading="lazy"
-                          decoding="async"
                           className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                         />
                         <div
