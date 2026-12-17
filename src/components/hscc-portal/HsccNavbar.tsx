@@ -35,9 +35,6 @@ export function HsccNavbar({
   const homeHref = normalizeBasePath(basePath) || "/";
   const scheduleHref = onSubpage ? `${homeHref}#schedule` : "#schedule";
   const speakersHref = onSubpage ? `${homeHref}#speakers` : "#speakers";
-  const newsHref = onSubpage ? `${homeHref}#news` : "#news";
-  const hasNews =
-    config.sections.showNews !== false && (config.news?.items?.length ?? 0) > 0;
 
   const leftLogoUrl = sanitizeHsccImageUrl(config.navbar.leftLogoUrl, "");
   const rightLogoUrl = sanitizeHsccImageUrl(config.navbar.rightLogoUrl, "");
@@ -136,17 +133,6 @@ export function HsccNavbar({
             >
               {config.navbar.programLabel || "Chương trình"}
             </a>
-
-            {hasNews ? (
-              <a
-                className="hidden whitespace-nowrap rounded-full bg-white/75 px-2.5 py-1.5 transition hover:bg-white focus:outline-none focus-visible:ring-2 @4xl:inline-flex @2xl:px-3.5 @2xl:py-2 @5xl:px-4"
-                style={{ color: "var(--hscc-primary-dark)" }}
-                href={newsHref}
-                onClick={(e) => handleNavClick(e, "navbar-links")}
-              >
-                Tin tức
-              </a>
-            ) : null}
 
             {proceedingsHref ? (
               isProceedingsExternal ? (
@@ -316,16 +302,6 @@ export function HsccNavbar({
                 style={{ color: "var(--hscc-primary-dark)" }}
               >
                 Diễn giả
-              </a>
-            ) : null}
-            {hasNews ? (
-              <a
-                href={newsHref}
-                onClick={(e) => handleNavClick(e, "navbar-links")}
-                className="rounded-lg bg-white px-3 py-2.5 shadow-sm"
-                style={{ color: "var(--hscc-primary-dark)" }}
-              >
-                Tin tức
               </a>
             ) : null}
             {proceedingsHref ? (
