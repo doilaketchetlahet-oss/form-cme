@@ -120,10 +120,10 @@ export const DEFAULT_SITE_LEGAL_CONFIG: SiteLegalConfig = {
   email: "sales@philao.com",
   companyWebsite: "www.philao.com",
   facebookUrl: "https://facebook.com/philao.com",
-  websiteDomain: "dangky.hoithaotructuyen.net",
+  websiteDomain: "tmh2027.philao.vn",
   workingHours: "08:00 – 17:30 (Thứ 2 – Thứ 6, trừ ngày lễ)",
   copyrightYear: "2026",
-  policiesUpdatedAt: "01/04/2026",
+  policiesUpdatedAt: "17/12/2026",
   moitNotificationUrl: "",
   moitBadgeType: "notify",
   moitBadgeImageUrl: "",
@@ -242,4 +242,13 @@ export function formatHotlineHref(hotline: string): string | null {
 
 export function formatBusinessRegLine(config: SiteLegalConfig): string {
   return `GCN ĐKKD / MST: ${config.businessRegNumber} · Ngày cấp: ${config.businessRegIssuedDate} · Nơi cấp: ${config.businessRegIssuedBy}`;
+}
+
+export function normalizeWebsiteDomain(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  return trimmed || DEFAULT_SITE_LEGAL_CONFIG.websiteDomain;
+}
+
+export function formatWebsiteUrl(domain: string | null | undefined): string {
+  return `https://${normalizeWebsiteDomain(domain)}/`;
 }

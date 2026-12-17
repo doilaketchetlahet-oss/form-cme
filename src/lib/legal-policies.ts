@@ -1,5 +1,6 @@
 import {
   formatBusinessRegLine,
+  formatWebsiteUrl,
   getLegalConfig,
   LEGAL_POLICY_LINKS,
   type LegalPolicyLink,
@@ -34,21 +35,23 @@ export function getLegalPolicyDocument(
   slug: LegalPolicySlug,
   config: SiteLegalConfig = getLegalConfig(),
 ): LegalPolicyDocument {
+  const siteUrl = formatWebsiteUrl(config.websiteDomain);
+
   switch (slug) {
     case "dieu-kien-giao-dich":
       return {
         slug,
         title: "Điều kiện giao dịch chung",
         subtitle:
-          "Quy định chung về việc đăng ký tham dự hội nghị, khóa đào tạo liên tục (CME) và sử dụng dịch vụ trên nền tảng trực tuyến.",
+          `Quy định chung về việc đăng ký tham dự hội nghị, khóa đào tạo liên tục (CME) và sử dụng dịch vụ tại website ${siteUrl}.`,
         legalBasis: "Áp dụng theo Nghị định 52/2013/NĐ-CP và Nghị định 85/2021/NĐ-CP về Thương mại điện tử.",
         sections: [
           {
             id: "pham-vi",
             heading: "1. Phạm vi áp dụng và đối tượng",
             paragraphs: [
-              `Điều kiện giao dịch chung này áp dụng đối với tất cả cá nhân, đại biểu, báo cáo viên, đơn vị tài trợ và tổ chức (sau đây gọi là "Đại biểu / Khách hàng") khi truy cập, đăng ký tham dự sự kiện, khóa đào tạo liên tục (CME) và thanh toán lệ phí trên hệ thống ${config.brandName} tại tên miền ${config.websiteDomain} (và các trang sự kiện con thuộc hệ thống) do ${config.ownerName} vận hành.`,
-              "Khi hoàn tất biểu mẫu đăng ký và xác nhận gửi thông tin, Đại biểu xác nhận đã đọc, hiểu và đồng ý tuân thủ đầy đủ các điều khoản quy định tại trang này cùng các quy định riêng của từng Hội nghị / Ban Tổ chức.",
+              `Điều kiện giao dịch chung này áp dụng đối với tất cả cá nhân, đại biểu, báo cáo viên, đơn vị tài trợ và tổ chức (sau đây gọi là "Đại biểu / Khách hàng") khi truy cập, đăng ký tham dự hội nghị, khóa đào tạo liên tục (CME) và thanh toán lệ phí tại website chính thức ${siteUrl} do ${config.ownerName} vận hành.`,
+              "Khi hoàn tất biểu mẫu đăng ký và xác nhận gửi thông tin, Đại biểu xác nhận đã đọc, hiểu và đồng ý tuân thủ đầy đủ các điều khoản quy định tại trang này cùng các quy định riêng của Ban Tổ chức hội nghị.",
             ],
           },
           {
@@ -101,12 +104,12 @@ export function getLegalPolicyDocument(
             id: "phuong-thuc",
             heading: "1. Các phương thức thanh toán được hỗ trợ",
             paragraphs: [
-              `Tùy theo cấu hình của từng hội nghị, Đại biểu có thể lựa chọn một hoặc nhiều hình thức thanh toán bằng đồng Việt Nam (VNĐ) sau đây trên hệ thống ${config.brandName}:`,
+              `Tùy theo cấu hình của từng hạng mục đăng ký trên website chính thức ${siteUrl}, Đại biểu có thể lựa chọn một hoặc nhiều hình thức thanh toán bằng đồng Việt Nam (VNĐ) sau đây:`,
             ],
             bullets: [
-              "Thanh toán trực tuyến qua cổng thanh toán trung gian (PayOS / VNPay): hỗ trợ quét mã VietQR nhanh trên ứng dụng ngân hàng, thẻ ATM/tài khoản ngân hàng nội địa (Internet Banking) và thẻ thanh toán quốc tế (Visa, Mastercard, JCB — khi cổng thanh toán kích hoạt).",
-              "Chuyển khoản ngân hàng trực tiếp theo mã VietQR / thông tin tài khoản thụ hưởng do Ban Tổ chức công bố trên biểu mẫu đăng ký (dành cho sự kiện áp dụng đối soát chuyển khoản trực tiếp hoặc đoàn tài trợ).",
-              "Đăng ký miễn phí (0 VNĐ): áp dụng cho các sự kiện hoặc đối tượng khách mời được Ban Tổ chức miễn lệ phí.",
+              "Thanh toán trực tuyến qua cổng thanh toán VNPAY-QR / PayOS: hỗ trợ quét mã QR trên ứng dụng ngân hàng/ví điện tử (VNPAY-QR, VietQR), thẻ ATM/tài khoản ngân hàng nội địa (Internet Banking) và thẻ thanh toán quốc tế (Visa, Mastercard, JCB — khi cổng thanh toán kích hoạt).",
+              "Chuyển khoản ngân hàng trực tiếp theo mã VietQR / thông tin tài khoản thụ hưởng do Ban Tổ chức công bố trên biểu mẫu đăng ký (dành cho hình thức đối soát chuyển khoản trực tiếp hoặc đoàn tài trợ).",
+              "Đăng ký miễn phí (0 VNĐ): áp dụng cho các đối tượng khách mời hoặc hạng mục được Ban Tổ chức miễn lệ phí.",
             ],
           },
           {
@@ -138,7 +141,7 @@ export function getLegalPolicyDocument(
             id: "an-toan-thanh-toan",
             heading: "5. Đảm bảo an toàn giao dịch",
             paragraphs: [
-              "Toàn bộ kết nối trên website sử dụng giao thức mã hóa HTTPS/TLS. Hệ thống không lưu trữ thông tin thẻ ngân hàng, mật khẩu Internet Banking hay mã OTP của Đại biểu; mọi thao tác xác thực thanh toán được thực hiện trực tiếp tại hạ tầng bảo mật của ngân hàng và tổ chức trung gian thanh toán được Ngân hàng Nhà nước cấp phép.",
+              `Toàn bộ kết nối trên website ${siteUrl} sử dụng giao thức mã hóa HTTPS/TLS. Hệ thống không lưu trữ thông tin thẻ ngân hàng, mật khẩu Internet Banking hay mã OTP của Đại biểu; mọi thao tác xác thực thanh toán được thực hiện trực tiếp tại hạ tầng bảo mật của ngân hàng và tổ chức trung gian thanh toán (VNPAY / PayOS) được Ngân hàng Nhà nước cấp phép.`,
             ],
           },
         ],
@@ -156,7 +159,7 @@ export function getLegalPolicyDocument(
             id: "pham-vi-cung-cap",
             heading: "1. Hình thức cung cấp dịch vụ (Vé điện tử / Mã QR)",
             paragraphs: [
-              "Dịch vụ đăng ký tham dự hội nghị trên hệ thống là dịch vụ tổ chức sự kiện và cung cấp vé điện tử (không phát sinh vận chuyển hàng hóa vật lý khi mua vé).",
+              `Dịch vụ đăng ký tham dự hội nghị tại website ${siteUrl} là dịch vụ tổ chức sự kiện và cung cấp vé điện tử (không phát sinh vận chuyển hàng hóa vật lý khi đăng ký vé).`,
             ],
             bullets: [
               "Ngay sau khi hoàn tất đăng ký hợp lệ (hoặc ngay khi thanh toán được xác nhận thành công đối với gói có thu phí), hệ thống tự động cấp mã QR check-in định danh cho từng Đại biểu.",
@@ -224,6 +227,7 @@ export function getLegalPolicyDocument(
             ],
             bullets: [
               `Đơn vị tiếp nhận: ${config.ownerName}`,
+              `Website chính thức: ${siteUrl}`,
               `Địa chỉ: ${config.address}`,
               `Hotline: ${config.hotline} (${config.workingHours})`,
               `Email tiếp nhận khiếu nại: ${config.email}`,
@@ -254,7 +258,7 @@ export function getLegalPolicyDocument(
             id: "muc-dich-thu-thap",
             heading: "1. Mục đích và phạm vi thu thập thông tin",
             paragraphs: [
-              `Khi Đại biểu đăng ký tham dự sự kiện trên ${config.brandName} (${config.websiteDomain}), hệ thống chỉ thu thập các thông tin cần thiết do chính Đại biểu tự nguyện cung cấp theo yêu cầu của từng biểu mẫu, bao gồm:`,
+              `Khi Đại biểu truy cập và đăng ký tham dự hội nghị tại website chính thức ${siteUrl} (do ${config.ownerName} vận hành), hệ thống chỉ thu thập các thông tin cần thiết do chính Đại biểu tự nguyện cung cấp theo yêu cầu của biểu mẫu, bao gồm:`,
             ],
             bullets: [
               "Thông tin định danh & liên hệ: họ và tên, chức danh/học vị, giới tính, ngày tháng năm sinh, địa chỉ email, số điện thoại, địa chỉ nhận thư, đơn vị công tác.",
@@ -295,10 +299,12 @@ export function getLegalPolicyDocument(
             bullets: [
               `Tên đơn vị: ${config.ownerName}`,
               formatBusinessRegLine(config),
+              `Website áp dụng: ${siteUrl}`,
               `Địa chỉ trụ sở: ${config.address}`,
               `Người đại diện pháp luật: ${config.representative}`,
               `Hotline hỗ trợ: ${config.hotline}`,
               `Email: ${config.email}`,
+              ...(config.companyWebsite ? [`Website doanh nghiệp: ${config.companyWebsite}`] : []),
             ],
           },
           {
@@ -313,7 +319,7 @@ export function getLegalPolicyDocument(
             heading: "7. Cam kết bảo mật và giải quyết khiếu nại về dữ liệu cá nhân",
             bullets: [
               "Cam kết không bán, trao đổi hay chia sẻ dữ liệu cá nhân của Đại biểu cho bên thứ ba vì mục đích thương mại trái phép.",
-              "Áp dụng mã hóa đường truyền HTTPS/TLS, phân quyền truy cập theo vai trò (RBAC) và kiểm soát bảo mật định kỳ để ngăn chặn truy cập trái phép.",
+              `Áp dụng mã hóa đường truyền HTTPS/TLS trên toàn bộ website ${siteUrl}, phân quyền truy cập theo vai trò (RBAC) và kiểm soát bảo mật định kỳ để ngăn chặn truy cập trái phép.`,
               `Mọi khiếu nại liên quan đến việc dữ liệu cá nhân bị sử dụng sai mục đích hoặc vượt phạm vi đã thông báo xin gửi về ${config.email} hoặc hotline ${config.hotline}; chúng tôi cam kết tiếp nhận và xử lý trong vòng 48 giờ làm việc.`,
             ],
           },

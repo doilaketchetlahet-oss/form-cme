@@ -8,6 +8,7 @@ import {
   formatHotlineHref,
   getLegalConfig,
   LEGAL_POLICY_LINKS,
+  normalizeWebsiteDomain,
   type SiteLegalConfig,
 } from "@/lib/legal-config";
 
@@ -375,10 +376,10 @@ export function SiteLegalFooter({
 
         <div className="mt-6 flex flex-col gap-1.5 border-t border-slate-100 pt-4 text-[11px] text-slate-500 sm:flex-row sm:items-center sm:justify-between">
           <span>
-            © {config.copyrightYear} {config.brandName} · {config.ownerName}
+            © {config.copyrightYear} {config.ownerName}
           </span>
           <Link href="/" onClick={handleLinkClick} className="font-medium text-slate-600 hover:text-sky-700">
-            Trang chủ {config.brandName}
+            Trang chủ {normalizeWebsiteDomain(config.websiteDomain)}
           </Link>
         </div>
       </div>

@@ -3,21 +3,30 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, FileText, QrCode, ShieldCheck } from "lucide-react";
 import {
   formatBusinessRegLine,
+  formatWebsiteUrl,
   getLegalConfig,
   LEGAL_POLICY_LINKS,
+  normalizeWebsiteDomain,
 } from "@/lib/legal-config";
 import { SiteLegalFooter } from "@/components/legal/SiteLegalFooter";
 
 export function generateMetadata(): Metadata {
   const config = getLegalConfig();
+  const domain = normalizeWebsiteDomain(config.websiteDomain);
+  const siteUrl = formatWebsiteUrl(domain);
   return {
-    title: `Chính sách & Quy định | ${config.brandName}`,
-    description: `Tổng hợp điều kiện giao dịch chung, chính sách thanh toán, cung cấp dịch vụ, hoàn hủy và bảo mật thông tin trên ${config.brandName}.`,
+    title: `Chính sách & Quy định | ${domain}`,
+    description: `Tổng hợp điều kiện giao dịch chung, chính sách thanh toán, cung cấp dịch vụ, hoàn hủy và bảo mật thông tin áp dụng cho website ${siteUrl}.`,
+    alternates: {
+      canonical: `${siteUrl}chinh-sach`,
+    },
   };
 }
 
 export default function LegalPoliciesIndexPage() {
   const config = getLegalConfig();
+  const domain = normalizeWebsiteDomain(config.websiteDomain);
+  const siteUrl = formatWebsiteUrl(domain);
 
   return (
     <div className="flex min-h-dvh flex-col bg-slate-50 text-slate-900">
@@ -28,7 +37,7 @@ export default function LegalPoliciesIndexPage() {
             className="inline-flex items-center gap-2 text-sm font-bold text-slate-900 hover:text-sky-700"
           >
             <QrCode size={20} className="text-sky-700" />
-            <span>{config.brandName}</span>
+            <span>{domain}</span>
           </Link>
           <Link
             href="/"
@@ -51,7 +60,14 @@ export default function LegalPoliciesIndexPage() {
           </h1>
           <p className="mt-2 text-sm leading-6 text-slate-600">
             Toàn bộ quy định giao dịch, thanh toán, cung cấp mã QR/chứng chỉ CME, hoàn hủy và bảo mật
-            dữ liệu cá nhân áp dụng cho website <strong>{config.websiteDomain}</strong>.
+            dữ liệu cá nhân áp dụng cho website chính thức{" "}
+            <a
+              href={siteUrl}
+              className="font-semibold text-sky-700 underline-offset-2 hover:underline"
+            >
+              {siteUrl}
+            </a>
+            .
           </p>
         </div>
 
@@ -99,6 +115,14 @@ export default function LegalPoliciesIndexPage() {
               <dt className="font-semibold text-slate-500">Người đại diện &amp; Liên hệ</dt>
               <dd className="mt-0.5">
                 {config.representative} · Hotline: {config.hotline} · Email: {config.email}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-semibold text-slate-500">Website chính thức áp dụng</dt>
+              <dd className="mt-0.5 font-semibold text-sky-700">
+                <a href={siteUrl} className="hover:underline">
+                  {siteUrl}
+                </a>
               </dd>
             </div>
           </dl>

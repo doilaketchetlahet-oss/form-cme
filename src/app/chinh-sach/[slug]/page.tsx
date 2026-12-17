@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarDays, FileText, QrCode, ShieldCheck } from "lucide-react";
-import { getLegalConfig, LEGAL_POLICY_LINKS } from "@/lib/legal-config";
+import {
+  formatWebsiteUrl,
+  getLegalConfig,
+  LEGAL_POLICY_LINKS,
+  normalizeWebsiteDomain,
+} from "@/lib/legal-config";
 import { getLegalPolicyDocument, isLegalPolicySlug } from "@/lib/legal-policies";
 import { SiteLegalFooter } from "@/components/legal/SiteLegalFooter";
 
@@ -17,13 +22,18 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: PolicyPageProps): Promise<Metadata> {
   const { slug } = await params;
   const config = getLegalConfig();
+  const domain = normalizeWebsiteDomain(config.websiteDomain);
+  const siteUrl = formatWebsiteUrl(domain);
   if (!isLegalPolicySlug(slug)) {
-    return { title: `Không tìm thấy chính sách | ${config.brandName}` };
+    return { title: `Không tìm thấy chính sách | ${domain}` };
   }
   const doc = getLegalPolicyDocument(slug, config);
   return {
-    title: `${doc.title} | ${config.brandName}`,
+    title: `${doc.title} | ${domain}`,
     description: doc.subtitle,
+    alternates: {
+      canonical: `${siteUrl}chinh-sach/${slug}`,
+    },
   };
 }
 
@@ -34,6 +44,8 @@ export default async function LegalPolicyDetailPage({ params }: PolicyPageProps)
   }
 
   const config = getLegalConfig();
+  const domain = normalizeWebsiteDomain(config.websiteDomain);
+  const siteUrl = formatWebsiteUrl(domain);
   const doc = getLegalPolicyDocument(slug, config);
 
   return (
@@ -45,7 +57,7 @@ export default async function LegalPolicyDetailPage({ params }: PolicyPageProps)
             className="inline-flex items-center gap-2 text-sm font-bold text-slate-900 hover:text-sky-700"
           >
             <QrCode size={20} className="text-sky-700" />
-            <span>{config.brandName}</span>
+            <span>{domain}</span>
           </Link>
           <div className="flex items-center gap-2">
             <Link
@@ -105,13 +117,20 @@ export default async function LegalPolicyDetailPage({ params }: PolicyPageProps)
                 {doc.title}
               </h1>
               <p className="mt-2 text-sm leading-6 text-slate-600">{doc.subtitle}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                 <span className="inline-flex items-center gap-1">
                   <CalendarDays size={13} />
                   Cập nhật gần nhất: {config.policiesUpdatedAt}
                 </span>
                 <span>·</span>
-                <span>Đơn vị áp dụng: {config.ownerName}</span>
+                <span>
+                  Website áp dụng:{" "}
+                  <a href={siteUrl} className="font-semibold text-sky-700 hover:underline">
+                    {siteUrl}
+                  </a>
+                </span>
+                <span>·</span>
+                <span>Đơn vị vận hành: {config.ownerName}</span>
               </div>
             </div>
 

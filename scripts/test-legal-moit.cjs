@@ -94,6 +94,9 @@ test("legal-config.ts: defaults, env overrides, strict online.gov.vn badge URL v
   assert.equal(defaults.email, "sales@philao.com");
   assert.equal(defaults.companyWebsite, "www.philao.com");
   assert.equal(defaults.facebookUrl, "https://facebook.com/philao.com");
+  assert.equal(defaults.websiteDomain, "tmh2027.philao.vn");
+  assert.equal(legal.formatWebsiteUrl(defaults.websiteDomain), "https://tmh2027.philao.vn/");
+  assert.equal(legal.formatWebsiteUrl("https://tmh2027.philao.vn/"), "https://tmh2027.philao.vn/");
   assert.equal(defaults.moitNotificationUrl, "");
   assert.equal(defaults.moitBadgeType, "notify");
   assert.equal(legal.formatHotlineHref(defaults.hotline), "tel:0903873896");
@@ -154,6 +157,21 @@ test("legal-policies.ts: all 5 MOIT policy pages resolve and interpolate legal c
     assert.equal(doc.slug, item.slug);
     assert.ok(doc.title.length > 5);
     assert.ok(doc.sections.length >= 4, `Expected >=4 sections in ${item.slug}`);
+  }
+
+  // Default policies must reference official https://tmh2027.philao.vn/ and never dangky.hoithaotructuyen.net
+  const defaultCfg = legal.getLegalConfig({});
+  for (const item of legal.LEGAL_POLICY_LINKS) {
+    const defaultDoc = policies.getLegalPolicyDocument(item.slug, defaultCfg);
+    const defaultText = JSON.stringify(defaultDoc);
+    assert.ok(
+      defaultText.includes("https://tmh2027.philao.vn/"),
+      `Expected https://tmh2027.philao.vn/ in ${item.slug}`,
+    );
+    assert.ok(
+      !defaultText.includes("dangky.hoithaotructuyen.net"),
+      `Did not expect dangky.hoithaotructuyen.net in ${item.slug}`,
+    );
   }
 
   // Privacy policy must include all 7 mandatory Decree 52 sections + real owner metadata
