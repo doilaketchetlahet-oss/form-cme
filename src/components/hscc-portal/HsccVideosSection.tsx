@@ -58,8 +58,9 @@ export function HsccVideosSection({
         borderColor: "var(--hscc-row-border)",
       }}
     >
-      <div data-hscc-reveal="" className="mx-auto max-w-6xl">
+      <div className="mx-auto max-w-6xl">
         <div
+          data-hscc-reveal=""
           className="flex flex-col gap-2 border-b pb-5 @xl:flex-row @xl:items-end @xl:justify-between"
           style={{ borderColor: "var(--hscc-card-border)" }}
         >
@@ -103,16 +104,20 @@ export function HsccVideosSection({
                 <article
                   key={item.id}
                   data-video-card={item.id}
-                  className="flex flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:shadow-md"
+                  className="flex flex-col rounded-2xl border bg-white shadow-sm transition hover:shadow-md"
                   style={{ borderColor: "var(--hscc-card-border)" }}
                 >
-                  <div className="relative aspect-video w-full overflow-hidden bg-slate-950">
+                  <div
+                    className="relative w-full rounded-t-2xl bg-slate-950"
+                    style={{ height: 0, paddingBottom: "56.25%" }}
+                  >
                     {isPlaying ? (
                       <iframe
-                        src={`https://www.youtube-nocookie.com/embed/${parsed.videoId}?autoplay=1&rel=0`}
+                        src={`https://www.youtube-nocookie.com/embed/${parsed.videoId}?autoplay=1&rel=0&playsinline=1&modestbranding=1`}
                         title={displayTitle}
-                        className="h-full w-full"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        className="absolute inset-0 block h-full w-full rounded-t-2xl border-0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        referrerPolicy="strict-origin-when-cross-origin"
                         allowFullScreen
                       />
                     ) : (
@@ -128,7 +133,7 @@ export function HsccVideosSection({
                           }
                           setPlayingIds((prev) => ({ ...prev, [item.id]: true }));
                         }}
-                        className="group relative block h-full w-full cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ef8b22]"
+                        className="group absolute inset-0 block h-full w-full cursor-pointer overflow-hidden rounded-t-2xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ef8b22]"
                       >
                         <img
                           src={parsed.thumbnailUrl}
@@ -160,7 +165,7 @@ export function HsccVideosSection({
                   </div>
 
                   {displayTitle || description ? (
-                    <div className="flex flex-1 flex-col p-4 @2xl:p-5">
+                    <div className="flex flex-1 flex-col rounded-b-2xl p-4 @2xl:p-5">
                       <h3
                         className="text-base font-black leading-snug @2xl:text-lg"
                         style={{ color: "var(--hscc-ink)" }}
