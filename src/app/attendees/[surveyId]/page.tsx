@@ -18,6 +18,7 @@ import { fetchBrandedQrPng, qrExportLabel, uniqueQrFilename } from "@/lib/qr-exp
 import { assignedHallForDisplay, attendanceQuestionPriority, formatAttendanceAnswer } from "@/lib/attendance-display";
 import { formatChoiceOptionsWithOther, getChoiceOtherText } from "@/lib/choice-other";
 import { startAttendeeSync } from "@/lib/attendee-sync";
+import { isPdfUploadUrl } from "@/lib/survey-file-upload";
 
 // Temporary pause: restore this flag to re-enable both controls and handlers.
 const ATTENDEE_DELETION_ENABLED = false;
@@ -1305,7 +1306,13 @@ function AttendeesInner({ surveyId }: { surveyId: string }) {
                         <p className="text-sm text-slate-800 font-medium">
                           {(() => {
                             const v = selectedResponse.answers[k];
-                            if (typeof v === "string" && v.startsWith("http")) return <a href={v} target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline">Xem file</a>;
+                            if (typeof v === "string" && /^https?:\/\//i.test(v)) {
+                              return (
+                                <a href={v} target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline">
+                                  {isPdfUploadUrl(v) ? "Xem file PDF" : "Xem file"}
+                                </a>
+                              );
+                            }
                             // Choice → show option label instead of raw index
                             if (isChoice) {
                               if (v == null || v === "" || (Array.isArray(v) && !v.length)) return <span className="text-slate-400 italic">—</span>;

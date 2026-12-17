@@ -61,7 +61,7 @@ const QUESTION_TYPES: { type: SurveyQuestionType; icon: React.ReactNode; label: 
   { type: "phone", icon: <Phone size={14} />, label: "Số điện thoại", desc: "10 số, validate" },
   { type: "province", icon: <MapPin size={14} />, label: "Tỉnh thành", desc: "63 tỉnh thành VN" },
   { type: "choice", icon: <BarChart3 size={14} />, label: "Lựa chọn", desc: "Chọn 1 hoặc nhiều" },
-  { type: "file_upload", icon: <Upload size={14} />, label: "Tải ảnh lên", desc: "Chụp/chọn ảnh giấy tờ" },
+  { type: "file_upload", icon: <Upload size={14} />, label: "Tải tệp / ảnh", desc: "Chụp ảnh hoặc tải PDF giấy tờ" },
   { type: "signature", icon: <Pencil size={14} />, label: "Chữ ký", desc: "Ký tay xác nhận" },
   // eKYC
   { type: "face_checkin", icon: <ShieldCheck size={14} />, label: "Face Check-in VIP", desc: "Chụp ảnh khuôn mặt eKYC" },
@@ -658,7 +658,7 @@ export function SurveyEditor({ initial, onSave, onCancel, saving = false }: Prop
     phone: "Số điện thoại",
     province: "Tỉnh thành",
     choice: "Câu hỏi lựa chọn",
-    file_upload: "Chụp ảnh giấy tờ",
+    file_upload: "Tải ảnh hoặc file PDF giấy tờ",
     signature: "Chữ ký xác nhận",
     face_checkin: "Xác thực khuôn mặt VIP",
     nps: "Mức độ hài lòng",

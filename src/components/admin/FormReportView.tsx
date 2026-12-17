@@ -32,6 +32,7 @@ import {
 import { downloadCSV, slugify } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { buildReportCSV, buildReportExport, filterReportResponses, type ReportExportScope } from "@/lib/report-export";
+import { isPdfUploadUrl } from "@/lib/survey-file-upload";
 
 const ReportCharts = dynamic(
   () => import("./ReportCharts").then((m) => m.ReportCharts),
@@ -563,12 +564,33 @@ function ResponseModal({
               })()}
 
               <div className="space-y-3">
-                {questions.map((question) => (
-                  <div key={question.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                    <div className="text-xs text-slate-500 mb-1">{question.text}</div>
-                    <div className="text-sm font-medium text-slate-900 break-words">{formatAnswer(response.answers[question.id], question, response.answers)}</div>
-                  </div>
-                ))}
+                {questions.map((question) => {
+                  const rawAnswer = response.answers[question.id];
+                  const urlAnswer =
+                    typeof rawAnswer === "string" && /^https?:\/\//i.test(rawAnswer.trim())
+                      ? rawAnswer.trim()
+                      : "";
+                  return (
+                    <div key={question.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                      <div className="text-xs text-slate-500 mb-1">{question.text}</div>
+                      <div className="text-sm font-medium text-slate-900 break-words">
+                        {urlAnswer && (question.type === "file_upload" || question.type === "signature" || question.type === "face_checkin") ? (
+                          <a
+                            href={urlAnswer}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-sky-700 underline decoration-sky-300 underline-offset-2 hover:text-sky-800"
+                          >
+                            {isPdfUploadUrl(urlAnswer) ? <FileText size={14} /> : <ExternalLink size={14} />}
+                            {isPdfUploadUrl(urlAnswer) ? "Xem file PDF" : "Xem tệp tải lên"}
+                          </a>
+                        ) : (
+                          formatAnswer(rawAnswer, question, response.answers)
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </motion.div>

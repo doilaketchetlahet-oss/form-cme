@@ -39,6 +39,7 @@ import {
   type HsccPortalPatchPayload,
 } from "@/lib/hscc";
 import { buildPublicUrl } from "@/lib/site-url";
+import { isPdfUploadUrl } from "@/lib/survey-file-upload";
 import {
   getPortalAuthHeaders,
   portalFetchJson,
@@ -1744,7 +1745,25 @@ export function PortalRegistrationsManager() {
                         {q.text}
                       </dt>
                       <dd className="mt-1 whitespace-pre-wrap text-sm font-semibold text-slate-900">
-                        {selected.answers[q.id]?.trim() || "—"}
+                        {(() => {
+                          const raw = selected.answers[q.id]?.trim() || "";
+                          if (!raw) return "—";
+                          if (/^https?:\/\//i.test(raw)) {
+                            const isPdf = isPdfUploadUrl(raw);
+                            return (
+                              <a
+                                href={raw}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 transition-colors hover:bg-sky-100"
+                              >
+                                {isPdf ? <FileText className="h-3.5 w-3.5" /> : <ExternalLink className="h-3.5 w-3.5" />}
+                                {isPdf ? "Xem file PDF" : "Xem tệp tải lên"}
+                              </a>
+                            );
+                          }
+                          return raw;
+                        })()}
                       </dd>
                     </div>
                   ))}
