@@ -1033,6 +1033,54 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
   email covering crypto, create-payment, all 6 VNPAY SIT IPN cases, read-only return,
   `querydr` status/admin reconcile, and report export).
 
+## Event Mini-game Hub (/admin/tools/event-games)
+
+- Reusable 3-game event mini-game hub alongside Flap Race, Wish Wall, and Prize
+  Draw (shipped with a 1-click **Tạo mẫu YEP Tết (3 Game)** preset and 4 themes:
+  `tet-red-gold`, `corporate-navy`, `gala-emerald`, `custom`):
+  - **Game 1 (`quiz`)**: N timed multiple-choice questions (default 15 × 10s),
+    auto-advance, no going back, server-clock anti-F5 resume with optimistic
+    `current_index` lock, and `fixed` or `speed` (base + speed bonus) scoring.
+  - **Game 2 (`lucky_envelope`)**: 1 unique shake/tap draw per employee (10s
+    countdown, iOS/Android DeviceMotion + tap fallback), weighted random pick
+    with optional per-reward stock caps (`maxStock`) via atomic SQL RPC
+    `event_games_draw_envelope`, awarding `points` or `multiplier` (`all_points`
+    or `previous_games` by station `sort_order`). Cannot redraw.
+  - **Game 3 (`memory_quiz`)**: preloads composite artwork (default
+    `/event-games/tet-memory-default.svg`) before starting an immutable server-
+    enforced observation window (default 60s via `observe_ends_at`), unmounts
+    the image on transition, then runs timed multiple-choice questions (default
+    5 × 15s, `fixed` or `speed` scoring).
+- Shared Employee ID (`normalizeEmployeeCode`) & unified Leaderboard across all
+  stations: supports `whitelist` (Excel-imported roster only), `open` (self-
+  entry), and `hybrid` (default: matches Excel roster or allows self-entry as
+  `unmatched` for admin reconciliation). Player sessions use per-campaign
+  `HttpOnly` cookies (`eg_session_<campaignId>`) plus `X-Event-Game-Token`
+  fallback (`HMAC` token whose SHA-256 is stored in `session_token_hash`).
+  Public endpoints never leak `correctIndex` before a question is answered.
+- Routes:
+  - `/admin/tools/event-games`: 5-tab Admin Console (Overview & QR cards,
+    Stations editor, Players Excel import & reconciliation, Live Leaderboard
+    with styled `.xlsx` export, Branding & logo/image uploads via `sharp` into
+    `event-game-assets`).
+  - `/event-games/[code]`: mobile-first campaign hub & login.
+  - `/event-games/[code]/[slug]`: individual station player (`quiz`,
+    `lucky_envelope`, `memory_quiz`).
+  - `/event-games/[code]/board`: 16:9 LED/TV leaderboard with Top 3 podium,
+    per-game filters, chime toggle, QR panel, and Supabase Realtime Broadcast
+    (`subscribeEventGames`) + visibility-aware 3s polling fallback.
+- Migration: run `supabase/event-games.sql` or `node scripts/setup-event-games.cjs`
+  (supports `--dry-run` and `EVENT_GAMES_DB_POOLER_HOST`). Strict RLS (zero
+  `anon` table access, `service_role`-only `SECURITY DEFINER` RPCs
+  `event_games_recompute_player_score` and `event_games_draw_envelope`). Synced
+  verbatim into `supabase/schema.sql`.
+- Regression:
+  - Unit, PGlite SQL & mocked API suite: `node --test scripts/test-event-games.cjs`
+    (optional `CHECKIN_TEST_DEPS` for PGlite SQL/RPC checks).
+  - Browser E2E UI suite: `node scripts/test-event-games-ui.cjs` (port 3114,
+    optional `PLAYWRIGHT_CHANNEL=msedge`, `CHECKIN_TEST_DEPS`, `SCREENSHOT_DIR`;
+    Desktop `1440×900` & Mobile `390×844` with 100% mocked APIs).
+
 ## Avoid
 
 - Adding `/host`, `/q`, `/r`, replay, host, item, poll, slide, or badge code

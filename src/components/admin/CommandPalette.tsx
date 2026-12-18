@@ -16,6 +16,7 @@ import {
   Send,
   Settings,
   ShieldCheck,
+  Trophy,
 } from "lucide-react";
 import { listRegistrationForms, type RegistrationFormSummary } from "@/lib/forms";
 import { listEvents, type EventRecord } from "@/lib/events";
@@ -33,6 +34,7 @@ const PAGES = [
   { label: "Thư viện game", href: "/games", icon: Gamepad2 },
   { label: "Trò chơi hợp lực (Lắc điện thoại)", href: "/admin/tools/flap", icon: Activity },
   { label: "Trao lời chúc, nhận yêu thương", href: "/admin/tools/wish-wall", icon: HeartHandshake },
+  { label: "Mini-game sự kiện (Quiz / Lì xì / Ghi nhớ)", href: "/admin/tools/event-games", icon: Trophy },
   { label: "Cài đặt", href: "/admin/settings", icon: Settings },
 ];
 

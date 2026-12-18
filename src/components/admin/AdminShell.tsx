@@ -15,6 +15,7 @@ import {
   Dices,
   Activity,
   HeartHandshake,
+  Trophy,
   LogOut,
   Menu,
   X,
@@ -40,6 +41,7 @@ const NAV_ITEMS = [
   { href: "/admin/tools/mail-merge", label: "Gửi mail theo trường", icon: Mail },
   { href: "/admin/tools/flap", label: "Trò chơi hợp lực", icon: Activity },
   { href: "/admin/tools/wish-wall", label: "Trao lời chúc", icon: HeartHandshake },
+  { href: "/admin/tools/event-games", label: "Mini-game sự kiện", icon: Trophy },
   { href: "/games", label: "Thư viện game", icon: Gamepad2 },
   { href: "/admin/settings", label: "Cài đặt", icon: Settings },
 ];

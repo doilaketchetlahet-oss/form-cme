@@ -1,0 +1,362 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-label="Bàn tiệc Tết Việt Nam: 4 đèn lồng đỏ, 3 bánh chưng xanh, 5 phong bao lì xì đỏ, 6 chén trà sứ, và bình gốm xanh lam cắm hoa mai vàng">
+  <defs>
+    <!-- Warm festive crimson wall gradient -->
+    <linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6E0D14" />
+      <stop offset="55%" stop-color="#991B1B" />
+      <stop offset="100%" stop-color="#5C0B10" />
+    </linearGradient>
+
+    <!-- Subtle gold brocade wallpaper pattern -->
+    <pattern id="tetBrocade" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M30 4 L56 30 L30 56 L4 30 Z" fill="none" stroke="#F59E0B" stroke-width="1" opacity="0.14" />
+      <circle cx="30" cy="30" r="5" fill="none" stroke="#FCD34D" stroke-width="1" opacity="0.14" />
+    </pattern>
+
+    <!-- Warm wooden beam -->
+    <linearGradient id="beamGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#451A03" />
+      <stop offset="50%" stop-color="#78350F" />
+      <stop offset="100%" stop-color="#3B1502" />
+    </linearGradient>
+
+    <!-- Rosewood banquet table -->
+    <linearGradient id="tableTopGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7C2D12" />
+      <stop offset="35%" stop-color="#5C1F0C" />
+      <stop offset="100%" stop-color="#3F1407" />
+    </linearGradient>
+
+    <!-- Gold runner -->
+    <linearGradient id="runnerGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#991B1B" />
+      <stop offset="50%" stop-color="#B91C1C" />
+      <stop offset="100%" stop-color="#991B1B" />
+    </linearGradient>
+
+    <!-- Lantern glow & body -->
+    <radialGradient id="lanternGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FDE047" stop-opacity="0.55" />
+      <stop offset="60%" stop-color="#F97316" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#F97316" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="lanternBody" cx="42%" cy="38%" r="60%">
+      <stop offset="0%" stop-color="#EF4444" />
+      <stop offset="55%" stop-color="#DC2626" />
+      <stop offset="100%" stop-color="#7F1D1D" />
+    </radialGradient>
+    <linearGradient id="goldMetal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="45%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#B45309" />
+    </linearGradient>
+
+    <!-- Cobalt-blue porcelain vase -->
+    <linearGradient id="blueVaseGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1E3A8A" />
+      <stop offset="32%" stop-color="#2563EB" />
+      <stop offset="55%" stop-color="#3B82F6" />
+      <stop offset="82%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#172554" />
+    </linearGradient>
+
+    <!-- Green banana-leaf bánh chưng -->
+    <linearGradient id="banhChungTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4ADE80" />
+      <stop offset="50%" stop-color="#16A34A" />
+      <stop offset="100%" stop-color="#15803D" />
+    </linearGradient>
+    <linearGradient id="banhChungSide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#15803D" />
+      <stop offset="100%" stop-color="#14532D" />
+    </linearGradient>
+
+    <!-- Lucky red envelope -->
+    <linearGradient id="lixiGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EF4444" />
+      <stop offset="60%" stop-color="#DC2626" />
+      <stop offset="100%" stop-color="#991B1B" />
+    </linearGradient>
+
+    <!-- White porcelain tea set -->
+    <linearGradient id="porcelainGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#CBD5E1" />
+      <stop offset="30%" stop-color="#FFFFFF" />
+      <stop offset="70%" stop-color="#F8FAFC" />
+      <stop offset="100%" stop-color="#94A3B8" />
+    </linearGradient>
+
+    <!-- Soft drop shadow -->
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#1C0A05" flood-opacity="0.45" />
+    </filter>
+
+    <!-- Reusable Ornate Red Lantern (will be placed EXACTLY 4 times) -->
+    <g id="redLantern">
+      <circle cx="0" cy="0" r="88" fill="url(#lanternGlow)" />
+      <!-- Hanging cord -->
+      <line x1="0" y1="-115" x2="0" y2="-52" stroke="#FBBF24" stroke-width="4" />
+      <!-- Top cap -->
+      <rect x="-24" y="-56" width="48" height="12" rx="4" fill="url(#goldMetal)" stroke="#78350F" stroke-width="1.5" />
+      <!-- Main lantern body -->
+      <ellipse cx="0" cy="0" rx="54" ry="46" fill="url(#lanternBody)" stroke="#F59E0B" stroke-width="2.5" />
+      <!-- Gold curved ribs -->
+      <ellipse cx="0" cy="0" rx="34" ry="45" fill="none" stroke="#FBBF24" stroke-width="2" opacity="0.85" />
+      <ellipse cx="0" cy="0" rx="14" ry="45" fill="none" stroke="#FBBF24" stroke-width="1.8" opacity="0.8" />
+      <!-- Center golden medallion -->
+      <rect x="-15" y="-15" width="30" height="30" rx="4" transform="rotate(45)" fill="#FEF08A" stroke="#B45309" stroke-width="2" />
+      <circle cx="0" cy="0" r="6" fill="#B91C1C" />
+      <!-- Bottom cap -->
+      <rect x="-22" y="44" width="44" height="11" rx="4" fill="url(#goldMetal)" stroke="#78350F" stroke-width="1.5" />
+      <!-- Gold silk tassel -->
+      <circle cx="0" cy="60" r="5" fill="#F59E0B" />
+      <path d="M-8 65 L-13 102 M-4 65 L-6 106 M0 65 L0 108 M4 65 L6 106 M8 65 L13 102" stroke="#FBBF24" stroke-width="3" stroke-linecap="round" />
+    </g>
+
+    <!-- Reusable Square Green Bánh Chưng (will be placed EXACTLY 3 times) -->
+    <g id="banhChung" filter="url(#softShadow)">
+      <!-- 3D bottom thickness -->
+      <polygon points="-44,12 44,12 52,32 -52,32" fill="url(#banhChungSide)" stroke="#052E16" stroke-width="2" />
+      <!-- Top square green banana-leaf face -->
+      <rect x="-46" y="-44" width="92" height="62" rx="7" fill="url(#banhChungTop)" stroke="#052E16" stroke-width="2.5" />
+      <!-- Subtle banana leaf fold lines -->
+      <line x1="-44" y1="-22" x2="44" y2="-22" stroke="#14532D" stroke-width="1" opacity="0.35" />
+      <line x1="-44" y1="0" x2="44" y2="0" stroke="#14532D" stroke-width="1" opacity="0.35" />
+      <!-- Criss-cross golden bamboo ties (lạt tre) -->
+      <rect x="-19" y="-44" width="6" height="76" fill="#FDE68A" stroke="#92400E" stroke-width="1" />
+      <rect x="13" y="-44" width="6" height="76" fill="#FDE68A" stroke="#92400E" stroke-width="1" />
+      <rect x="-46" y="-26" width="92" height="6" fill="#FDE68A" stroke="#92400E" stroke-width="1" />
+      <rect x="-46" y="-4" width="92" height="6" fill="#FDE68A" stroke="#92400E" stroke-width="1" />
+    </g>
+
+    <!-- Reusable Red Lucky Envelope / Bao Lì Xì (will be placed EXACTLY 5 times) -->
+    <g id="baoLiXi" filter="url(#softShadow)">
+      <rect x="-27" y="-42" width="54" height="84" rx="6" fill="url(#lixiGrad)" stroke="#FBBF24" stroke-width="2.5" />
+      <!-- Inner gold frame -->
+      <rect x="-21" y="-36" width="42" height="72" rx="3" fill="none" stroke="#FDE047" stroke-width="1.2" opacity="0.85" />
+      <!-- Envelope top flap curve -->
+      <path d="M-26 -24 Q0 -6 26 -24" fill="none" stroke="#FDE047" stroke-width="2" />
+      <!-- Center lucky gold coin emblem -->
+      <circle cx="0" cy="4" r="14" fill="url(#goldMetal)" stroke="#92400E" stroke-width="1.5" />
+      <rect x="-5" y="-1" width="10" height="10" fill="#B91C1C" stroke="#FEF08A" stroke-width="1" />
+    </g>
+
+    <!-- Reusable White-Blue Porcelain Teacup (will be placed EXACTLY 6 times) -->
+    <g id="teaCup" filter="url(#softShadow)">
+      <!-- Cup saucer -->
+      <ellipse cx="0" cy="20" rx="30" ry="10" fill="#E2E8F0" stroke="#1D4ED8" stroke-width="1.5" />
+      <!-- Cup body -->
+      <path d="M-22 -6 C-22 14, -14 22, 0 22 C14 22, 22 14, 22 -6 Z" fill="url(#porcelainGrad)" stroke="#475569" stroke-width="1.5" />
+      <!-- Cobalt blue decorative band -->
+      <path d="M-20 4 Q0 10 20 4" fill="none" stroke="#2563EB" stroke-width="3" />
+      <!-- Rim & warm amber tea inside -->
+      <ellipse cx="0" cy="-6" rx="22" ry="8" fill="#FFFFFF" stroke="#2563EB" stroke-width="2" />
+      <ellipse cx="0" cy="-5" rx="17" ry="5.2" fill="#D97706" opacity="0.85" />
+      <ellipse cx="-4" cy="-6" rx="7" ry="1.8" fill="#FEF3C7" opacity="0.6" />
+    </g>
+
+    <!-- Reusable 5-Petal Yellow Apricot Blossom (Hoa Mai Vàng) -->
+    <g id="hoaMai">
+      <circle cx="0" cy="-11" r="8.5" fill="#FACC15" stroke="#CA8A04" stroke-width="1" />
+      <circle cx="10.5" cy="-3.5" r="8.5" fill="#FDE047" stroke="#CA8A04" stroke-width="1" />
+      <circle cx="6.5" cy="9" r="8.5" fill="#FACC15" stroke="#CA8A04" stroke-width="1" />
+      <circle cx="-6.5" cy="9" r="8.5" fill="#FDE047" stroke="#CA8A04" stroke-width="1" />
+      <circle cx="-10.5" cy="-3.5" r="8.5" fill="#FACC15" stroke="#CA8A04" stroke-width="1" />
+      <circle cx="0" cy="0" r="4.8" fill="#EA580C" />
+      <circle cx="0" cy="0" r="2.2" fill="#FEF08A" />
+    </g>
+  </defs>
+
+  <!-- 1. BACKGROUND WALL & BROCADE -->
+  <rect x="0" y="0" width="1200" height="500" fill="url(#wallGrad)" />
+  <rect x="0" y="0" width="1200" height="500" fill="url(#tetBrocade)" />
+
+  <!-- Subtle warm radial glow behind centerpiece -->
+  <radialGradient id="centerAura" cx="50%" cy="48%" r="42%">
+    <stop offset="0%" stop-color="#FDE047" stop-opacity="0.22" />
+    <stop offset="100%" stop-color="#FDE047" stop-opacity="0" />
+  </radialGradient>
+  <rect x="0" y="0" width="1200" height="520" fill="url(#centerAura)" />
+
+  <!-- Top wooden beam -->
+  <rect x="0" y="0" width="1200" height="36" fill="url(#beamGrad)" />
+  <line x1="0" y1="36" x2="1200" y2="36" stroke="#F59E0B" stroke-width="3" />
+
+  <!-- Decorative side calligraphy scrolls (Câu đối) -->
+  <g id="scrollLeft" filter="url(#softShadow)">
+    <rect x="26" y="72" width="54" height="340" rx="4" fill="#B91C1C" stroke="#F59E0B" stroke-width="3" />
+    <rect x="33" y="80" width="40" height="324" rx="2" fill="none" stroke="#FDE047" stroke-width="1.2" />
+    <rect x="20" y="66" width="66" height="10" rx="5" fill="url(#goldMetal)" />
+    <rect x="20" y="408" width="66" height="10" rx="5" fill="url(#goldMetal)" />
+    <text x="53" y="138" text-anchor="middle" fill="#FEF08A" font-family="Georgia, serif" font-weight="700" font-size="22">AN</text>
+    <text x="53" y="200" text-anchor="middle" fill="#FEF08A" font-family="Georgia, serif" font-weight="700" font-size="18">KHANG</text>
+    <text x="53" y="268" text-anchor="middle" fill="#FEF08A" font-family="Georgia, serif" font-weight="700" font-size="18">THỊNH</text>
+    <text x="53" y="336" text-anchor="middle" fill="#FEF08A" font-family="Georgia, serif" font-weight="700" font-size="16">VƯỢNG</text>
+  </g>
+
+  <g id="scrollRight" filter="url(#softShadow)">
+    <rect x="1120" y="72" width="54" height="340" rx="4" fill="#B91C1C" stroke="#F59E0B" stroke-width="3" />
+    <rect x="1127" y="80" width="40" height="324" rx="2" fill="none" stroke="#FDE047" stroke-width="1.2" />
+    <rect x="1114" y="66" width="66" height="10" rx="5" fill="url(#goldMetal)" />
+    <rect x="1114" y="408" width="66" height="10" rx="5" fill="url(#goldMetal)" />
+    <text x="1147" y="142" text-anchor="middle" fill="#FEF08A" font-family="Georgia, serif" font-weight="700" font-size="20">VẠN</text>
+    <text x="1147" y="208" text-anchor="middle" fill="#FEF08A" font-family="Georgia, serif" font-weight="700" font-size="22">SỰ</text>
+    <text x="1147" y="274" text-anchor="middle" fill="#FEF08A" font-family="Georgia, serif" font-weight="700" font-size="20">NHƯ</text>
+    <text x="1147" y="340" text-anchor="middle" fill="#FEF08A" font-family="Georgia, serif" font-weight="700" font-size="24">Ý</text>
+  </g>
+
+  <!-- Center festive wall banner -->
+  <g filter="url(#softShadow)">
+    <rect x="485" y="64" width="230" height="62" rx="10" fill="#7F1D1D" stroke="#F59E0B" stroke-width="3" />
+    <rect x="493" y="72" width="214" height="46" rx="6" fill="none" stroke="#FDE047" stroke-width="1.2" />
+    <text x="600" y="102" text-anchor="middle" fill="#FEF08A" font-family="Georgia, serif" font-weight="700" font-size="20" letter-spacing="1.5">CHÚC MỪNG NĂM MỚI</text>
+  </g>
+
+  <!-- 2. EXACTLY 4 HANGING RED LANTERNS (Q1 ANSWER = 4) -->
+  <g id="lanternGroup">
+    <use href="#redLantern" x="185" y="148" />
+    <use href="#redLantern" x="410" y="148" />
+    <use href="#redLantern" x="790" y="148" />
+    <use href="#redLantern" x="1015" y="148" />
+  </g>
+
+  <!-- 3. BANQUET TABLE -->
+  <polygon points="0,480 1200,480 1200,800 0,800" fill="url(#tableTopGrad)" />
+  <!-- Table top trim line -->
+  <rect x="0" y="476" width="1200" height="10" fill="#92400E" />
+  <line x1="0" y1="486" x2="1200" y2="486" stroke="#F59E0B" stroke-width="2" opacity="0.7" />
+
+  <!-- Subtle wood grain lines -->
+  <g stroke="#290D04" stroke-width="2" opacity="0.35">
+    <line x1="0" y1="535" x2="1200" y2="535" />
+    <line x1="0" y1="615" x2="1200" y2="615" />
+    <line x1="0" y1="705" x2="1200" y2="705" />
+    <line x1="0" y1="775" x2="1200" y2="775" />
+  </g>
+
+  <!-- Center red & gold table runner -->
+  <polygon points="445,486 755,486 820,800 380,800" fill="url(#runnerGrad)" opacity="0.88" />
+  <line x1="454" y1="486" x2="392" y2="800" stroke="#F59E0B" stroke-width="3" />
+  <line x1="746" y1="486" x2="808" y2="800" stroke="#F59E0B" stroke-width="3" />
+
+  <!-- 4. CENTERPIECE: COBALT-BLUE PORCELAIN VASE WITH YELLOW HOA MAI (Q5 ANSWER = Hoa mai vàng) -->
+  <g id="centerVaseAndHoaMai">
+    <!-- Vase shadow on runner -->
+    <ellipse cx="600" cy="576" rx="74" ry="18" fill="#1C0A05" opacity="0.55" />
+
+    <!-- Wooden apricot branches arching out of the vase -->
+    <g fill="none" stroke="#451A03" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M594 398 C584 345, 550 285, 495 232" stroke-width="9" />
+      <path d="M554 318 C520 302, 490 308, 466 292" stroke-width="5.5" />
+      <path d="M600 398 C602 332, 608 265, 594 195" stroke-width="8.5" />
+      <path d="M602 278 C632 252, 668 232, 704 206" stroke-width="6" />
+      <path d="M608 398 C625 348, 665 304, 725 272" stroke-width="8" />
+      <path d="M652 332 C682 336, 712 325, 738 332" stroke-width="5" />
+      <path d="M582 360 C550 358, 520 368, 496 355" stroke-width="5" />
+    </g>
+
+    <!-- Fresh green leaf buds (small accents) -->
+    <g fill="#22C55E" stroke="#14532D" stroke-width="1">
+      <ellipse cx="525" cy="272" rx="9" ry="4.5" transform="rotate(-35 525 272)" />
+      <ellipse cx="644" cy="252" rx="9" ry="4.5" transform="rotate(28 644 252)" />
+      <ellipse cx="688" cy="306" rx="9" ry="4.5" transform="rotate(-22 688 306)" />
+      <ellipse cx="545" cy="348" rx="8" ry="4" transform="rotate(20 545 348)" />
+      <ellipse cx="614" cy="236" rx="8" ry="4" transform="rotate(-50 614 236)" />
+    </g>
+
+    <!-- Yellow 5-petal Hoa Mai blossoms -->
+    <use href="#hoaMai" x="495" y="232" transform="scale(1.05)" transform-origin="495 232" />
+    <use href="#hoaMai" x="546" y="274" transform="scale(0.95)" transform-origin="546 274" />
+    <use href="#hoaMai" x="470" y="294" transform="scale(0.92)" transform-origin="470 294" />
+    <use href="#hoaMai" x="520" y="314" transform="scale(0.85)" transform-origin="520 314" />
+    <use href="#hoaMai" x="502" y="356" transform="scale(0.9)" transform-origin="502 356" />
+    <use href="#hoaMai" x="594" y="198" transform="scale(1.1)" transform-origin="594 198" />
+    <use href="#hoaMai" x="582" y="252" transform="scale(0.95)" transform-origin="582 252" />
+    <use href="#hoaMai" x="636" y="212" transform="scale(0.9)" transform-origin="636 212" />
+    <use href="#hoaMai" x="700" y="208" transform="scale(1.05)" transform-origin="700 208" />
+    <use href="#hoaMai" x="664" y="246" transform="scale(0.95)" transform-origin="664 246" />
+    <use href="#hoaMai" x="724" y="274" transform="scale(1.02)" transform-origin="724 274" />
+    <use href="#hoaMai" x="676" y="314" transform="scale(0.92)" transform-origin="676 314" />
+    <use href="#hoaMai" x="734" y="332" transform="scale(0.88)" transform-origin="734 332" />
+    <use href="#hoaMai" x="626" y="312" transform="scale(0.9)" transform-origin="626 312" />
+    <use href="#hoaMai" x="568" y="334" transform="scale(0.88)" transform-origin="568 334" />
+
+    <!-- Cobalt-Blue Porcelain Vase -->
+    <g filter="url(#softShadow)">
+      <!-- Vase body -->
+      <path d="M566 396 C562 418, 568 432, 542 456 C518 478, 520 532, 550 568 L650 568 C680 532, 682 478, 658 456 C632 432, 638 418, 634 396 Z"
+            fill="url(#blueVaseGrad)" stroke="#93C5FD" stroke-width="2.5" />
+      <!-- Flared vase lip -->
+      <ellipse cx="600" cy="396" rx="38" ry="10" fill="#1E40AF" stroke="#BFDBFE" stroke-width="2.5" />
+      <ellipse cx="600" cy="396" rx="28" ry="6" fill="#0F172A" />
+      <!-- Gold & white porcelain decorative bands -->
+      <path d="M564 426 Q600 436 636 426" fill="none" stroke="#DBEAFE" stroke-width="2.5" />
+      <path d="M542 544 Q600 556 658 544" fill="none" stroke="#DBEAFE" stroke-width="2.5" />
+      <!-- Delicate porcelain motif in center of vase -->
+      <circle cx="600" cy="492" r="28" fill="none" stroke="#BFDBFE" stroke-width="2" opacity="0.85" />
+      <path d="M585 492 Q600 472 615 492 Q600 512 585 492 Z" fill="none" stroke="#E0F2FE" stroke-width="1.8" />
+      <circle cx="600" cy="492" r="6" fill="#DBEAFE" opacity="0.9" />
+      <!-- Glossy ceramic highlight -->
+      <path d="M556 462 C544 484, 546 516, 560 540" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.32" />
+      <!-- Wooden vase base -->
+      <rect x="546" y="564" width="108" height="12" rx="4" fill="#3B1502" stroke="#F59E0B" stroke-width="1.5" />
+    </g>
+  </g>
+
+  <!-- 5. LEFT PLATTER: EXACTLY 3 BÁNH CHƯNG XANH (Q2 ANSWER = 3) -->
+  <g id="banhChungTray">
+    <!-- Round lacquer & bamboo platter -->
+    <ellipse cx="215" cy="612" rx="180" ry="82" fill="#2A0E06" opacity="0.55" />
+    <ellipse cx="215" cy="602" rx="176" ry="78" fill="#92400E" stroke="#F59E0B" stroke-width="4" />
+    <ellipse cx="215" cy="598" rx="160" ry="67" fill="#B45309" stroke="#FDE68A" stroke-width="2" />
+
+    <!-- 3 clearly separated, unmistakable green Bánh Chưng -->
+    <use href="#banhChung" x="215" y="538" />
+    <use href="#banhChung" x="132" y="608" />
+    <use href="#banhChung" x="298" y="608" />
+  </g>
+
+  <!-- 6. FRONT CENTER TABLE: EXACTLY 5 RED BAO LÌ XÌ (Q3 ANSWER = 5) -->
+  <g id="luckyEnvelopesGroup">
+    <use href="#baoLiXi" x="444" y="694" transform="rotate(-8 444 694)" />
+    <use href="#baoLiXi" x="522" y="688" transform="rotate(-4 522 688)" />
+    <use href="#baoLiXi" x="600" y="686" />
+    <use href="#baoLiXi" x="678" y="688" transform="rotate(4 678 688)" />
+    <use href="#baoLiXi" x="756" y="694" transform="rotate(8 756 694)" />
+  </g>
+
+  <!-- 7. RIGHT TEA TRAY: 1 TEAPOT + EXACTLY 6 TEACUPS (Q4 ANSWER = 6) -->
+  <g id="teaSetTray">
+    <!-- Dark rosewood lacquer tea tray -->
+    <rect x="816" y="510" width="356" height="196" rx="22" fill="#1C0904" opacity="0.55" transform="translate(0, 10)" />
+    <rect x="816" y="506" width="356" height="192" rx="22" fill="#451A03" stroke="#F59E0B" stroke-width="3.5" />
+    <rect x="828" y="518" width="332" height="168" rx="14" fill="#5C2307" stroke="#D97706" stroke-width="1.5" />
+
+    <!-- Classic White & Cobalt-Blue Porcelain Teapot (at back of tray) -->
+    <g id="teaPot" transform="translate(994, 494)" filter="url(#softShadow)">
+      <!-- Handle -->
+      <path d="M36 -18 C68 -24, 72 20, 34 24" fill="none" stroke="#E2E8F0" stroke-width="10" stroke-linecap="round" />
+      <path d="M36 -18 C68 -24, 72 20, 34 24" fill="none" stroke="#2563EB" stroke-width="3" stroke-linecap="round" />
+      <!-- Spout -->
+      <path d="M-38 8 C-62 4, -68 -16, -78 -24" fill="none" stroke="#F8FAFC" stroke-width="12" stroke-linecap="round" />
+      <path d="M-38 8 C-62 4, -68 -16, -78 -24" fill="none" stroke="#2563EB" stroke-width="3" stroke-linecap="round" />
+      <!-- Pot body -->
+      <ellipse cx="0" cy="4" rx="46" ry="38" fill="url(#porcelainGrad)" stroke="#475569" stroke-width="1.8" />
+      <!-- Blue porcelain stripe -->
+      <path d="M-44 6 Q0 20 44 6" fill="none" stroke="#2563EB" stroke-width="4" />
+      <!-- Lid -->
+      <ellipse cx="0" cy="-28" rx="28" ry="10" fill="#F8FAFC" stroke="#2563EB" stroke-width="2" />
+      <circle cx="0" cy="-40" r="7" fill="#2563EB" stroke="#DBEAFE" stroke-width="1.5" />
+    </g>
+
+    <!-- 6 clearly separated porcelain teacups (2 rows of 3) -->
+    <!-- Back row (3 cups) -->
+    <use href="#teaCup" x="888" y="574" />
+    <use href="#teaCup" x="994" y="574" />
+    <use href="#teaCup" x="1100" y="574" />
+    <!-- Front row (3 cups) -->
+    <use href="#teaCup" x="888" y="646" />
+    <use href="#teaCup" x="994" y="646" />
+    <use href="#teaCup" x="1100" y="646" />
+  </g>
+</svg>
