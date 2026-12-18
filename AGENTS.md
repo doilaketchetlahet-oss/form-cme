@@ -1047,7 +1047,8 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
     `event_games_draw_envelope`, awarding `points` or `multiplier` (`all_points`
     or `previous_games` by station `sort_order`). Cannot redraw.
   - **Game 3 (`memory_quiz`)**: preloads composite artwork (default
-    `/event-games/tet-memory-default.svg`) before starting an immutable server-
+    `/event-games/tet-memory-default.webp`, plus Nano Banana illustrated theme
+    backdrops in `public/event-games/bg-*.webp`) before starting an immutable server-
     enforced observation window (default 60s via `observe_ends_at`), unmounts
     the image on transition, then runs timed multiple-choice questions (default
     5 × 15s, `fixed` or `speed` scoring).

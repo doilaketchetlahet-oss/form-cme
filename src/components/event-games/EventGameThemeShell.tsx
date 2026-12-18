@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Home, LogOut, Trophy } from "lucide-react";
 import {
   DEFAULT_CAMPAIGN_THEME,
+  THEME_BACKGROUNDS,
   THEME_PRESETS,
   type CampaignTheme,
   type EnvelopeRewardResult,
@@ -210,6 +211,8 @@ export type EventGamePalette = {
   presetId: ThemePresetId;
   isTet: boolean;
   background: string;
+  mobileBgUrl: string | null;
+  ledBgUrl: string | null;
   frame: string;
   gold: string;
   goldDeep: string;
@@ -233,13 +236,16 @@ export function resolveEventGamePalette(theme?: Partial<CampaignTheme> | null): 
   const presetId = (theme?.presetId && theme.presetId in THEME_PRESETS
     ? theme.presetId
     : DEFAULT_CAMPAIGN_THEME.presetId) as ThemePresetId;
+  const customBg = typeof theme?.bannerUrl === "string" && theme.bannerUrl.trim() ? theme.bannerUrl.trim() : null;
 
   if (presetId === "corporate-navy") {
     return {
       presetId,
       isTet: false,
-      background: "linear-gradient(160deg, #0a2540 0%, #0f3d7a 52%, #091a32 100%)",
-      frame: "rgba(103, 232, 249, 0.45)",
+      background: "#08162b",
+      mobileBgUrl: customBg ?? THEME_BACKGROUNDS["corporate-navy"].mobile,
+      ledBgUrl: customBg ?? THEME_BACKGROUNDS["corporate-navy"].led,
+      frame: "rgba(103, 232, 249, 0.4)",
       gold: "#22d3ee",
       goldDeep: "#0891b2",
       ivory: "#e0f2fe",
@@ -256,8 +262,10 @@ export function resolveEventGamePalette(theme?: Partial<CampaignTheme> | null): 
     return {
       presetId,
       isTet: false,
-      background: "linear-gradient(160deg, #064e3b 0%, #047857 50%, #022c22 100%)",
-      frame: "rgba(234, 179, 8, 0.5)",
+      background: "#04261c",
+      mobileBgUrl: customBg ?? THEME_BACKGROUNDS["gala-emerald"].mobile,
+      ledBgUrl: customBg ?? THEME_BACKGROUNDS["gala-emerald"].led,
+      frame: "rgba(234, 179, 8, 0.45)",
       gold: "#facc15",
       goldDeep: "#ca8a04",
       ivory: "#fef9c3",
@@ -279,6 +287,8 @@ export function resolveEventGamePalette(theme?: Partial<CampaignTheme> | null): 
       presetId,
       isTet: false,
       background: `linear-gradient(160deg, ${secondary} 0%, ${primary} 50%, ${bg} 100%)`,
+      mobileBgUrl: customBg,
+      ledBgUrl: customBg,
       frame: `${accent}88`,
       gold: accent,
       goldDeep: accent,
@@ -295,18 +305,20 @@ export function resolveEventGamePalette(theme?: Partial<CampaignTheme> | null): 
   return {
     presetId: "tet-red-gold",
     isTet: true,
-    background: "linear-gradient(160deg, #7f1014 0%, #b91c1c 48%, #5c0b0e 100%)",
-    frame: "rgba(250, 204, 21, 0.55)",
-    gold: "#facc15",
-    goldDeep: "#d97706",
-    ivory: "#fef3c7",
-    ink: "#fff7ed",
-    onGold: "#5c0b0e",
-    surface: "#ffffff",
-    surfaceText: "#3b0a0c",
-    primary: "#b91c1c",
-    accent: "#f59e0b",
-    danger: "#fecaca",
+    background: "#6e0c11",
+    mobileBgUrl: customBg ?? THEME_BACKGROUNDS["tet-red-gold"].mobile,
+    ledBgUrl: customBg ?? THEME_BACKGROUNDS["tet-red-gold"].led,
+    frame: "rgba(245, 200, 76, 0.34)",
+    gold: "#f5c84c",
+    goldDeep: "#d4941c",
+    ivory: "#fef7e6",
+    ink: "#fffaf0",
+    onGold: "#450a0a",
+    surface: "#fffdf8",
+    surfaceText: "#271210",
+    primary: "#9b161b",
+    accent: "#d97706",
+    danger: "#fda4af",
   };
 }
 
@@ -352,23 +364,23 @@ export function GoldButton({
   const reduce = useReducedMotion();
   const base =
     size === "lg"
-      ? "min-h-14 px-6 text-base sm:text-lg"
-      : "min-h-11 px-4 text-sm";
+      ? "min-h-13 rounded-2xl px-6 text-[15px] sm:text-base"
+      : "min-h-11 rounded-xl px-4 text-sm";
   const look =
     variant === "gold"
-      ? "text-[color:var(--eg-on-gold)] shadow-[0_10px_24px_-8px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.55)]"
-      : "border border-[color:var(--eg-frame)] bg-black/15 text-[color:var(--eg-ivory)]";
+      ? "border border-amber-200/50 text-[color:var(--eg-on-gold)] shadow-[0_2px_8px_rgba(0,0,0,0.18)]"
+      : "border border-[color:var(--eg-frame)] bg-black/22 text-[color:var(--eg-ivory)] hover:bg-black/32";
   return (
     <motion.button
       type={type}
       onClick={onClick}
       disabled={disabled}
       data-testid={testId}
-      whileTap={reduce || disabled ? undefined : { scale: 0.97 }}
-      className={`relative inline-flex w-full items-center justify-center gap-2 rounded-full font-extrabold tracking-wide transition-opacity disabled:cursor-not-allowed disabled:opacity-55 ${base} ${look} ${className}`}
+      whileTap={reduce || disabled ? undefined : { scale: 0.985 }}
+      className={`relative inline-flex w-full touch-manipulation items-center justify-center gap-2 font-semibold transition-[opacity,background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#4a080b] disabled:cursor-not-allowed disabled:opacity-55 ${base} ${look} ${className}`}
       style={
         variant === "gold"
-          ? { background: "linear-gradient(180deg, #fde68a 0%, var(--eg-gold) 45%, var(--eg-gold-deep) 100%)" }
+          ? { background: "linear-gradient(180deg, #fce28b 0%, var(--eg-gold) 52%, var(--eg-gold-deep) 100%)" }
           : undefined
       }
     >
@@ -377,12 +389,12 @@ export function GoldButton({
   );
 }
 
-/** Circular countdown ring; turns amber/red and pulses in the last 3 seconds. */
+/** Circular countdown ring; keeps high-contrast numerals (>= 4.5:1) at every second. */
 export function CountdownRing({
   remainingMs,
   totalMs,
   size = 64,
-  stroke = 6,
+  stroke = 5,
   label,
   paused = false,
 }: {
@@ -400,39 +412,49 @@ export function CountdownRing({
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const urgent = seconds <= 3 && remainingMs > 0 && !paused;
-  const color = seconds <= 3 ? "#ef4444" : seconds <= 5 ? "#f59e0b" : "var(--eg-gold)";
+  const arcColor = seconds <= 3 ? "#fb7185" : seconds <= 5 ? "#fbbf24" : "var(--eg-gold)";
+  const numeralColor = seconds <= 3 ? "#ffffff" : seconds <= 5 ? "#fef9c3" : "#fffbeb";
   return (
     <motion.div
       className="relative shrink-0"
       style={{ width: size, height: size }}
-      animate={urgent && !reduce ? { scale: [1, 1.08, 1] } : { scale: 1 }}
-      transition={urgent && !reduce ? { duration: 0.8, repeat: Infinity } : { duration: 0.2 }}
+      animate={urgent && !reduce ? { scale: [1, 1.04, 1] } : { scale: 1 }}
+      transition={urgent && !reduce ? { duration: 0.9, repeat: Infinity, ease: "easeInOut" } : { duration: 0.2 }}
       role="timer"
       aria-label={`Còn ${seconds} giây`}
       data-testid="countdown-ring"
     >
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(0,0,0,0.25)" strokeWidth={stroke} fill="rgba(0,0,0,0.18)" />
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
-          stroke={color}
+          stroke="rgba(255,255,255,0.16)"
+          strokeWidth={stroke}
+          fill="rgba(15, 23, 42, 0.56)"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={arcColor}
           strokeWidth={stroke}
           strokeLinecap="round"
           fill="none"
           strokeDasharray={c}
           strokeDashoffset={c * (1 - ratio)}
-          style={{ transition: "stroke-dashoffset 0.25s linear, stroke 0.3s" }}
+          style={{ transition: "stroke-dashoffset 0.25s linear, stroke 0.25s cubic-bezier(0.22, 1, 0.36, 1)" }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        <span className="font-black tabular-nums" style={{ color, fontSize: size * 0.32 }}>
+        <span className="font-bold tabular-nums" style={{ color: numeralColor, fontSize: size * 0.32 }}>
           {seconds}
-          <span style={{ fontSize: size * 0.18 }}>s</span>
+          <span className="font-medium opacity-80" style={{ fontSize: size * 0.18 }}>
+            s
+          </span>
         </span>
         {label ? (
-          <span className="mt-0.5 text-[9px] font-bold uppercase text-[color:var(--eg-ivory)]/80">{label}</span>
+          <span className="mt-0.5 text-[10px] font-medium text-[color:var(--eg-ivory)]/80">{label}</span>
         ) : null}
       </div>
     </motion.div>
@@ -455,10 +477,35 @@ export function formatPoints(n: number | null | undefined): string {
   return v.toLocaleString("vi-VN");
 }
 
+/** Calms shouty copy (strips exclamation marks & stray periods on short UI lines). */
+export function calmCopy(value: string | null | undefined, fallback = ""): string {
+  const raw = (value ?? "").trim();
+  if (!raw) return fallback;
+  const hasDash = raw.includes("—") || raw.includes("–");
+  const cleaned = raw
+    .replace(/!+\s+(?=[A-ZÀ-Ỹ])/gu, hasDash ? ", " : " — ")
+    .replace(/!+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\.$/, "");
+  return cleaned || fallback;
+}
+
+/** Converts ALL-CAPS event/game headings into cleaner sentence-case while keeping short acronyms. */
+export function formatEventLabel(value: string | null | undefined, fallback = ""): string {
+  const raw = calmCopy(value, "");
+  if (!raw) return fallback;
+  const letters = raw.replace(/[^a-zA-ZÀ-ỹ]/g, "");
+  const isAllCaps = letters.length >= 4 && letters === letters.toUpperCase();
+  if (!isAllCaps) return raw;
+  const lower = raw.toLocaleLowerCase("vi-VN");
+  return lower.charAt(0).toLocaleUpperCase("vi-VN") + lower.slice(1);
+}
+
 export function ShellCard({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <div
-      className={`rounded-[26px] border border-[color:var(--eg-frame)] bg-black/20 p-5 shadow-[0_18px_40px_-20px_rgba(0,0,0,0.6)] backdrop-blur-sm ${className}`}
+      className={`rounded-2xl border border-[color:var(--eg-frame)] bg-black/24 p-5 shadow-[0_2px_10px_rgba(0,0,0,0.16)] ${className}`}
     >
       {children}
     </div>
@@ -468,7 +515,7 @@ export function ShellCard({ children, className = "" }: { children: ReactNode; c
 export function CenteredState({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) {
   return (
     <ShellCard className="mt-8 text-center">
-      <p className="text-lg font-extrabold text-[color:var(--eg-gold)]">{title}</p>
+      <p className="text-lg font-semibold text-[color:var(--eg-gold)]">{title}</p>
       {detail ? <p className="mt-2 text-sm text-[color:var(--eg-ivory)]/85">{detail}</p> : null}
       {children ? <div className="mt-4 space-y-3">{children}</div> : null}
     </ShellCard>
@@ -476,137 +523,43 @@ export function CenteredState({ title, detail, children }: { title: string; deta
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
- * Decorations (pure SVG, no external assets)
+ * Illustrated Backdrop (Nano Banana WebP artwork — zero vector backgrounds)
  * ────────────────────────────────────────────────────────────────────────── */
 
-function Blossom({ size = 22, color = "#fbbf24", center = "#b91c1c" }: { size?: number; color?: string; center?: string }) {
-  const petals = [0, 72, 144, 216, 288];
-  return (
-    <svg width={size} height={size} viewBox="-12 -12 24 24" aria-hidden>
-      {petals.map((a) => (
-        <ellipse key={a} cx="0" cy="-6" rx="4.2" ry="6" fill={color} transform={`rotate(${a})`} opacity="0.95" />
-      ))}
-      <circle r="2.6" fill={center} />
-    </svg>
-  );
-}
+export function EventGameBackdrop({
+  palette,
+  minimal = false,
+  variant,
+}: {
+  palette: EventGamePalette;
+  minimal?: boolean;
+  variant?: "mobile" | "led";
+}) {
+  const mode = variant ?? (minimal ? "led" : "mobile");
+  const bgUrl = mode === "led" ? palette.ledBgUrl : palette.mobileBgUrl;
 
-function Lantern({ delay = 0, reduce }: { delay?: number; reduce: boolean }) {
-  return (
-    <motion.div
-      className="origin-top"
-      animate={reduce ? undefined : { rotate: [-4, 4, -4] }}
-      transition={reduce ? undefined : { duration: 4.5, repeat: Infinity, ease: "easeInOut", delay }}
-      aria-hidden
-    >
-      <svg width="34" height="70" viewBox="0 0 34 70">
-        <line x1="17" y1="0" x2="17" y2="14" stroke="#facc15" strokeWidth="1.5" />
-        <rect x="11" y="13" width="12" height="4" rx="1" fill="#facc15" />
-        <ellipse cx="17" cy="32" rx="14" ry="16" fill="#dc2626" stroke="#facc15" strokeWidth="1.4" />
-        <path d="M17 16 V48 M9 19 Q4 32 9 45 M25 19 Q30 32 25 45" stroke="#fbbf24" strokeWidth="0.9" fill="none" opacity="0.7" />
-        <rect x="11" y="47" width="12" height="4" rx="1" fill="#facc15" />
-        <path d="M13 51 L12 66 M17 51 L17 68 M21 51 L22 66" stroke="#facc15" strokeWidth="1.2" />
-      </svg>
-    </motion.div>
-  );
-}
-
-function BranchCorner({ flip = false }: { flip?: boolean }) {
-  return (
-    <svg
-      width="150"
-      height="110"
-      viewBox="0 0 150 110"
-      aria-hidden
-      style={{ transform: flip ? "scaleX(-1)" : undefined }}
-      className="opacity-80"
-    >
-      <path d="M0 102 C 38 90, 62 70, 92 56 S 136 30, 150 12" stroke="#5b1a0c" strokeWidth="4" fill="none" strokeLinecap="round" />
-      <path d="M48 82 C 56 66, 64 60, 76 54" stroke="#5b1a0c" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-      <path d="M96 54 C 104 64, 112 68, 122 70" stroke="#5b1a0c" strokeWidth="2" fill="none" strokeLinecap="round" />
-      {[
-        [30, 92, 20],
-        [76, 52, 18],
-        [104, 44, 15],
-        [124, 70, 14],
-        [142, 18, 16],
-        [58, 70, 12],
-      ].map(([x, y, s], i) => (
-        <g key={i} transform={`translate(${x - s / 2} ${y - s / 2})`}>
-          <Blossom size={s} color={i % 2 ? "#fde047" : "#facc15"} center="#b45309" />
-        </g>
-      ))}
-    </svg>
-  );
-}
-
-function Sparkles({ reduce, color }: { reduce: boolean; color: string }) {
-  const dots = useMemo(
-    () => [
-      { x: "8%", y: "22%", d: 0 },
-      { x: "88%", y: "30%", d: 1.1 },
-      { x: "18%", y: "64%", d: 2.2 },
-      { x: "80%", y: "72%", d: 0.6 },
-      { x: "50%", y: "12%", d: 1.7 },
-      { x: "92%", y: "88%", d: 2.8 },
-    ],
-    [],
-  );
-  return (
-    <>
-      {dots.map((dot, i) => (
-        <motion.span
-          key={i}
-          className="pointer-events-none absolute h-1.5 w-1.5 rounded-full"
-          style={{ left: dot.x, top: dot.y, background: color, boxShadow: `0 0 10px ${color}` }}
-          animate={reduce ? { opacity: 0.45 } : { opacity: [0.15, 0.9, 0.15], scale: [0.8, 1.3, 0.8] }}
-          transition={reduce ? undefined : { duration: 3.2, repeat: Infinity, delay: dot.d }}
-          aria-hidden
-        />
-      ))}
-    </>
-  );
-}
-
-export function EventGameBackdrop({ palette, minimal = false }: { palette: EventGamePalette; minimal?: boolean }) {
-  const reduce = !!useReducedMotion();
   return (
     <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden>
+      {bgUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={bgUrl}
+          alt=""
+          decoding="async"
+          fetchPriority="high"
+          className="h-full w-full select-none object-cover object-center"
+        />
+      ) : null}
+      {/* Subtle readability scrim preserving the painted artwork along edges while keeping center UI crisp */}
       <div
-        className="absolute inset-0 opacity-[0.08]"
+        className="absolute inset-0"
         style={{
-          backgroundImage:
-            "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.9) 1px, transparent 0)",
-          backgroundSize: "22px 22px",
+          background:
+            mode === "led"
+              ? "radial-gradient(ellipse 75% 70% at 50% 52%, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.06) 72%, rgba(0,0,0,0.18) 100%)"
+              : "radial-gradient(ellipse 85% 68% at 50% 50%, rgba(0,0,0,0.24) 0%, rgba(0,0,0,0.08) 76%, rgba(0,0,0,0.2) 100%)",
         }}
       />
-      <div
-        className="absolute inset-x-0 top-0 h-64"
-        style={{ background: "radial-gradient(ellipse at top, rgba(253,224,71,0.18), transparent 70%)" }}
-      />
-      {palette.isTet && !minimal ? (
-        <>
-          <div className="absolute -left-4 top-0 hidden sm:block">
-            <BranchCorner />
-          </div>
-          <div className="absolute -right-4 top-0 hidden sm:block">
-            <BranchCorner flip />
-          </div>
-          <div className="absolute left-2 top-24 hidden min-[560px]:flex sm:left-8 sm:top-14">
-            <Lantern reduce={reduce} />
-          </div>
-          <div className="absolute right-2 top-24 hidden min-[560px]:flex sm:right-8 sm:top-14">
-            <Lantern reduce={reduce} delay={0.8} />
-          </div>
-          <div className="absolute bottom-6 left-4 opacity-40">
-            <Blossom size={28} />
-          </div>
-          <div className="absolute bottom-16 right-6 opacity-30">
-            <Blossom size={20} color="#fde047" />
-          </div>
-        </>
-      ) : null}
-      <Sparkles reduce={reduce} color={palette.gold} />
     </div>
   );
 }
@@ -643,23 +596,25 @@ export function EventGameThemeShell({
   children: ReactNode;
 }) {
   const palette = useMemo(() => resolveEventGamePalette(theme), [theme]);
-  const label =
-    eventLabel || theme?.eventLabel || theme?.brandName || THEME_PRESETS[palette.presetId].eventLabel;
+  const label = formatEventLabel(
+    eventLabel || theme?.eventLabel || theme?.brandName || THEME_PRESETS[palette.presetId].eventLabel,
+    "Mini-game sự kiện",
+  );
   const logo = theme?.logoUrl || null;
 
   return (
     <div
       data-lp-root
       data-eg-theme={palette.presetId}
-      className="relative min-h-dvh w-full overflow-x-hidden text-[color:var(--eg-ink)]"
+      className="relative min-h-dvh w-full overflow-x-hidden overscroll-y-contain text-[color:var(--eg-ink)]"
       style={{ ...paletteVars(palette), background: palette.background }}
     >
       <EventGameBackdrop palette={palette} />
 
-      {/* Festive gold frame */}
+      {/* Quiet lacquer gold hairline frame */}
       <div
-        className="pointer-events-none fixed inset-1.5 z-0 rounded-[22px] border sm:inset-3"
-        style={{ borderColor: palette.frame, boxShadow: `inset 0 0 0 3px rgba(0,0,0,0.12)` }}
+        className="pointer-events-none fixed inset-2 z-0 rounded-[20px] border sm:inset-3"
+        style={{ borderColor: palette.frame }}
         aria-hidden
       />
 
@@ -667,22 +622,22 @@ export function EventGameThemeShell({
         <header className="flex items-center justify-between gap-2">
           <Link
             href={`/event-games/${encodeURIComponent(slug)}`}
-            className="flex min-w-0 items-center gap-2"
+            className="flex min-w-0 touch-manipulation items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)]"
             aria-label="Về danh sách game"
           >
             {logo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={logo} alt="" className="h-9 w-9 shrink-0 rounded-xl bg-white/90 object-contain p-1" />
+              <img src={logo} alt="" className="h-10 w-10 shrink-0 rounded-xl bg-white/95 object-contain p-1" />
             ) : (
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[color:var(--eg-frame)] bg-black/20">
-                <Blossom size={22} />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[color:var(--eg-frame)] bg-black/30 text-[color:var(--eg-gold)]">
+                <Trophy size={18} strokeWidth={1.75} />
               </span>
             )}
             <span className="min-w-0">
-              <span className="block truncate text-[10px] font-bold uppercase tracking-[0.14em] text-[color:var(--eg-gold)]">
+              <span className="block truncate text-[11px] font-medium tracking-[0.02em] text-[color:var(--eg-gold)]/95">
                 {label}
               </span>
-              <span className="block truncate text-sm font-extrabold text-[color:var(--eg-ivory)]">
+              <span className="block truncate text-sm font-semibold text-[color:var(--eg-ivory)]">
                 {campaignTitle || "Mini-game sự kiện"}
               </span>
             </span>
@@ -691,21 +646,21 @@ export function EventGameThemeShell({
             {showHubLink ? (
               <Link
                 href={`/event-games/${encodeURIComponent(slug)}`}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[color:var(--eg-frame)] bg-black/20 text-[color:var(--eg-ivory)]"
+                className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-xl border border-[color:var(--eg-frame)] bg-black/24 text-[color:var(--eg-ivory)] transition-[background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-black/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)]"
                 aria-label="Danh sách game"
                 title="Danh sách game"
               >
-                <Home size={16} />
+                <Home size={17} strokeWidth={1.75} />
               </Link>
             ) : null}
             {showLeaderboardLink ? (
               <Link
                 href={`/event-games/${encodeURIComponent(slug)}/board`}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[color:var(--eg-frame)] bg-black/20 text-[color:var(--eg-gold)]"
+                className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-xl border border-[color:var(--eg-frame)] bg-black/24 text-[color:var(--eg-gold)] transition-[background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-black/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)]"
                 aria-label="Bảng xếp hạng"
                 title="Bảng xếp hạng"
               >
-                <Trophy size={16} />
+                <Trophy size={17} strokeWidth={1.75} />
               </Link>
             ) : null}
           </div>
@@ -713,27 +668,27 @@ export function EventGameThemeShell({
 
         {player ? (
           <div
-            className="mt-3 flex items-center justify-between gap-2 rounded-full border border-[color:var(--eg-frame)] bg-black/25 py-1.5 pl-3 pr-1.5"
+            className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[color:var(--eg-frame)] bg-black/28 py-1.5 pl-3 pr-1.5"
             data-testid="player-pill"
           >
-            <div className="min-w-0 text-xs">
-              <span className="font-bold text-[color:var(--eg-gold)]">{player.employeeCode}</span>
+            <div className="min-w-0 truncate text-xs">
+              <span className="font-semibold tabular-nums text-[color:var(--eg-gold)]">{player.employeeCode}</span>
               {player.fullName ? (
                 <span className="text-[color:var(--eg-ivory)]/85"> · {player.fullName}</span>
               ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <span className="rounded-full bg-[color:var(--eg-gold)] px-2.5 py-1 text-xs font-black tabular-nums text-[color:var(--eg-on-gold)]">
+              <span className="rounded-lg bg-[color:var(--eg-gold)] px-2.5 py-1 text-xs font-semibold tabular-nums text-[color:var(--eg-on-gold)]">
                 {formatPoints(player.totalScore)} điểm
               </span>
               {onSwitchPlayer ? (
                 <button
                   type="button"
                   onClick={onSwitchPlayer}
-                  className="flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-[color:var(--eg-ivory)]/80 hover:bg-white/10"
+                  className="flex h-8 touch-manipulation items-center gap-1 rounded-lg px-2 text-xs font-medium text-[color:var(--eg-ivory)]/80 transition-[background-color,color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-white/10 hover:text-[color:var(--eg-ivory)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)]"
                   title="Đổi mã nhân viên"
                 >
-                  <LogOut size={12} />
+                  <LogOut size={13} strokeWidth={1.75} />
                   <span className="hidden min-[380px]:inline">Đổi mã</span>
                 </button>
               ) : null}
@@ -741,7 +696,7 @@ export function EventGameThemeShell({
           </div>
         ) : null}
 
-        <main className="flex flex-1 flex-col">{children}</main>
+        <main className="flex flex-1 flex-col overscroll-y-contain">{children}</main>
       </div>
     </div>
   );

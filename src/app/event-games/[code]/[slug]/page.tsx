@@ -11,6 +11,7 @@ import {
   GoldButton,
   eventGameApiPath,
   eventGameFetch,
+  formatEventLabel,
   readEventGameToken,
   serverOffsetFrom,
   stationApiPath,
@@ -36,22 +37,22 @@ function stationRules(station: SafeEventGameStation & { question_count?: number 
   if (cfg.rules && cfg.rules.length > 0) return cfg.rules.slice(0, 4);
   if (station.game_type === "lucky_envelope") {
     return [
-      "Mỗi người chỉ có 01 lượt mở lì xì duy nhất.",
-      "Lắc điện thoại hoặc chạm vào bao lì xì trong thời gian đếm ngược.",
-      "Phần thưởng là điểm cộng hoặc hệ số nhân điểm.",
+      "Mỗi người chỉ có 1 lượt mở lì xì duy nhất",
+      "Lắc điện thoại hoặc chạm vào bao lì xì trong thời gian đếm ngược",
+      "Phần thưởng là điểm cộng hoặc hệ số nhân điểm",
     ];
   }
   if (station.game_type === "memory_quiz") {
     const c = station.config;
     return [
-      `Quan sát tranh trong ${c.observeDurationSec} giây.`,
-      `Trả lời ${count || c.questions.length} câu hỏi theo trí nhớ, ${c.timePerQuestionSec} giây/câu.`,
+      `Quan sát tranh trong ${c.observeDurationSec} giây`,
+      `Trả lời ${count || c.questions.length} câu hỏi theo trí nhớ, ${c.timePerQuestionSec} giây/câu`,
     ];
   }
   const c = station.config;
   return [
-    `${count || c.questions.length} câu hỏi, ${c.timePerQuestionSec} giây mỗi câu.`,
-    "Không quay lại câu trước — trả lời nhanh và chính xác!",
+    `${count || c.questions.length} câu hỏi, ${c.timePerQuestionSec} giây mỗi câu`,
+    "Không quay lại câu trước — trả lời nhanh và chính xác",
   ];
 }
 
@@ -152,7 +153,7 @@ export default function EventGameStationPage() {
     if (!candidate) return null;
     return {
       href: `/event-games/${encodeURIComponent(code)}/${encodeURIComponent(candidate.slug)}`,
-      label: `Chơi tiếp ${candidate.title.split(" - ")[0] || candidate.title}`,
+      label: `Chơi tiếp ${formatEventLabel(candidate.title.split(" - ")[0], candidate.title)}`,
     };
   }, [allStations, hubAttempts, station, code]);
 
@@ -199,15 +200,15 @@ export default function EventGameStationPage() {
         identityLabel={campaign.identity_label}
         identityPlaceholder={campaign.identity_placeholder}
         requireDepartment={campaign.require_department}
-        badge={station.title.split(" - ")[0] || "GAME"}
-        title={station.title.split(" - ").slice(1).join(" - ") || station.title}
+        badge={formatEventLabel(station.title.split(" - ")[0], "Game")}
+        title={formatEventLabel(station.title.split(" - ").slice(1).join(" - ") || station.title, station.title)}
         subtitle={station.subtitle}
         rules={stationRules(station)}
         disabledReason={
           campaignOpen
             ? null
             : campaign.status === "closed"
-              ? "Sự kiện đã kết thúc. Cảm ơn bạn đã quan tâm!"
+              ? "Sự kiện đã kết thúc. Cảm ơn bạn đã tham gia."
               : "Sự kiện chưa mở hoặc đang tạm dừng. Vui lòng chờ BTC."
         }
         onJoined={() => {
@@ -222,7 +223,7 @@ export default function EventGameStationPage() {
         title={campaign.status === "closed" ? "Sự kiện đã kết thúc" : "Sự kiện đang tạm dừng"}
         detail={
           campaign.status === "closed"
-            ? "Cảm ơn bạn đã tham gia! Xem kết quả trên Bảng xếp hạng."
+            ? "Cảm ơn bạn đã tham gia. Xem kết quả trên Bảng xếp hạng."
             : "Vui lòng chờ BTC mở lại để tiếp tục chơi."
         }
       >

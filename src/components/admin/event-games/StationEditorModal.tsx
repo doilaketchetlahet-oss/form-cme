@@ -6,7 +6,6 @@ import {
   ArrowDown,
   ArrowUp,
   ClipboardPaste,
-  Gift,
   Image as ImageIcon,
   Loader2,
   Plus,
@@ -56,6 +55,18 @@ export const GAME_TYPE_LABELS: Record<GameType, string> = {
 
 const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
 
+const INPUT_CLASS =
+  "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20";
+
+const TEXTAREA_CLASS =
+  "w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20";
+
+const BTN_PRIMARY =
+  "inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-sky-600 px-3.5 text-sm font-medium text-white transition-colors hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 disabled:cursor-not-allowed disabled:opacity-50 [touch-action:manipulation]";
+
+const BTN_SECONDARY =
+  "inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 disabled:cursor-not-allowed disabled:opacity-50 [touch-action:manipulation]";
+
 export function makeId(prefix: string) {
   const random =
     typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -86,8 +97,8 @@ export function defaultConfigFor(type: GameType): StationConfig {
       allowTap: true,
       interactionMode: "shake_or_tap",
       envelopeStyle: "tet-red",
-      greetingText: "Chúc Mừng Năm Mới — An Khang Thịnh Vượng!",
-      instructionText: "Lắc điện thoại hoặc chạm vào bao lì xì để nhận quà!",
+      greetingText: "Chúc mừng năm mới — An khang thịnh vượng",
+      instructionText: "Lắc điện thoại hoặc chạm vào bao lì xì để nhận quà",
       rewards: [
         { id: makeId("r"), label: "+100 Điểm", type: "points", value: 100, weight: 60, maxStock: null, color: "#DC2626" },
         { id: makeId("r"), label: "+500 Điểm", type: "points", value: 500, weight: 30, maxStock: 20, color: "#CA8A04" },
@@ -106,7 +117,7 @@ export function defaultConfigFor(type: GameType): StationConfig {
   }
   return {
     imageUrl: DEFAULT_MEMORY_IMAGE_URL,
-    imageCaption: "Hãy quan sát thật kỹ bức tranh!",
+    imageCaption: "Quan sát kỹ các chi tiết trong bức tranh",
     observeDurationSec: 60,
     scoringMode: "fixed",
     timePerQuestionSec: 15,
@@ -182,7 +193,7 @@ function StationEditorDialog({
   return (
     <div
       data-lp-root=""
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/50 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !saving) onClose();
       }}
@@ -191,14 +202,17 @@ function StationEditorDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="station-editor-title"
-        className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:rounded-3xl"
+        className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-xl border border-slate-200/80 bg-white shadow-xl sm:rounded-xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200/70 px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold tracking-wider text-sky-600 uppercase">
-              {GAME_TYPE_LABELS[value.game_type]} · {value.slug}
-            </p>
-            <h2 id="station-editor-title" className="truncate text-lg font-black text-slate-900">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-slate-500">{GAME_TYPE_LABELS[value.game_type]}</span>
+              <span className="rounded-md border border-slate-200/80 bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-600">
+                /{value.slug}
+              </span>
+            </div>
+            <h2 id="station-editor-title" className="mt-1 truncate text-lg font-semibold text-slate-900">
               {value.id ? "Chỉnh sửa game" : "Thêm game mới"}
             </h2>
           </div>
@@ -206,22 +220,23 @@ function StationEditorDialog({
             type="button"
             onClick={onClose}
             disabled={saving}
+            title="Đóng"
             aria-label="Đóng"
-            className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 disabled:opacity-40 [touch-action:manipulation]"
           >
-            <X size={18} />
+            <X size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Tên game" className="sm:col-span-2">
               <input
                 value={value.title}
                 onChange={(e) => setValue({ ...value, title: e.target.value })}
                 maxLength={120}
-                className="admin-field w-full rounded-xl px-3 py-2.5 text-sm"
-                placeholder="VD: GAME 1 - TẾT QUIZ"
+                className={INPUT_CLASS}
+                placeholder="VD: Game 1 - Tết Quiz"
               />
             </Field>
             <Field label="Mô tả ngắn / luật chơi" className="sm:col-span-2">
@@ -230,7 +245,7 @@ function StationEditorDialog({
                 onChange={(e) => setValue({ ...value, subtitle: e.target.value })}
                 maxLength={400}
                 rows={2}
-                className="admin-field w-full resize-y rounded-xl px-3 py-2.5 text-sm"
+                className={TEXTAREA_CLASS}
               />
             </Field>
             <Field label="Mã đường dẫn game (slug)">
@@ -242,14 +257,14 @@ function StationEditorDialog({
                     slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40),
                   })
                 }
-                className="admin-field w-full rounded-xl px-3 py-2.5 font-mono text-sm"
+                className={`${INPUT_CLASS} font-mono`}
               />
             </Field>
             <Field label="Trạng thái">
               <select
                 value={value.status}
                 onChange={(e) => setValue({ ...value, status: e.target.value as StationStatus })}
-                className="admin-field w-full rounded-xl px-3 py-2.5 text-sm"
+                className={INPUT_CLASS}
               >
                 <option value="open">Mở — người chơi vào được</option>
                 <option value="paused">Tạm dừng — chờ MC mở</option>
@@ -277,22 +292,16 @@ function StationEditorDialog({
           )}
         </div>
 
-        <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/80 px-5 py-3 sm:flex-row sm:justify-end sm:px-6">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-          >
+        <div className="flex flex-col-reverse gap-2 border-t border-slate-200/70 bg-slate-50/80 px-5 py-3 sm:flex-row sm:justify-end sm:px-6">
+          <button type="button" onClick={onClose} disabled={saving} className={BTN_SECONDARY}>
             Huỷ
           </button>
-          <button
-            type="button"
-            onClick={() => void handleSave()}
-            disabled={saving}
-            className="admin-primary flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-60"
-          >
-            {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+          <button type="button" onClick={() => void handleSave()} disabled={saving} className={BTN_PRIMARY}>
+            {saving ? (
+              <Loader2 size={16} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Save size={16} strokeWidth={1.75} aria-hidden="true" />
+            )}
             Lưu game
           </button>
         </div>
@@ -304,37 +313,37 @@ function StationEditorDialog({
 /* ───────────────────────── Validation ───────────────────────── */
 
 export function validateStation(value: StationFormValue): string | null {
-  if (!value.title.trim()) return "Vui lòng nhập tên game.";
+  if (!value.title.trim()) return "Vui lòng nhập tên game";
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(value.slug)) {
-    return "Mã đường dẫn game chỉ gồm chữ thường, số và dấu gạch ngang.";
+    return "Mã đường dẫn game chỉ gồm chữ thường, số và dấu gạch ngang";
   }
   if (value.game_type === "lucky_envelope") {
     const cfg = value.config as LuckyEnvelopeConfig;
-    if (!(cfg.countdownSec >= 3)) return "Thời gian đếm ngược tối thiểu 3 giây.";
-    if (!cfg.rewards.length) return "Cần ít nhất 1 phần thưởng.";
+    if (!(cfg.countdownSec >= 3)) return "Thời gian đếm ngược tối thiểu 3 giây";
+    if (!cfg.rewards.length) return "Cần ít nhất 1 phần thưởng";
     for (const [i, r] of cfg.rewards.entries()) {
-      if (!r.label.trim()) return `Phần thưởng #${i + 1} chưa có nhãn.`;
-      if (!(r.value > 0)) return `Phần thưởng #${i + 1}: giá trị phải lớn hơn 0.`;
-      if (!(r.weight >= 0)) return `Phần thưởng #${i + 1}: tỷ trọng không hợp lệ.`;
-      if (r.maxStock !== null && !(r.maxStock >= 0)) return `Phần thưởng #${i + 1}: số lượng không hợp lệ.`;
+      if (!r.label.trim()) return `Phần thưởng #${i + 1} chưa có nhãn`;
+      if (!(r.value > 0)) return `Phần thưởng #${i + 1}: giá trị phải lớn hơn 0`;
+      if (!(r.weight >= 0)) return `Phần thưởng #${i + 1}: tỷ trọng không hợp lệ`;
+      if (r.maxStock !== null && !(r.maxStock >= 0)) return `Phần thưởng #${i + 1}: số lượng không hợp lệ`;
     }
-    if (!cfg.rewards.some((r) => r.weight > 0)) return "Cần ít nhất 1 phần thưởng có tỷ trọng > 0.";
+    if (!cfg.rewards.some((r) => r.weight > 0)) return "Cần ít nhất 1 phần thưởng có tỷ trọng lớn hơn 0";
     return null;
   }
   const cfg = value.config as QuizConfig | MemoryQuizConfig;
-  if (!(cfg.timePerQuestionSec >= 3)) return "Thời gian mỗi câu tối thiểu 3 giây.";
-  if (!(cfg.pointsPerCorrect >= 0)) return "Điểm mỗi câu đúng không hợp lệ.";
+  if (!(cfg.timePerQuestionSec >= 3)) return "Thời gian mỗi câu tối thiểu 3 giây";
+  if (!(cfg.pointsPerCorrect >= 0)) return "Điểm mỗi câu đúng không hợp lệ";
   if (value.game_type === "memory_quiz") {
     const mem = cfg as MemoryQuizConfig;
-    if (!mem.imageUrl) return "Vui lòng chọn bức tranh quan sát.";
-    if (!(mem.observeDurationSec >= 5)) return "Thời gian quan sát tối thiểu 5 giây.";
+    if (!mem.imageUrl) return "Vui lòng chọn bức tranh quan sát";
+    if (!(mem.observeDurationSec >= 5)) return "Thời gian quan sát tối thiểu 5 giây";
   }
-  if (!cfg.questions.length) return "Cần ít nhất 1 câu hỏi.";
+  if (!cfg.questions.length) return "Cần ít nhất 1 câu hỏi";
   for (const [i, q] of cfg.questions.entries()) {
-    if (!q.text.trim()) return `Câu ${i + 1} chưa có nội dung.`;
-    if (q.options.length !== 4 || q.options.some((o) => !o.trim())) return `Câu ${i + 1} cần đủ 4 đáp án.`;
-    if (!(q.correctIndex >= 0 && q.correctIndex <= 3)) return `Câu ${i + 1} chưa chọn đáp án đúng.`;
-    if (q.timeLimitSec != null && !(q.timeLimitSec >= 3)) return `Câu ${i + 1}: thời gian riêng tối thiểu 3 giây.`;
+    if (!q.text.trim()) return `Câu ${i + 1} chưa có nội dung`;
+    if (q.options.length !== 4 || q.options.some((o) => !o.trim())) return `Câu ${i + 1} cần đủ 4 đáp án`;
+    if (!(q.correctIndex >= 0 && q.correctIndex <= 3)) return `Câu ${i + 1} chưa chọn đáp án đúng`;
+    if (q.timeLimitSec != null && !(q.timeLimitSec >= 3)) return `Câu ${i + 1}: thời gian riêng tối thiểu 3 giây`;
   }
   return null;
 }
@@ -354,9 +363,9 @@ function Field({
 }) {
   return (
     <label className={`block ${className}`}>
-      <span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}</span>
+      <span className="mb-1.5 block text-xs font-medium text-slate-600">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
     </label>
   );
 }
@@ -396,7 +405,7 @@ function NumberInput({
         const num = Number(raw);
         if (Number.isFinite(num)) onChange(num);
       }}
-      className="admin-field w-full rounded-xl px-3 py-2.5 text-sm tabular-nums"
+      className={`${INPUT_CLASS} tabular-nums`}
     />
   );
 }
@@ -404,32 +413,36 @@ function NumberInput({
 function RulesEditor({ rules, onChange }: { rules: string[]; onChange: (rules: string[]) => void }) {
   return (
     <div className="sm:col-span-2">
-      <div className="mb-1.5 flex items-center justify-between">
-        <span className="text-xs font-semibold text-slate-600">Luật chơi hiển thị cho người chơi ({rules.length})</span>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-slate-600 tabular-nums">
+          Luật chơi hiển thị cho người chơi ({rules.length})
+        </span>
         <button
           type="button"
           onClick={() => onChange([...rules, ""])}
-          className="flex items-center gap-1 text-xs font-semibold text-sky-700 hover:text-sky-800"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-sky-700 transition-colors hover:bg-sky-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 [touch-action:manipulation]"
         >
-          <Plus size={12} /> Thêm dòng
+          <Plus size={16} strokeWidth={1.75} aria-hidden="true" /> Thêm dòng
         </button>
       </div>
       {rules.length === 0 ? (
-        <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-400">Chưa có luật chơi riêng.</p>
+        <p className="rounded-lg border border-slate-200/70 bg-slate-50/80 px-3 py-2 text-xs text-slate-500">
+          Chưa có luật chơi riêng
+        </p>
       ) : (
-        <ul className="space-y-1.5">
+        <ul className="space-y-2">
           {rules.map((rule, index) => (
             <li key={index} className="flex items-center gap-2">
-              <span className="w-5 text-center text-xs font-bold text-slate-400">{index + 1}</span>
+              <span className="w-6 text-center font-mono text-xs text-slate-400 tabular-nums">{index + 1}</span>
               <input
                 value={rule}
                 onChange={(e) => onChange(rules.map((r, i) => (i === index ? e.target.value : r)))}
                 maxLength={200}
                 aria-label={`Luật chơi ${index + 1}`}
-                className="admin-field min-w-0 flex-1 rounded-lg px-3 py-1.5 text-sm"
+                className={`${INPUT_CLASS} h-9 flex-1`}
               />
               <IconButton label="Xoá dòng" danger onClick={() => onChange(rules.filter((_, i) => i !== index))}>
-                <Trash2 size={13} />
+                <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
               </IconButton>
             </li>
           ))}
@@ -442,7 +455,7 @@ function RulesEditor({ rules, onChange }: { rules: string[]; onChange: (rules: s
 function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-sm font-black text-slate-900">{children}</h3>
+      <h3 className="text-sm font-semibold text-slate-900">{children}</h3>
       {aside}
     </div>
   );
@@ -456,36 +469,42 @@ function ScoringFields({
   patch: (p: Partial<QuizConfig>) => void;
 }) {
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cách tính điểm">
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Cách tính điểm">
         {(
           [
-            ["fixed", "Điểm cố định", "Mỗi câu đúng nhận đúng số điểm cấu hình."],
-            ["speed", "Điểm + Thưởng tốc độ", "Trả lời càng nhanh, điểm thưởng càng cao."],
+            ["fixed", "Điểm cố định", "Mỗi câu đúng nhận đúng số điểm cấu hình"],
+            ["speed", "Điểm + Thưởng tốc độ", "Trả lời càng nhanh, điểm thưởng càng cao"],
           ] as [ScoringMode, string, string][]
-        ).map(([mode, label, hint]) => (
-          <button
-            key={mode}
-            type="button"
-            role="radio"
-            aria-checked={config.scoringMode === mode}
-            onClick={() => patch({ scoringMode: mode })}
-            className={`rounded-2xl border p-3 text-left transition ${
-              config.scoringMode === mode
-                ? "border-sky-400 bg-sky-50 ring-2 ring-sky-200"
-                : "border-slate-200 bg-white hover:border-slate-300"
-            }`}
-          >
-            <span className="block text-sm font-bold text-slate-900">{label}</span>
-            <span className="mt-0.5 block text-[11px] text-slate-500">{hint}</span>
-          </button>
-        ))}
+        ).map(([mode, label, hint]) => {
+          const active = config.scoringMode === mode;
+          return (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => patch({ scoringMode: mode })}
+              className={`cursor-pointer rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 [touch-action:manipulation] ${
+                active
+                  ? "border-sky-600 bg-sky-50/60 ring-1 ring-sky-600/20"
+                  : "border-slate-200/80 bg-white hover:border-slate-300"
+              }`}
+            >
+              <span className="block text-sm font-medium text-slate-900">{label}</span>
+              <span className="mt-0.5 block text-xs text-slate-500">{hint}</span>
+            </button>
+          );
+        })}
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field label="Điểm mỗi câu đúng">
           <NumberInput value={config.pointsPerCorrect} min={0} max={100000} onChange={(v) => patch({ pointsPerCorrect: v ?? 0 })} />
         </Field>
-        <Field label="Thưởng tốc độ tối đa" hint={config.scoringMode === "speed" ? "Cộng thêm khi trả lời ngay lập tức" : "Chỉ dùng ở chế độ tốc độ"}>
+        <Field
+          label="Thưởng tốc độ tối đa"
+          hint={config.scoringMode === "speed" ? "Cộng thêm khi trả lời ngay lập tức" : "Chỉ dùng ở chế độ tốc độ"}
+        >
           <NumberInput value={config.speedBonusMax} min={0} max={100000} onChange={(v) => patch({ speedBonusMax: v ?? 0 })} />
         </Field>
         <Field label="Thời gian mỗi câu (giây)">
@@ -509,7 +528,7 @@ export function parsePastedQuestions(text: string): { questions: QuizQuestion[];
     .forEach((line, index) => {
       const parts = (line.includes("\t") ? line.split("\t") : line.split("|")).map((p) => p.trim());
       if (parts.length < 6) {
-        errors.push(`Dòng ${index + 1}: cần 6 cột (câu hỏi, 4 đáp án, đáp án đúng).`);
+        errors.push(`Dòng ${index + 1}: cần 6 cột (câu hỏi, 4 đáp án, đáp án đúng)`);
         return;
       }
       const [prompt, a, b, c, d, answerRaw, timeRaw] = parts;
@@ -517,7 +536,7 @@ export function parsePastedQuestions(text: string): { questions: QuizQuestion[];
       let correctIndex = OPTION_LETTERS.indexOf(answer as (typeof OPTION_LETTERS)[number]);
       if (correctIndex < 0 && /^[1-4]$/.test(answer)) correctIndex = Number(answer) - 1;
       if (!prompt || ![a, b, c, d].every(Boolean) || correctIndex < 0) {
-        errors.push(`Dòng ${index + 1}: thiếu nội dung hoặc đáp án đúng không phải A–D.`);
+        errors.push(`Dòng ${index + 1}: thiếu nội dung hoặc đáp án đúng không phải A–D`);
         return;
       }
       const time = Number(timeRaw);
@@ -558,11 +577,11 @@ function QuestionListEditor({
   const applyPaste = (mode: "append" | "replace") => {
     const { questions: parsed, errors } = parsePastedQuestions(pasteText);
     if (!parsed.length) {
-      toast.error(errors[0] ?? "Không đọc được câu hỏi nào.");
+      toast.error(errors[0] ?? "Không đọc được câu hỏi nào");
       return;
     }
     onChange(mode === "replace" ? parsed : [...questions, ...parsed]);
-    toast.success(`Đã thêm ${parsed.length} câu hỏi${errors.length ? ` (bỏ qua ${errors.length} dòng lỗi)` : ""}.`);
+    toast.success(`Đã thêm ${parsed.length} câu hỏi${errors.length ? ` (bỏ qua ${errors.length} dòng lỗi)` : ""}`);
     setPasteText("");
     setPasteOpen(false);
   };
@@ -572,52 +591,39 @@ function QuestionListEditor({
       <SectionTitle
         aside={
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setPasteOpen((v) => !v)}
-              className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <ClipboardPaste size={13} /> Dán nhanh
+            <button type="button" onClick={() => setPasteOpen((v) => !v)} className={BTN_SECONDARY}>
+              <ClipboardPaste size={16} strokeWidth={1.75} className="text-slate-500" aria-hidden="true" /> Dán nhanh
             </button>
-            <button
-              type="button"
-              onClick={() => onChange([...questions, emptyQuestion()])}
-              className="flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50"
-            >
-              <Plus size={13} /> Thêm câu hỏi
+            <button type="button" onClick={() => onChange([...questions, emptyQuestion()])} className={BTN_SECONDARY}>
+              <Plus size={16} strokeWidth={1.75} className="text-slate-500" aria-hidden="true" /> Thêm câu hỏi
             </button>
           </div>
         }
       >
-        Câu hỏi ({questions.length})
+        <span className="tabular-nums">Câu hỏi ({questions.length})</span>
       </SectionTitle>
 
       {pasteOpen && (
-        <div className="mb-3 rounded-2xl border border-dashed border-sky-300 bg-sky-50/60 p-3">
-          <p className="mb-2 text-[11px] leading-5 text-slate-600">
-            Mỗi dòng một câu: <code className="rounded bg-white px-1">Câu hỏi | Đáp án A | B | C | D | Đáp án đúng (A–D) | Giây (tuỳ chọn)</code>.
-            Có thể copy trực tiếp các cột từ Excel (phân tách bằng tab).
+        <div className="mb-4 rounded-lg border border-dashed border-slate-300 bg-slate-50/80 p-4">
+          <p className="mb-2 text-xs leading-5 text-slate-600">
+            Mỗi dòng một câu:{" "}
+            <code className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-xs text-slate-700">
+              Câu hỏi | Đáp án A | B | C | D | Đáp án đúng (A–D) | Giây (tuỳ chọn)
+            </code>
+            . Có thể copy trực tiếp các cột từ Excel (phân tách bằng tab).
           </p>
           <textarea
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
             rows={5}
-            placeholder={"Hoa đặc trưng Tết miền Bắc? | Mai | Đào | Cúc | Sen | B"}
-            className="admin-field w-full rounded-xl px-3 py-2 font-mono text-xs"
+            placeholder="Hoa đặc trưng Tết miền Bắc? | Mai | Đào | Cúc | Sen | B"
+            className={`${TEXTAREA_CLASS} font-mono text-xs`}
           />
-          <div className="mt-2 flex flex-wrap justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => applyPaste("replace")}
-              className="rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-50"
-            >
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={() => applyPaste("replace")} className={BTN_SECONDARY}>
               Thay toàn bộ
             </button>
-            <button
-              type="button"
-              onClick={() => applyPaste("append")}
-              className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700"
-            >
+            <button type="button" onClick={() => applyPaste("append")} className={BTN_PRIMARY}>
               Thêm vào cuối
             </button>
           </div>
@@ -626,9 +632,9 @@ function QuestionListEditor({
 
       <ol className="space-y-3">
         {questions.map((q, index) => (
-          <li key={q.id} className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
-            <div className="mb-2 flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-black text-white">
+          <li key={q.id} className="rounded-lg border border-slate-200/80 bg-white p-4">
+            <div className="mb-3 flex items-center gap-2">
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200/80 bg-slate-100 font-mono text-xs font-medium text-slate-700 tabular-nums">
                 {index + 1}
               </span>
               <input
@@ -637,14 +643,14 @@ function QuestionListEditor({
                 placeholder="Nội dung câu hỏi"
                 aria-label={`Nội dung câu ${index + 1}`}
                 maxLength={400}
-                className="admin-field min-w-0 flex-1 rounded-xl px-3 py-2 text-sm font-semibold"
+                className={`${INPUT_CLASS} min-w-0 flex-1 font-medium`}
               />
-              <div className="flex shrink-0 items-center">
-                <IconButton label="Lên" onClick={() => move(index, -1)} disabled={index === 0}>
-                  <ArrowUp size={14} />
+              <div className="flex shrink-0 items-center gap-1">
+                <IconButton label="Chuyển lên" onClick={() => move(index, -1)} disabled={index === 0}>
+                  <ArrowUp size={16} strokeWidth={1.75} aria-hidden="true" />
                 </IconButton>
-                <IconButton label="Xuống" onClick={() => move(index, 1)} disabled={index === questions.length - 1}>
-                  <ArrowDown size={14} />
+                <IconButton label="Chuyển xuống" onClick={() => move(index, 1)} disabled={index === questions.length - 1}>
+                  <ArrowDown size={16} strokeWidth={1.75} aria-hidden="true" />
                 </IconButton>
                 <IconButton
                   label="Xoá câu hỏi"
@@ -652,7 +658,7 @@ function QuestionListEditor({
                   onClick={() => onChange(questions.filter((_, i) => i !== index))}
                   disabled={questions.length <= 1}
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
                 </IconButton>
               </div>
             </div>
@@ -662,8 +668,8 @@ function QuestionListEditor({
                 return (
                   <div
                     key={letter}
-                    className={`flex items-center gap-2 rounded-xl border px-2 py-1.5 ${
-                      correct ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-slate-50/60"
+                    className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 transition-colors ${
+                      correct ? "border-emerald-300 bg-emerald-50/70" : "border-slate-200/80 bg-slate-50/60"
                     }`}
                   >
                     <input
@@ -672,9 +678,15 @@ function QuestionListEditor({
                       checked={correct}
                       onChange={() => update(index, { correctIndex: optionIndex })}
                       aria-label={`Đáp án ${letter} đúng`}
-                      className="h-4 w-4 accent-emerald-600"
+                      className="h-4 w-4 cursor-pointer accent-emerald-600"
                     />
-                    <span className={`w-4 text-xs font-black ${correct ? "text-emerald-700" : "text-slate-400"}`}>{letter}</span>
+                    <span
+                      className={`w-4 font-mono text-xs font-medium ${
+                        correct ? "text-emerald-700" : "text-slate-500"
+                      }`}
+                    >
+                      {letter}
+                    </span>
                     <input
                       value={q.options[optionIndex] ?? ""}
                       onChange={(e) => {
@@ -685,14 +697,14 @@ function QuestionListEditor({
                       }}
                       placeholder={`Đáp án ${letter}`}
                       maxLength={200}
-                      className="min-w-0 flex-1 bg-transparent py-1 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+                      className="min-w-0 flex-1 bg-transparent py-1 text-sm text-slate-900 outline-none placeholder:text-slate-400"
                     />
                   </div>
                 );
               })}
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-              <span>Thời gian riêng:</span>
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+              <span>Thời gian riêng (giây)</span>
               <input
                 type="number"
                 min={3}
@@ -701,9 +713,9 @@ function QuestionListEditor({
                 placeholder={`${defaultTime}s (mặc định)`}
                 onChange={(e) => update(index, { timeLimitSec: e.target.value === "" ? null : Number(e.target.value) })}
                 aria-label={`Thời gian riêng câu ${index + 1}`}
-                className="admin-field w-32 rounded-lg px-2 py-1 text-xs"
+                className="h-8 w-36 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
               />
-              <span className="text-emerald-700">Đáp án đúng: {OPTION_LETTERS[q.correctIndex] ?? "?"}</span>
+              <span className="font-medium text-emerald-700">Đáp án đúng: {OPTION_LETTERS[q.correctIndex] ?? "?"}</span>
             </div>
           </li>
         ))}
@@ -732,8 +744,10 @@ function IconButton({
       aria-label={label}
       onClick={onClick}
       disabled={disabled}
-      className={`rounded-lg p-1.5 text-slate-400 disabled:opacity-30 ${
-        danger ? "hover:bg-red-50 hover:text-red-600" : "hover:bg-slate-100 hover:text-slate-700"
+      className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 disabled:cursor-not-allowed disabled:opacity-30 [touch-action:manipulation] ${
+        danger
+          ? "text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+          : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
       }`}
     >
       {children}
@@ -746,7 +760,7 @@ function IconButton({
 function QuizSection({ config, patch }: { config: QuizConfig; patch: (p: Partial<QuizConfig>) => void }) {
   return (
     <>
-      <section className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+      <section className="rounded-lg border border-slate-200/70 bg-slate-50/80 p-4">
         <SectionTitle>Cách tính điểm & thời gian</SectionTitle>
         <ScoringFields config={config} patch={patch} />
       </section>
@@ -775,11 +789,11 @@ function MemorySection({
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
     if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) {
-      toast.error("Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.");
+      toast.error("Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP");
       return;
     }
     if (file.size > 6 * 1024 * 1024) {
-      toast.error("Ảnh tối đa 6MB.");
+      toast.error("Ảnh tối đa 6MB");
       return;
     }
     setUploading(true);
@@ -787,7 +801,7 @@ function MemorySection({
       const url = await uploadAsset(file);
       if (url) {
         patch({ imageUrl: url });
-        toast.success("Đã tải bức tranh lên.");
+        toast.success("Đã tải bức tranh lên");
       }
     } finally {
       setUploading(false);
@@ -797,25 +811,25 @@ function MemorySection({
 
   return (
     <>
-      <section className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+      <section className="rounded-lg border border-slate-200/70 bg-slate-50/80 p-4">
         <SectionTitle>Bức tranh quan sát</SectionTitle>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-          <div className="relative aspect-[3/2] overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="relative aspect-[3/2] overflow-hidden rounded-lg border border-slate-200/80 bg-white">
             {config.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={config.imageUrl} alt="Bức tranh quan sát" className="h-full w-full object-contain" />
             ) : (
               <div className="flex h-full items-center justify-center text-slate-400">
-                <ImageIcon size={28} />
+                <ImageIcon size={16} strokeWidth={1.75} aria-hidden="true" />
               </div>
             )}
             {uploading && (
-              <div className="absolute inset-0 flex items-center justify-center bg-white/70">
-                <Loader2 className="animate-spin text-sky-600" />
+              <div className="absolute inset-0 flex items-center justify-center bg-white/75">
+                <Loader2 size={16} strokeWidth={1.75} className="animate-spin text-sky-600" aria-hidden="true" />
               </div>
             )}
             {isDefault && (
-              <span className="absolute top-2 left-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+              <span className="absolute top-2 left-2 rounded-md border border-slate-200/80 bg-white/95 px-2 py-0.5 text-xs font-medium text-slate-700">
                 Tranh Tết mặc định
               </span>
             )}
@@ -833,32 +847,32 @@ function MemorySection({
                 type="button"
                 onClick={() => inputRef.current?.click()}
                 disabled={uploading}
-                className="flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-50"
+                className={BTN_PRIMARY}
               >
-                <Upload size={13} /> Tải tranh mới
+                <Upload size={16} strokeWidth={1.75} aria-hidden="true" /> Tải tranh mới
               </button>
               {!isDefault && (
                 <button
                   type="button"
                   onClick={() => patch({ imageUrl: DEFAULT_MEMORY_IMAGE_URL })}
-                  className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className={BTN_SECONDARY}
                 >
-                  <RotateCcw size={13} /> Dùng tranh Tết mặc định
+                  <RotateCcw size={16} strokeWidth={1.75} className="text-slate-500" aria-hidden="true" /> Dùng tranh mặc định
                 </button>
               )}
             </div>
-            <p className="text-[11px] leading-5 text-slate-500">
-              JPG/PNG/WebP tối đa 6MB, tự nén về 1920px. Nếu đổi tranh, nhớ sửa lại câu hỏi cho khớp chi tiết trong tranh mới.
+            <p className="text-xs leading-5 text-slate-500">
+              JPG, PNG hoặc WebP tối đa 6MB, tự nén về 1920px. Nếu đổi tranh, nhớ cập nhật câu hỏi cho khớp chi tiết mới.
             </p>
             <Field label="Lời nhắc khi quan sát">
               <input
                 value={config.imageCaption ?? ""}
                 onChange={(e) => patch({ imageCaption: e.target.value })}
                 maxLength={240}
-                className="admin-field w-full rounded-xl px-3 py-2.5 text-sm"
+                className={INPUT_CLASS}
               />
             </Field>
-            <Field label="Thời gian quan sát (giây)" hint="Mặc định 60 giây. Tải lại trang không làm reset đồng hồ.">
+            <Field label="Thời gian quan sát (giây)" hint="Mặc định 60 giây, tải lại trang không reset đồng hồ">
               <NumberInput
                 value={config.observeDurationSec}
                 min={5}
@@ -869,7 +883,7 @@ function MemorySection({
           </div>
         </div>
       </section>
-      <section className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+      <section className="rounded-lg border border-slate-200/70 bg-slate-50/80 p-4">
         <SectionTitle>Cách tính điểm & thời gian</SectionTitle>
         <ScoringFields config={config} patch={patch} />
       </section>
@@ -894,7 +908,7 @@ function EnvelopeSection({
   const tap = config.allowTap ?? mode !== "shake_only";
   const setInteraction = (nextShake: boolean, nextTap: boolean) => {
     if (!nextShake && !nextTap) {
-      toast.error("Cần bật ít nhất một cách mở bao.");
+      toast.error("Cần bật ít nhất một cách mở bao");
       return;
     }
     patch({
@@ -914,27 +928,37 @@ function EnvelopeSection({
 
   return (
     <>
-      <section className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+      <section className="rounded-lg border border-slate-200/70 bg-slate-50/80 p-4">
         <SectionTitle>Cách chơi</SectionTitle>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="Đếm ngược (giây)">
             <NumberInput value={config.countdownSec} min={3} max={120} onChange={(v) => patch({ countdownSec: v ?? 0 })} />
           </Field>
-          <label className="flex items-center gap-2 self-end rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-            <input type="checkbox" checked={shake} onChange={(e) => setInteraction(e.target.checked, tap)} className="h-4 w-4" />
-            <span className="text-sm font-semibold text-slate-700">Lắc điện thoại</span>
+          <label className="flex h-10 cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 bg-white px-3 transition-colors hover:bg-slate-50">
+            <input
+              type="checkbox"
+              checked={shake}
+              onChange={(e) => setInteraction(e.target.checked, tap)}
+              className="h-4 w-4 cursor-pointer accent-sky-600"
+            />
+            <span className="text-sm font-medium text-slate-700">Lắc điện thoại</span>
           </label>
-          <label className="flex items-center gap-2 self-end rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-            <input type="checkbox" checked={tap} onChange={(e) => setInteraction(shake, e.target.checked)} className="h-4 w-4" />
-            <span className="text-sm font-semibold text-slate-700">Chạm mở bao</span>
+          <label className="flex h-10 cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 bg-white px-3 transition-colors hover:bg-slate-50">
+            <input
+              type="checkbox"
+              checked={tap}
+              onChange={(e) => setInteraction(shake, e.target.checked)}
+              className="h-4 w-4 cursor-pointer accent-sky-600"
+            />
+            <span className="text-sm font-medium text-slate-700">Chạm mở bao</span>
           </label>
           <Field label="Lời chúc khi mở bao" className="sm:col-span-3">
             <input
               value={config.greetingText ?? ""}
               onChange={(e) => patch({ greetingText: e.target.value })}
               maxLength={200}
-              placeholder="Chúc Mừng Năm Mới — An Khang Thịnh Vượng!"
-              className="admin-field w-full rounded-xl px-3 py-2.5 text-sm"
+              placeholder="Chúc mừng năm mới — An khang thịnh vượng"
+              className={INPUT_CLASS}
             />
           </Field>
           <Field label="Hướng dẫn trước khi mở" className="sm:col-span-3">
@@ -943,7 +967,7 @@ function EnvelopeSection({
               onChange={(e) => patch({ instructionText: e.target.value })}
               rows={2}
               maxLength={300}
-              className="admin-field w-full resize-y rounded-xl px-3 py-2.5 text-sm"
+              className={TEXTAREA_CLASS}
             />
           </Field>
         </div>
@@ -962,39 +986,37 @@ function EnvelopeSection({
                   ],
                 })
               }
-              className="flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-50"
+              className={BTN_SECONDARY}
             >
-              <Plus size={13} /> Thêm phần thưởng
+              <Plus size={16} strokeWidth={1.75} className="text-slate-500" aria-hidden="true" /> Thêm phần thưởng
             </button>
           }
         >
-          Danh sách phần thưởng ({config.rewards.length})
+          <span className="tabular-nums">Danh sách phần thưởng ({config.rewards.length})</span>
         </SectionTitle>
-        <p className="mb-3 text-[11px] leading-5 text-slate-500">
-          Tỷ lệ hiển thị được tính tự động từ tỷ trọng. Để trống “Số lượng” = không giới hạn; khi hết số lượng,
-          phần thưởng tự loại khỏi vòng bốc.
+        <p className="mb-3 text-xs leading-5 text-slate-500">
+          Tỷ lệ hiển thị được tính tự động từ tỷ trọng. Để trống mục Số lượng nếu không giới hạn; khi hết số lượng, phần thưởng sẽ tự loại khỏi vòng bốc.
         </p>
         <ul className="space-y-3">
           {config.rewards.map((reward, index) => {
             const percent = reward.weight > 0 && totalWeight > 0 ? (reward.weight / totalWeight) * 100 : 0;
             return (
-              <li key={reward.id} className="rounded-2xl border border-slate-200 bg-white p-3">
+              <li key={reward.id} className="rounded-lg border border-slate-200/80 bg-white p-4">
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
                     value={reward.color || "#DC2626"}
                     onChange={(e) => updateReward(index, { color: e.target.value })}
                     aria-label="Màu phần thưởng"
-                    className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border border-slate-200"
+                    className="h-10 w-10 shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-white p-1"
                   />
-                  <Gift size={15} className="shrink-0 text-rose-500" />
                   <input
                     value={reward.label}
                     onChange={(e) => updateReward(index, { label: e.target.value })}
                     placeholder="VD: +500 Point hoặc x2 Hệ số"
                     aria-label={`Nhãn phần thưởng ${index + 1}`}
                     maxLength={60}
-                    className="admin-field min-w-0 flex-1 rounded-xl px-3 py-2 text-sm font-semibold"
+                    className={`${INPUT_CLASS} min-w-0 flex-1 font-medium`}
                   />
                   <IconButton
                     label="Xoá phần thưởng"
@@ -1002,10 +1024,10 @@ function EnvelopeSection({
                     disabled={config.rewards.length <= 1}
                     onClick={() => patch({ rewards: config.rewards.filter((_, i) => i !== index) })}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
                   </IconButton>
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
                   <Field label="Loại">
                     <select
                       value={reward.type}
@@ -1017,7 +1039,7 @@ function EnvelopeSection({
                           multiplierScope: type === "multiplier" ? reward.multiplierScope ?? "all_points" : undefined,
                         });
                       }}
-                      className="admin-field w-full rounded-xl px-2 py-2 text-sm"
+                      className={INPUT_CLASS}
                     >
                       <option value="points">Cộng điểm</option>
                       <option value="multiplier">Hệ số nhân</option>
@@ -1026,7 +1048,7 @@ function EnvelopeSection({
                   <Field label={reward.type === "multiplier" ? "Hệ số (x)" : "Số điểm"}>
                     <NumberInput
                       value={reward.value}
-                      min={reward.type === "multiplier" ? 1 : 1}
+                      min={1}
                       step={reward.type === "multiplier" ? 0.1 : 10}
                       onChange={(v) => updateReward(index, { value: v ?? 0 })}
                     />
@@ -1036,7 +1058,7 @@ function EnvelopeSection({
                       <select
                         value={reward.multiplierScope ?? "all_points"}
                         onChange={(e) => updateReward(index, { multiplierScope: e.target.value as MultiplierScope })}
-                        className="admin-field w-full rounded-xl px-2 py-2 text-sm"
+                        className={INPUT_CLASS}
                       >
                         <option value="all_points">Tổng tất cả game</option>
                         <option value="previous_games">Các game trước đó</option>
@@ -1058,14 +1080,14 @@ function EnvelopeSection({
                     />
                   </Field>
                 </div>
-                <div className="mt-2 flex items-center gap-2">
+                <div className="mt-3 flex items-center gap-3">
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
                     <div
                       className="h-full rounded-full"
-                      style={{ width: `${Math.min(100, percent)}%`, background: reward.color || "#DC2626" }}
+                      style={{ width: `${Math.min(100, percent)}%`, background: reward.color || "#0284c7" }}
                     />
                   </div>
-                  <span className="w-14 text-right text-xs font-bold text-slate-700 tabular-nums">
+                  <span className="w-14 text-right font-mono text-xs font-medium text-slate-700 tabular-nums">
                     {percent.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%
                   </span>
                 </div>

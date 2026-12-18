@@ -10,6 +10,8 @@ import {
   CountdownRing,
   GoldButton,
   ShellCard,
+  calmCopy,
+  formatEventLabel,
   formatPoints,
   postStationAction,
   useNow,
@@ -22,8 +24,23 @@ type Phase = "intro" | "active" | "drawing" | "revealed";
 const ENVELOPE_COUNT = 5;
 
 function rewardHeadline(reward: EnvelopeRewardResult): string {
-  if (reward.type === "multiplier") return `x${Number(Number(reward.value).toFixed(2))} HỆ SỐ`;
-  return `+${formatPoints(reward.value)} Point`;
+  if (reward.type === "multiplier") return `x${Number(Number(reward.value).toFixed(2))} Hệ số`;
+  return `+${formatPoints(reward.value)} điểm`;
+}
+
+function normalizeRewardText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\b(point|points|diem|he so)\b/g, "")
+    .replace(/[^a-z0-9.x+]/g, "");
+}
+
+function hasDistinctRewardLabel(reward: EnvelopeRewardResult, headline: string): boolean {
+  const label = (reward.label ?? "").trim();
+  if (!label) return false;
+  return normalizeRewardText(label) !== normalizeRewardText(headline);
 }
 
 function Envelope({
@@ -49,7 +66,7 @@ function Envelope({
       disabled={disabled}
       aria-label={`Mở bao lì xì số ${index + 1}`}
       data-testid={`envelope-${index}`}
-      className="relative touch-manipulation p-0.5 transition-transform active:scale-95 disabled:cursor-default disabled:active:scale-100"
+      className="relative touch-manipulation rounded-xl p-0.5 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)] disabled:cursor-default disabled:active:scale-100"
     >
       {/* The button stays put (stable tap target); only the artwork moves. */}
       <motion.span
@@ -59,17 +76,17 @@ function Envelope({
           reduce
             ? undefined
             : opened
-              ? { y: -30, scale: 1.25, opacity: 0 }
+              ? { y: -26, scale: 1.18, opacity: 0 }
               : shaking
-                ? { rotate: [tilt - 6, tilt + 6, tilt - 4, tilt + 4, tilt], y: [0, -4, 0] }
-                : { y: [0, -5, 0] }
+                ? { rotate: [tilt - 6, tilt + 6, tilt - 4, tilt + 4, tilt], y: [0, -3, 0] }
+                : { rotate: tilt, y: 0 }
         }
         transition={
           opened
-            ? { duration: 0.45 }
+            ? { duration: 0.38, ease: [0.22, 1, 0.36, 1] }
             : shaking
-              ? { duration: 0.45, repeat: Infinity }
-              : { duration: 2.4, repeat: Infinity, delay: index * 0.25, ease: "easeInOut" }
+              ? { duration: 0.42, repeat: Infinity }
+              : { duration: 0.2 }
         }
       >
       <svg viewBox="0 0 80 112" className="h-auto w-[clamp(46px,13.5vw,64px)] drop-shadow-[0_10px_14px_rgba(0,0,0,0.45)]">
@@ -117,10 +134,10 @@ function Burst({ reduce }: { reduce: boolean }) {
         );
       })}
       <motion.span
-        className="absolute rounded-full border-4 border-[color:var(--eg-gold)]"
-        initial={{ width: 20, height: 20, opacity: 0.9 }}
-        animate={{ width: 320, height: 320, opacity: 0 }}
-        transition={{ duration: 0.9, ease: "easeOut" }}
+        className="absolute h-44 w-44 rounded-full border-2 border-[color:var(--eg-gold)]"
+        initial={{ scale: 0.15, opacity: 0.85 }}
+        animate={{ scale: 1.75, opacity: 0 }}
+        transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
       />
     </div>
   );
@@ -255,60 +272,61 @@ export function LuckyEnvelopePlayer({
   const closed = station.status !== "open";
 
   if (phase === "revealed" && reward) {
+    const headline = rewardHeadline(reward);
+    const showDistinctLabel = hasDistinctRewardLabel(reward, headline);
+    const greeting = calmCopy(cfg.greetingText, "Chúc mừng năm mới — An khang thịnh vượng, vạn sự như ý");
     return (
-      <div className="mt-6 flex flex-col gap-4" data-testid="envelope-revealed">
+      <div className="mt-5 flex flex-col gap-4 overscroll-y-contain" data-testid="envelope-revealed">
         <div className="relative">
           {justOpened ? <Burst reduce={reduce} /> : null}
           <motion.div
-            initial={reduce || !justOpened ? false : { opacity: 0, scale: 0.4, rotate: -8 }}
-            animate={{ opacity: 1, scale: 1, rotate: 0 }}
-            transition={{ type: "spring", stiffness: 200, damping: 16 }}
-            className="relative overflow-hidden rounded-[28px] p-[3px] shadow-[0_0_60px_rgba(250,204,21,0.45)]"
-            style={{ background: "linear-gradient(160deg,#fef08a,var(--eg-gold) 40%,var(--eg-gold-deep))" }}
+            initial={reduce || !justOpened ? false : { opacity: 0, scale: 0.92, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            className="relative overflow-hidden rounded-2xl border border-[color:var(--eg-gold)]/55 bg-gradient-to-b from-[#8b1419] to-[#4f090d] px-5 py-7 text-center shadow-[0_8px_28px_rgba(0,0,0,0.32)]"
           >
-            <div className="rounded-[25px] bg-gradient-to-b from-[#991b1b] to-[#5c0b0e] px-5 py-7 text-center">
-              <p className="text-xs font-black uppercase tracking-[0.22em] text-[color:var(--eg-gold)]">Lì xì của bạn</p>
-              <motion.p
-                className="mt-3 text-[44px] font-black leading-none text-[color:var(--eg-gold)] drop-shadow-[0_3px_0_rgba(0,0,0,0.4)]"
-                animate={reduce ? undefined : { scale: [1, 1.05, 1] }}
-                transition={reduce ? undefined : { duration: 1.8, repeat: Infinity }}
-                data-testid="reward-headline"
-              >
-                {rewardHeadline(reward)}
-              </motion.p>
-              {reward.type === "multiplier" ? (
-                <p className="mt-2 text-sm font-bold text-[#fef3c7]">{reward.label}</p>
-              ) : null}
-              <p className="mt-4 text-lg font-extrabold text-[#fef3c7]">
-                {cfg.greetingText || "Chúc mừng năm mới!"}
-              </p>
-              <p className="mx-auto mt-3 max-w-[32ch] text-[13px] text-[#fef3c7]/85">
-                {reward.type === "multiplier"
-                  ? reward.multiplierScope === "previous_games"
-                    ? `Điểm các game trước được nhân x${Number(Number(reward.value).toFixed(2))} tự động.`
-                    : `Toàn bộ điểm của bạn được nhân x${Number(Number(reward.value).toFixed(2))} tự động.`
-                  : `${formatPoints(reward.value)} điểm đã được cộng vào tổng điểm.`}
-              </p>
-              <div className="mx-auto mt-4 inline-flex flex-col rounded-2xl bg-black/30 px-6 py-3">
-                <span className="text-[11px] font-bold uppercase text-[#fef3c7]/75">Tổng điểm hiện tại</span>
-                <span className="text-3xl font-black tabular-nums text-[color:var(--eg-gold)]" data-testid="reward-total">
-                  {formatPoints(player?.total_score)}
-                </span>
-              </div>
+            <p className="text-xs font-medium tracking-[0.02em] text-[color:var(--eg-gold)]">Lì xì của bạn</p>
+            <p
+              className="mt-3 text-[38px] font-bold leading-none tabular-nums text-[color:var(--eg-gold)] sm:text-[42px]"
+              data-testid="reward-headline"
+            >
+              {headline}
+            </p>
+            {showDistinctLabel ? (
+              <p className="mt-2 text-sm font-medium text-[color:var(--eg-ivory)]">{reward.label}</p>
+            ) : null}
+            <p className="mx-auto mt-3 max-w-[30ch] text-sm text-[color:var(--eg-ivory)]/85">
+              {reward.type === "multiplier"
+                ? reward.multiplierScope === "previous_games"
+                  ? `Áp dụng tự động nhân x${Number(Number(reward.value).toFixed(2))} cho điểm các game trước`
+                  : "Áp dụng tự động vào tổng điểm chuỗi game"
+                : `${formatPoints(reward.value)} điểm đã được cộng tự động vào tổng điểm`}
+            </p>
+            <p className="mx-auto mt-4 max-w-[30ch] text-[15px] font-semibold leading-snug text-[color:var(--eg-ivory)]" style={{ textWrap: "balance" }}>
+              {greeting}
+            </p>
+            <div className="mx-auto mt-5 inline-flex min-w-[168px] flex-col rounded-xl border border-[color:var(--eg-frame)] bg-black/30 px-6 py-3">
+              <span className="text-xs font-medium text-[color:var(--eg-ivory)]/75">Tổng điểm hiện tại</span>
+              <span className="mt-1 text-3xl font-bold tabular-nums text-[color:var(--eg-gold)]" data-testid="reward-total">
+                {formatPoints(player?.total_score)}
+              </span>
             </div>
           </motion.div>
         </div>
-        <p className="flex items-center justify-center gap-2 text-center text-sm font-semibold text-[color:var(--eg-ivory)]/90">
-          <Lock size={15} /> Lượt lắc đã hoàn tất — mỗi người chỉ có 1 lượt, không thể lắc lại.
-        </p>
+        <div className="flex justify-center">
+          <div className="inline-flex items-center gap-2 rounded-xl border border-[color:var(--eg-frame)] bg-black/20 px-3.5 py-2 text-xs font-medium text-[color:var(--eg-ivory)]/85">
+            <Lock size={14} strokeWidth={1.75} className="shrink-0 text-[color:var(--eg-gold)]" />
+            <span>Đã hoàn tất lượt mở duy nhất của bạn</span>
+          </div>
+        </div>
         <Link href={`/event-games/${encodeURIComponent(code)}/board`} className="block">
           <GoldButton testId="go-leaderboard">
-            <Trophy size={20} /> Xem Bảng xếp hạng
+            <Trophy size={18} strokeWidth={1.75} /> Xem Bảng xếp hạng
           </GoldButton>
         </Link>
         <Link href={nextHref || `/event-games/${encodeURIComponent(code)}`} className="block">
           <GoldButton variant="ghost" testId="go-hub">
-            <Home size={18} /> {nextLabel || "Về danh sách game"}
+            <Home size={18} strokeWidth={1.75} /> {nextLabel || "Về danh sách game"}
           </GoldButton>
         </Link>
       </div>
@@ -319,21 +337,21 @@ export function LuckyEnvelopePlayer({
   const drawing = phase === "drawing";
 
   return (
-    <div className="mt-5 flex flex-col items-center gap-4" data-testid="envelope-stage">
+    <div className="mt-5 flex flex-col items-center gap-4 overscroll-y-contain" data-testid="envelope-stage">
       <div className="flex w-full items-center justify-between gap-3">
         <div className="min-w-0">
-          <span className="inline-block rounded-full border border-[color:var(--eg-frame)] bg-black/25 px-3 py-1 text-[11px] font-black uppercase tracking-[0.16em] text-[color:var(--eg-gold)]">
-            {station.title.split(" - ")[0] || "GAME"}
+          <span className="inline-block rounded-lg border border-[color:var(--eg-frame)] bg-black/20 px-3 py-1 text-xs font-medium tracking-[0.02em] text-[color:var(--eg-gold)]">
+            {formatEventLabel(station.title.split(" - ")[0], "Game")}
           </span>
-          <h1 className="mt-2 text-[24px] font-black leading-tight text-[color:var(--eg-gold)] drop-shadow-[0_2px_0_rgba(0,0,0,0.35)]">
-            {station.title.split(" - ").slice(1).join(" - ") || station.title}
+          <h1 className="mt-2 text-2xl font-semibold leading-tight text-[color:var(--eg-ivory)]">
+            {formatEventLabel(station.title.split(" - ").slice(1).join(" - ") || station.title, station.title)}
           </h1>
         </div>
-        <CountdownRing remainingMs={remainingMs} totalMs={countdownSec * 1000} size={70} />
+        <CountdownRing remainingMs={remainingMs} totalMs={countdownSec * 1000} size={68} />
       </div>
 
-      <span className="rounded-full bg-[color:var(--eg-gold)] px-4 py-1.5 text-xs font-black uppercase tracking-wide text-[color:var(--eg-on-gold)]">
-        01 lượt lắc duy nhất
+      <span className="rounded-lg border border-amber-200/40 bg-[color:var(--eg-gold)] px-3.5 py-1 text-xs font-semibold text-[color:var(--eg-on-gold)]">
+        1 lượt mở duy nhất
       </span>
 
       <ShellCard className="relative w-full overflow-hidden">
@@ -351,65 +369,65 @@ export function LuckyEnvelopePlayer({
           ))}
         </div>
         {drawing ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/20">
-            <Loader2 className="animate-spin text-[color:var(--eg-gold)]" size={34} />
+          <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+            <Loader2 className="animate-spin text-[color:var(--eg-gold)]" size={30} strokeWidth={1.75} />
           </div>
         ) : null}
         {active && sensor !== "off" && sensor !== "denied" ? (
           <div className="mx-auto mt-1 h-2 w-3/4 overflow-hidden rounded-full bg-black/30" aria-hidden>
             <div
-              className="h-full rounded-full bg-[color:var(--eg-gold)] transition-[width] duration-100"
-              style={{ width: `${Math.round(intensity * 100)}%` }}
+              className="h-full origin-left rounded-full bg-[color:var(--eg-gold)] transition-transform duration-100"
+              style={{ transform: `scaleX(${Math.max(0.02, intensity)})` }}
             />
           </div>
         ) : null}
-        <p className="mt-3 text-center text-sm font-semibold text-[color:var(--eg-ivory)]" data-testid="envelope-hint">
+        <p className="mt-3 text-center text-sm font-medium text-[color:var(--eg-ivory)]" data-testid="envelope-hint">
           {phase === "intro"
-            ? cfg.instructionText || "Lắc mạnh điện thoại hoặc chạm vào một bao lì xì để nhận thưởng!"
+            ? calmCopy(cfg.instructionText, "Lắc điện thoại hoặc chạm vào một bao lì xì để nhận thưởng")
             : drawing
               ? "Đang mở lì xì…"
               : sensor === "calibrating"
-                ? "Giữ yên máy giây lát… rồi LẮC MẠNH!"
+                ? "Giữ yên máy giây lát rồi lắc điện thoại"
                 : sensor === "ready"
                   ? allowTap
-                    ? "LẮC MẠNH điện thoại — hoặc chạm vào bao lì xì bạn thích!"
-                    : "LẮC MẠNH điện thoại để mở lì xì!"
-                  : "Chạm vào bao lì xì bạn thích để mở!"}
+                    ? "Lắc điện thoại hoặc chạm vào bao lì xì bạn chọn"
+                    : "Lắc điện thoại để mở lì xì"
+                  : "Chạm vào bao lì xì bạn chọn để mở"}
         </p>
       </ShellCard>
 
       {sensor === "denied" && active ? (
         <p className="text-center text-xs text-[color:var(--eg-ivory)]/80">
-          Máy chưa cho phép cảm biến chuyển động — bạn chỉ cần chạm vào bao lì xì.
+          Máy chưa cho phép cảm biến chuyển động — bạn chỉ cần chạm vào bao lì xì
         </p>
       ) : null}
 
       {error ? (
-        <p className="w-full rounded-xl bg-black/30 px-3 py-2 text-center text-sm font-semibold text-[color:var(--eg-danger)]" role="alert">
+        <p className="w-full rounded-xl bg-black/30 px-3 py-2 text-center text-sm font-medium text-[color:var(--eg-danger)]" role="alert">
           {error}
         </p>
       ) : null}
 
       {phase === "intro" ? (
         <>
-          <div className="grid w-full grid-cols-2 gap-2 text-center text-xs text-[color:var(--eg-ivory)]/90">
-            <div className="flex items-center justify-center gap-1.5 rounded-xl border border-[color:var(--eg-frame)] bg-black/20 px-2 py-2.5">
-              <Vibrate size={15} className="text-[color:var(--eg-gold)]" /> Lắc điện thoại
+          <div className="grid w-full grid-cols-2 gap-2.5 text-center text-xs text-[color:var(--eg-ivory)]/90">
+            <div className="flex items-center justify-center gap-1.5 rounded-xl border border-[color:var(--eg-frame)] bg-black/20 px-2.5 py-2.5">
+              <Vibrate size={16} strokeWidth={1.75} className="text-[color:var(--eg-gold)]" /> Lắc điện thoại
             </div>
-            <div className="flex items-center justify-center gap-1.5 rounded-xl border border-[color:var(--eg-frame)] bg-black/20 px-2 py-2.5">
-              <Hand size={15} className="text-[color:var(--eg-gold)]" /> Hoặc chạm bao lì xì
+            <div className="flex items-center justify-center gap-1.5 rounded-xl border border-[color:var(--eg-frame)] bg-black/20 px-2.5 py-2.5">
+              <Hand size={16} strokeWidth={1.75} className="text-[color:var(--eg-gold)]" /> Hoặc chạm bao lì xì
             </div>
           </div>
           <GoldButton onClick={() => void begin()} disabled={busyStart || closed} testId="envelope-begin">
-            {busyStart ? <Loader2 size={20} className="animate-spin" /> : <Smartphone size={20} />}
+            {busyStart ? <Loader2 size={18} strokeWidth={1.75} className="animate-spin" /> : <Smartphone size={18} strokeWidth={1.75} />}
             Bắt đầu lắc lì xì
           </GoldButton>
           {closed ? (
-            <p className="text-center text-sm font-semibold text-[color:var(--eg-danger)]">
-              Game này đang tạm đóng, vui lòng chờ BTC mở lại.
+            <p className="text-center text-sm font-medium text-[color:var(--eg-danger)]">
+              Game này đang tạm đóng, vui lòng chờ BTC mở lại
             </p>
           ) : (
-            <p className="text-center text-[11px] text-[color:var(--eg-ivory)]/70">
+            <p className="text-center text-xs text-[color:var(--eg-ivory)]/70">
               Có {countdownSec} giây sau khi bấm. Hết giờ hệ thống tự mở 1 bao cho bạn.
             </p>
           )}

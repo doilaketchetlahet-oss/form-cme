@@ -15,7 +15,9 @@ import {
   EventGameApiError,
   GoldButton,
   ShellCard,
+  calmCopy,
   eventGameFetch,
+  formatEventLabel,
   formatPoints,
   parseTime,
   postStationAction,
@@ -200,22 +202,22 @@ export function QuestionRunner({
   const progress = total > 0 ? Math.min(1, (shownIndex + (feedback ? 1 : 0)) / total) : 0;
 
   return (
-    <div className="mt-4 flex flex-col gap-4" data-testid="question-runner">
+    <div className="mt-4 flex flex-col gap-4 overscroll-y-contain" data-testid="question-runner">
       {/* Top bar */}
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between">
-            <span className="text-sm font-black tracking-wide text-[color:var(--eg-ivory)]" data-testid="question-counter">
+            <span className="text-sm font-semibold tabular-nums text-[color:var(--eg-ivory)]" data-testid="question-counter">
               Câu {String(shownIndex + 1).padStart(2, "0")}
-              <span className="text-[color:var(--eg-ivory)]/60"> / {String(total).padStart(2, "0")}</span>
+              <span className="font-normal text-[color:var(--eg-ivory)]/60"> / {String(total).padStart(2, "0")}</span>
             </span>
           </div>
-          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-black/30">
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-black/30">
             <motion.div
-              className="h-full rounded-full"
-              style={{ background: "linear-gradient(90deg,#fde68a,var(--eg-gold))" }}
-              animate={{ width: `${Math.max(4, progress * 100)}%` }}
-              transition={{ duration: reduce ? 0 : 0.4 }}
+              className="h-full origin-left rounded-full bg-[color:var(--eg-gold)]"
+              initial={false}
+              animate={{ scaleX: Math.max(0.04, progress) }}
+              transition={{ duration: reduce ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
             />
           </div>
         </div>
@@ -225,25 +227,24 @@ export function QuestionRunner({
       <AnimatePresence mode="wait">
         <motion.div
           key={question.id || index}
-          initial={reduce ? false : { opacity: 0, x: 24 }}
+          initial={reduce ? false : { opacity: 0, x: 18 }}
           animate={{ opacity: 1, x: 0 }}
-          exit={reduce ? undefined : { opacity: 0, x: -24 }}
-          transition={{ duration: 0.22 }}
+          exit={reduce ? undefined : { opacity: 0, x: -18 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           className="flex flex-col gap-3"
         >
           {/* Question card */}
-          <div className="relative rounded-[24px] bg-[color:var(--eg-surface)] p-5 text-[color:var(--eg-surface-text)] shadow-[0_20px_40px_-18px_rgba(0,0,0,0.7)]">
-            <div className="absolute inset-x-6 -top-px h-1 rounded-b-full bg-[color:var(--eg-gold)]" aria-hidden />
+          <div className="relative rounded-2xl border border-amber-200/35 bg-[color:var(--eg-surface)] p-5 text-[color:var(--eg-surface-text)] shadow-[0_2px_10px_rgba(0,0,0,0.16)]">
             {question.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={question.imageUrl}
                 alt=""
-                className="mb-3 max-h-48 w-full rounded-2xl object-contain"
+                className="mb-3 max-h-48 w-full rounded-xl object-contain"
               />
             ) : null}
             <p
-              className="text-[19px] font-extrabold leading-snug text-[#1f0a0b] sm:text-xl"
+              className="text-[18px] font-semibold leading-snug text-[#271210] sm:text-[19px]"
               style={{ textWrap: "pretty" }}
               data-testid="question-text"
             >
@@ -259,31 +260,35 @@ export function QuestionRunner({
               const isWrongPick = feedback && isSelected && !feedback.correct;
               const locked = !!feedback || busy || selected !== null;
               let tone =
-                "bg-[color:var(--eg-ivory)] text-[#2a0d0e] border-transparent shadow-[0_6px_0_rgba(0,0,0,0.22)]";
-              if (isCorrect) tone = "bg-emerald-500 text-white border-emerald-200 shadow-[0_6px_0_#065f46]";
-              else if (isWrongPick) tone = "bg-red-600 text-white border-red-200 shadow-[0_6px_0_#7f1d1d]";
-              else if (isSelected) tone = "bg-[color:var(--eg-gold)] text-[color:var(--eg-on-gold)] border-white shadow-[0_6px_0_rgba(0,0,0,0.3)]";
-              else if (feedback) tone = "bg-[color:var(--eg-ivory)]/60 text-[#2a0d0e]/70 border-transparent";
+                "bg-[#fffaf0] text-[#271210] border-amber-200/55 shadow-[0_2px_6px_rgba(0,0,0,0.12)] hover:bg-[#fef3d6] hover:border-amber-300/80";
+              if (isCorrect) tone = "bg-emerald-600 text-white border-emerald-400/70 shadow-[0_2px_8px_rgba(0,0,0,0.18)]";
+              else if (isWrongPick) tone = "bg-rose-700 text-white border-rose-400/70 shadow-[0_2px_8px_rgba(0,0,0,0.18)]";
+              else if (isSelected) tone = "bg-[color:var(--eg-gold)] text-[color:var(--eg-on-gold)] border-amber-200 shadow-[0_2px_8px_rgba(0,0,0,0.18)]";
+              else if (feedback) tone = "bg-[#fffaf0]/60 text-[#271210]/60 border-transparent";
               return (
                 <motion.button
                   key={i}
                   type="button"
                   disabled={locked}
                   onClick={() => void submit(i)}
-                  whileTap={reduce || locked ? undefined : { scale: 0.98, y: 3 }}
-                  className={`flex min-h-[58px] w-full items-center gap-3 rounded-2xl border-2 px-3 py-2.5 text-left text-[16px] font-bold leading-snug transition-colors disabled:cursor-default ${tone}`}
+                  whileTap={reduce || locked ? undefined : { scale: 0.985 }}
+                  className={`flex min-h-[54px] w-full touch-manipulation items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-[15px] font-medium leading-snug transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#4a080b] disabled:cursor-default ${tone}`}
                   data-testid={`option-${i}`}
                   aria-pressed={isSelected}
                 >
                   <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base font-black ${
-                      isCorrect || isWrongPick ? "bg-white/25 text-white" : "bg-[color:var(--eg-primary)] text-[color:var(--eg-gold)]"
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tabular-nums ${
+                      isCorrect || isWrongPick
+                        ? "bg-white/20 text-white"
+                        : isSelected
+                          ? "bg-[color:var(--eg-on-gold)]/15 text-[color:var(--eg-on-gold)]"
+                          : "bg-[color:var(--eg-primary)] text-[color:var(--eg-gold)]"
                     }`}
                   >
-                    {isCorrect ? <Check size={18} /> : isWrongPick ? <X size={18} /> : LETTERS[i]}
+                    {isCorrect ? <Check size={16} strokeWidth={2} /> : isWrongPick ? <X size={16} strokeWidth={2} /> : LETTERS[i]}
                   </span>
                   <span className="min-w-0 flex-1">{option}</span>
-                  {isSelected && !feedback ? <Loader2 size={16} className="shrink-0 animate-spin" /> : null}
+                  {isSelected && !feedback ? <Loader2 size={16} strokeWidth={1.75} className="shrink-0 animate-spin" /> : null}
                 </motion.button>
               );
             })}
@@ -292,34 +297,34 @@ export function QuestionRunner({
       </AnimatePresence>
 
       {/* Floating score badge */}
-      <div className="pointer-events-none fixed inset-x-0 top-[11%] z-30 flex justify-center">
+      <div className="pointer-events-none fixed inset-x-0 top-[11%] z-30 flex justify-center px-4">
         <AnimatePresence>
           {feedback ? (
             <motion.div
               key={`fb-${feedback.index}`}
-              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 20, scale: 0.7 }}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.94 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -40, scale: 0.9 }}
-              transition={{ type: "spring", stiffness: 380, damping: 22 }}
-              className={`rounded-full px-6 py-3 text-2xl font-black shadow-2xl ring-4 ${
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -16, scale: 0.96 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className={`rounded-xl border px-5 py-2.5 text-lg font-bold tabular-nums shadow-[0_8px_24px_rgba(0,0,0,0.32)] ${
                 feedback.correct
-                  ? "bg-[color:var(--eg-gold)] text-[color:var(--eg-on-gold)] ring-white/70"
-                  : "bg-black/75 text-white ring-white/30"
+                  ? "border-amber-200/70 bg-[color:var(--eg-gold)] text-[color:var(--eg-on-gold)]"
+                  : "border-white/20 bg-stone-950/88 text-white"
               }`}
               data-testid="answer-feedback"
             >
               {feedback.correct
                 ? `+${formatPoints(feedback.points)} điểm`
                 : feedback.timedOut || feedback.selected === null
-                  ? "Hết giờ!"
-                  : "Chưa đúng rồi!"}
+                  ? "Hết giờ"
+                  : "Chưa đúng"}
             </motion.div>
           ) : null}
         </AnimatePresence>
       </div>
 
       {error ? (
-        <p className="rounded-xl bg-black/30 px-3 py-2 text-center text-sm font-semibold text-[color:var(--eg-danger)]" role="alert">
+        <p className="rounded-xl bg-black/30 px-3 py-2 text-center text-sm font-medium text-[color:var(--eg-danger)]" role="alert">
           {error}
         </p>
       ) : null}
@@ -333,15 +338,15 @@ export function QuestionRunner({
 
 export function RuleChips({ items }: { items: { icon: React.ReactNode; label: string; value: string }[] }) {
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid grid-cols-3 gap-2.5">
       {items.map((item, i) => (
         <div
           key={i}
-          className="flex flex-col items-center gap-1 rounded-2xl border border-[color:var(--eg-frame)] bg-black/20 px-2 py-3 text-center"
+          className="flex flex-col items-center gap-1 rounded-xl border border-[color:var(--eg-frame)] bg-black/20 px-2.5 py-3 text-center"
         >
           <span className="text-[color:var(--eg-gold)]">{item.icon}</span>
-          <span className="text-lg font-black leading-none text-[color:var(--eg-ivory)]">{item.value}</span>
-          <span className="text-[11px] font-semibold text-[color:var(--eg-ivory)]/70">{item.label}</span>
+          <span className="text-base font-semibold leading-none tabular-nums text-[color:var(--eg-ivory)]">{item.value}</span>
+          <span className="text-xs text-[color:var(--eg-ivory)]/75">{item.label}</span>
         </div>
       ))}
     </div>
@@ -376,46 +381,47 @@ export function StationIntro({
   const reduce = useReducedMotion();
   return (
     <motion.div
-      initial={reduce ? false : { opacity: 0, y: 14 }}
+      initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      className="mt-6 flex flex-col gap-4"
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      className="mt-5 flex flex-col gap-4"
       data-testid="station-intro"
     >
       <div className="text-center">
         {badge ? (
-          <span className="inline-block rounded-full border border-[color:var(--eg-frame)] bg-black/25 px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-[color:var(--eg-gold)]">
-            {badge}
+          <span className="inline-block rounded-lg border border-[color:var(--eg-frame)] bg-black/20 px-3 py-1 text-xs font-medium tracking-[0.02em] text-[color:var(--eg-gold)]">
+            {formatEventLabel(badge, badge)}
           </span>
         ) : null}
         <h1
-          className="mt-3 text-[28px] font-black leading-tight text-[color:var(--eg-gold)] drop-shadow-[0_2px_0_rgba(0,0,0,0.35)]"
+          className="mt-3 text-2xl font-semibold leading-tight text-[color:var(--eg-ivory)] sm:text-[26px]"
           style={{ textWrap: "balance" }}
         >
-          {title}
+          {formatEventLabel(title, title)}
         </h1>
-        {subtitle ? <p className="mx-auto mt-2 max-w-[34ch] text-sm text-[color:var(--eg-ivory)]/90">{subtitle}</p> : null}
+        {subtitle ? <p className="mx-auto mt-2 max-w-[34ch] text-sm text-[color:var(--eg-ivory)]/85">{calmCopy(subtitle)}</p> : null}
       </div>
       <RuleChips items={chips} />
       {rules && rules.length > 0 ? (
-        <ul className="space-y-2 rounded-2xl border border-[color:var(--eg-frame)] bg-black/20 p-4 text-sm text-[color:var(--eg-ivory)]">
+        <ul className="space-y-2.5 rounded-2xl border border-[color:var(--eg-frame)] bg-black/20 p-4 text-sm text-[color:var(--eg-ivory)]">
           {rules.map((rule, i) => (
-            <li key={i} className="flex gap-2.5">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[color:var(--eg-gold)] text-[11px] font-black text-[color:var(--eg-on-gold)]">
+            <li key={i} className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[color:var(--eg-gold)] text-xs font-semibold tabular-nums text-[color:var(--eg-on-gold)]">
                 {i + 1}
               </span>
-              <span>{rule}</span>
+              <span className="leading-snug">{calmCopy(rule)}</span>
             </li>
           ))}
         </ul>
       ) : null}
       {children}
       {error ? (
-        <p className="rounded-xl bg-black/30 px-3 py-2 text-center text-sm font-semibold text-[color:var(--eg-danger)]" role="alert">
+        <p className="rounded-xl bg-black/30 px-3 py-2 text-center text-sm font-medium text-[color:var(--eg-danger)]" role="alert">
           {error}
         </p>
       ) : null}
       <GoldButton onClick={onStart} disabled={busy || disabled} testId="station-start">
-        {busy ? <Loader2 size={20} className="animate-spin" /> : <Play size={20} fill="currentColor" />}
+        {busy ? <Loader2 size={18} strokeWidth={1.75} className="animate-spin" /> : <Play size={18} strokeWidth={1.75} fill="currentColor" />}
         {cta}
       </GoldButton>
     </motion.div>
@@ -441,54 +447,52 @@ export function CompletedPanel({
   const total = attempt.total_questions || attempt.answers?.length || 0;
   return (
     <motion.div
-      initial={reduce ? false : { opacity: 0, scale: 0.94 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ type: "spring", stiffness: 220, damping: 22 }}
-      className="mt-6 flex flex-col gap-4"
+      initial={reduce ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+      className="mt-5 flex flex-col gap-4"
       data-testid="station-completed"
     >
       <ShellCard className="relative overflow-hidden text-center">
-        <motion.div
-          className="mx-auto flex h-24 w-24 items-center justify-center rounded-full shadow-[0_0_40px_rgba(250,204,21,0.55)]"
-          style={{ background: "linear-gradient(160deg,#fef08a,var(--eg-gold) 50%,var(--eg-gold-deep))" }}
-          animate={reduce ? undefined : { rotate: [0, -6, 6, 0], scale: [1, 1.06, 1] }}
-          transition={reduce ? undefined : { duration: 1.6, repeat: Infinity, repeatDelay: 1.4 }}
+        <div
+          className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-200/50 shadow-[0_2px_10px_rgba(0,0,0,0.2)]"
+          style={{ background: "linear-gradient(160deg, #fce28b, var(--eg-gold) 52%, var(--eg-gold-deep))" }}
         >
-          <Trophy size={46} className="text-[color:var(--eg-on-gold)]" />
-        </motion.div>
-        <p className="mt-4 text-xs font-black uppercase tracking-[0.2em] text-[color:var(--eg-gold)]">Hoàn thành</p>
-        <h2 className="mt-1 text-2xl font-black text-[color:var(--eg-ivory)]" style={{ textWrap: "balance" }}>
+          <Trophy size={30} strokeWidth={1.75} className="text-[color:var(--eg-on-gold)]" />
+        </div>
+        <p className="mt-4 text-xs font-medium tracking-[0.02em] text-[color:var(--eg-gold)]">Hoàn thành</p>
+        <h2 className="mt-1 text-xl font-semibold text-[color:var(--eg-ivory)]" style={{ textWrap: "balance" }}>
           {title}
         </h2>
         <div className="mt-5 grid grid-cols-2 gap-2.5">
-          <div className="rounded-2xl bg-[color:var(--eg-surface)] p-3 text-[color:var(--eg-surface-text)]">
-            <p className="text-[11px] font-bold uppercase opacity-70">Trả lời đúng</p>
-            <p className="mt-1 text-2xl font-black tabular-nums" data-testid="completed-correct">
+          <div className="rounded-xl border border-amber-200/35 bg-[color:var(--eg-surface)] p-3 text-[color:var(--eg-surface-text)]">
+            <p className="text-xs font-medium text-[#5c3a21]">Trả lời đúng</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums" data-testid="completed-correct">
               {attempt.correct_count ?? 0}/{total}
             </p>
           </div>
-          <div className="rounded-2xl bg-[color:var(--eg-surface)] p-3 text-[color:var(--eg-surface-text)]">
-            <p className="text-[11px] font-bold uppercase opacity-70">Điểm game này</p>
-            <p className="mt-1 text-2xl font-black tabular-nums" data-testid="completed-points">
+          <div className="rounded-xl border border-amber-200/35 bg-[color:var(--eg-surface)] p-3 text-[color:var(--eg-surface-text)]">
+            <p className="text-xs font-medium text-[#5c3a21]">Điểm game này</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums" data-testid="completed-points">
               +{formatPoints(attempt.raw_points)}
             </p>
           </div>
         </div>
-        <div className="mt-2.5 rounded-2xl border border-[color:var(--eg-frame)] bg-black/25 p-3">
-          <p className="text-[11px] font-bold uppercase text-[color:var(--eg-ivory)]/70">Tổng điểm hiện tại</p>
-          <p className="mt-1 text-3xl font-black tabular-nums text-[color:var(--eg-gold)]" data-testid="completed-total">
+        <div className="mt-2.5 rounded-xl border border-[color:var(--eg-frame)] bg-black/25 p-3.5">
+          <p className="text-xs font-medium text-[color:var(--eg-ivory)]/75">Tổng điểm hiện tại</p>
+          <p className="mt-1 text-3xl font-bold tabular-nums text-[color:var(--eg-gold)]" data-testid="completed-total">
             {formatPoints(player?.total_score)}
           </p>
         </div>
       </ShellCard>
       <Link href={`/event-games/${encodeURIComponent(code)}/board`} className="block">
         <GoldButton testId="go-leaderboard">
-          <Trophy size={20} /> Xem Bảng xếp hạng
+          <Trophy size={18} strokeWidth={1.75} /> Xem Bảng xếp hạng
         </GoldButton>
       </Link>
       <Link href={nextHref || `/event-games/${encodeURIComponent(code)}`} className="block">
         <GoldButton variant="ghost" testId="go-hub">
-          <Home size={18} /> {nextLabel || "Về danh sách game"}
+          <Home size={18} strokeWidth={1.75} /> {nextLabel || "Về danh sách game"}
         </GoldButton>
       </Link>
     </motion.div>
@@ -595,19 +599,19 @@ export function QuizGamePlayer({
 
   return (
     <StationIntro
-      badge={station.title.split(" - ")[0] || "GAME"}
+      badge={station.title.split(" - ")[0] || "Game"}
       title={station.title.split(" - ").slice(1).join(" - ") || station.title}
       subtitle={station.subtitle}
       chips={[
-        { icon: <ListChecks size={18} />, label: "Số câu", value: String(questionCount) },
-        { icon: <Clock3 size={18} />, label: "Giây/câu", value: `${cfg.timePerQuestionSec}s` },
-        { icon: <Gauge size={18} />, label: "Tính điểm", value: scoringLabel(cfg.scoringMode) },
+        { icon: <ListChecks size={17} strokeWidth={1.75} />, label: "Số câu", value: String(questionCount) },
+        { icon: <Clock3 size={17} strokeWidth={1.75} />, label: "Giây/câu", value: `${cfg.timePerQuestionSec}s` },
+        { icon: <Gauge size={17} strokeWidth={1.75} />, label: "Tính điểm", value: scoringLabel(cfg.scoringMode) },
       ]}
       rules={rules}
-      cta="BẮT ĐẦU CHƠI"
+      cta="Bắt đầu chơi"
       busy={busy}
       disabled={closed}
-      error={closed ? "Game này đang tạm đóng, vui lòng chờ BTC mở lại." : error}
+      error={closed ? "Game này đang tạm đóng, vui lòng chờ BTC mở lại" : error}
       onStart={() => void start()}
     />
   );

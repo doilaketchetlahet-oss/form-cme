@@ -7,8 +7,10 @@ import type { EventGamePlayer, IdentityMode, SafeEventGameStation } from "@/lib/
 import {
   EventGameApiError,
   GoldButton,
+  calmCopy,
   eventGameApiPath,
   eventGameFetch,
+  formatEventLabel,
   storeEventGameToken,
 } from "./EventGameThemeShell";
 
@@ -48,7 +50,7 @@ export function EmployeeLoginCard({
   subtitle,
   rules,
   disabledReason,
-  ctaLabel = "BẮT ĐẦU CHƠI",
+  ctaLabel = "Bắt đầu chơi",
   onJoined,
 }: EmployeeLoginCardProps) {
   const reduce = useReducedMotion();
@@ -67,15 +69,15 @@ export function EmployeeLoginCard({
     if (busy || disabledReason) return;
     const employeeCode = code.trim().toUpperCase();
     if (!employeeCode) {
-      setError(`Vui lòng nhập ${identityLabel || "mã định danh"}.`);
+      setError(`Vui lòng nhập ${identityLabel || "mã định danh"}`);
       return;
     }
     if (showProfile && needsProfile && !fullName.trim() && identityMode !== "open") {
-      setError("Vui lòng nhập Họ và tên để tham gia.");
+      setError("Vui lòng nhập họ và tên để tham gia");
       return;
     }
     if (showProfile && requireDepartment && !department.trim()) {
-      setError("Vui lòng nhập Phòng ban.");
+      setError("Vui lòng nhập phòng ban");
       return;
     }
     setBusy(true);
@@ -117,50 +119,51 @@ export function EmployeeLoginCard({
   return (
     <motion.form
       onSubmit={submit}
-      initial={reduce ? false : { opacity: 0, y: 14 }}
+      initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
       className="mt-5 flex flex-col gap-4"
       data-testid="employee-login"
       noValidate
     >
       <div className="text-center">
         {badge ? (
-          <span className="inline-block rounded-full border border-[color:var(--eg-frame)] bg-black/25 px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-[color:var(--eg-gold)]">
-            {badge}
+          <span className="inline-block rounded-lg border border-[color:var(--eg-frame)] bg-black/20 px-3 py-1 text-xs font-medium tracking-[0.02em] text-[color:var(--eg-gold)]">
+            {formatEventLabel(badge, badge)}
           </span>
         ) : null}
         {title ? (
           <h1
-            className="mt-3 text-[28px] font-black leading-tight text-[color:var(--eg-gold)] drop-shadow-[0_2px_0_rgba(0,0,0,0.35)]"
+            className="mt-3 text-2xl font-semibold leading-tight text-[color:var(--eg-ivory)] sm:text-[26px]"
             style={{ textWrap: "balance" }}
           >
             {title}
           </h1>
         ) : null}
         {subtitle ? (
-          <p className="mx-auto mt-2 max-w-[34ch] text-sm text-[color:var(--eg-ivory)]/90">{subtitle}</p>
+          <p className="mx-auto mt-2 max-w-[34ch] text-sm text-[color:var(--eg-ivory)]/85">{calmCopy(subtitle)}</p>
         ) : null}
       </div>
 
       {rules && rules.length > 0 ? (
-        <ul className="space-y-2 rounded-2xl border border-[color:var(--eg-frame)] bg-black/20 p-4 text-sm text-[color:var(--eg-ivory)]">
+        <ul className="space-y-2.5 rounded-2xl border border-[color:var(--eg-frame)] bg-black/20 p-4 text-sm text-[color:var(--eg-ivory)]">
           {rules.map((rule, i) => (
-            <li key={i} className="flex gap-2.5">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[color:var(--eg-gold)] text-[11px] font-black text-[color:var(--eg-on-gold)]">
+            <li key={i} className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[color:var(--eg-gold)] text-xs font-semibold tabular-nums text-[color:var(--eg-on-gold)]">
                 {i + 1}
               </span>
-              <span>{rule}</span>
+              <span className="leading-snug">{calmCopy(rule)}</span>
             </li>
           ))}
         </ul>
       ) : null}
 
-      <div className="rounded-[24px] bg-[color:var(--eg-surface)] p-4 text-[color:var(--eg-surface-text)] shadow-[0_20px_40px_-20px_rgba(0,0,0,0.6)]">
-        <label className="block text-xs font-bold uppercase tracking-wide opacity-75" htmlFor="eg-code">
+      <div className="rounded-2xl border border-amber-200/35 bg-[color:var(--eg-surface)] p-4 text-[color:var(--eg-surface-text)] shadow-[0_2px_10px_rgba(0,0,0,0.16)] sm:p-5">
+        <label className="block text-xs font-medium text-[#5c3a21]" htmlFor="eg-code">
           {identityLabel || "Mã định danh (Mã nhân viên)"}
         </label>
-        <div className="mt-1.5 flex items-center gap-2 rounded-xl border-2 border-black/10 bg-white px-3 focus-within:border-[color:var(--eg-accent)]">
-          <IdCard size={18} className="shrink-0 opacity-50" />
+        <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-stone-300/80 bg-white px-3 transition-[border-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:border-[color:var(--eg-accent)] focus-within:ring-2 focus-within:ring-[color:var(--eg-accent)]/25">
+          <IdCard size={17} strokeWidth={1.75} className="shrink-0 text-stone-400" />
           <input
             id="eg-code"
             name="employeeCode"
@@ -171,10 +174,11 @@ export function EmployeeLoginCard({
             }}
             autoComplete="off"
             autoCapitalize="characters"
+            enterKeyHint="go"
             spellCheck={false}
             inputMode="text"
             placeholder={identityPlaceholder || "VD: MDT1234"}
-            className="h-12 w-full min-w-0 bg-transparent text-lg font-bold uppercase tracking-wider text-[#111827] outline-none placeholder:font-medium placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400"
+            className="h-12 w-full min-w-0 bg-transparent text-base font-semibold uppercase tracking-wide text-stone-900 outline-none placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400"
             data-testid="employee-code-input"
           />
         </div>
@@ -186,17 +190,18 @@ export function EmployeeLoginCard({
               initial={reduce ? false : { height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={reduce ? undefined : { height: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               className="overflow-hidden"
             >
               {identityMode !== "open" ? (
                 <p
-                  className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+                  className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
                   data-testid="needs-profile-note"
                 >
                   {profileNote || "Mã chưa có trong danh sách sẵn — nhập họ tên để tham gia và BTC đối chiếu"}
                 </p>
               ) : null}
-              <label className="mt-3 block text-xs font-bold uppercase tracking-wide opacity-75" htmlFor="eg-name">
+              <label className="mt-3 block text-xs font-medium text-[#5c3a21]" htmlFor="eg-name">
                 Họ và tên <span className="text-red-600">*</span>
               </label>
               <input
@@ -207,20 +212,22 @@ export function EmployeeLoginCard({
                   setError(null);
                 }}
                 autoComplete="name"
+                enterKeyHint="next"
                 placeholder="Nguyễn Văn A"
-                className="mt-1.5 h-12 w-full rounded-xl border-2 border-black/10 bg-white px-3 text-base font-semibold text-[#111827] outline-none placeholder:text-slate-400 focus:border-[color:var(--eg-accent)]"
+                className="mt-1.5 h-12 w-full rounded-xl border border-stone-300/80 bg-white px-3 text-base font-medium text-stone-900 outline-none transition-[border-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] placeholder:text-stone-400 focus:border-[color:var(--eg-accent)] focus:ring-2 focus:ring-[color:var(--eg-accent)]/25"
                 data-testid="full-name-input"
               />
-              <label className="mt-3 block text-xs font-bold uppercase tracking-wide opacity-75" htmlFor="eg-dept">
-                Phòng ban {requireDepartment ? <span className="text-red-600">*</span> : <span className="font-medium normal-case opacity-70">(không bắt buộc)</span>}
+              <label className="mt-3 block text-xs font-medium text-[#5c3a21]" htmlFor="eg-dept">
+                Phòng ban {requireDepartment ? <span className="text-red-600">*</span> : <span className="font-normal text-stone-500">(không bắt buộc)</span>}
               </label>
               <input
                 id="eg-dept"
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
                 autoComplete="organization-title"
+                enterKeyHint="go"
                 placeholder="VD: Sales miền Nam"
-                className="mt-1.5 h-12 w-full rounded-xl border-2 border-black/10 bg-white px-3 text-base font-semibold text-[#111827] outline-none placeholder:text-slate-400 focus:border-[color:var(--eg-accent)]"
+                className="mt-1.5 h-12 w-full rounded-xl border border-stone-300/80 bg-white px-3 text-base font-medium text-stone-900 outline-none transition-[border-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] placeholder:text-stone-400 focus:border-[color:var(--eg-accent)] focus:ring-2 focus:ring-[color:var(--eg-accent)]/25"
                 data-testid="department-input"
               />
             </motion.div>
@@ -228,17 +235,17 @@ export function EmployeeLoginCard({
         </AnimatePresence>
 
         {error ? (
-          <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700" role="alert" data-testid="login-error">
+          <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700" role="alert" data-testid="login-error">
             {error}
           </p>
         ) : null}
         {disabledReason ? (
-          <p className="mt-3 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">{disabledReason}</p>
+          <p className="mt-3 rounded-xl bg-stone-100 px-3 py-2 text-sm font-medium text-stone-700">{disabledReason}</p>
         ) : null}
       </div>
 
       <GoldButton type="submit" disabled={busy || !!disabledReason} testId="join-submit">
-        {busy ? <Loader2 size={20} className="animate-spin" /> : <Play size={20} fill="currentColor" />}
+        {busy ? <Loader2 size={18} strokeWidth={1.75} className="animate-spin" /> : <Play size={18} strokeWidth={1.75} fill="currentColor" />}
         {ctaLabel}
       </GoldButton>
     </motion.form>

@@ -11,8 +11,10 @@ import {
   EventGameApiError,
   EventGameThemeShell,
   GoldButton,
+  calmCopy,
   eventGameApiPath,
   eventGameFetch,
+  formatEventLabel,
   formatPoints,
   readEventGameToken,
   storeEventGameToken,
@@ -171,7 +173,7 @@ export default function EventGameHubPage() {
             requireDepartment={campaign.require_department}
             badge={theme?.tagline || "Mini-game sự kiện"}
             title={campaign.title}
-            subtitle={campaign.subtitle || campaign.description || "Nhập mã nhân viên một lần — chơi cả 3 game và đua top Bảng xếp hạng!"}
+            subtitle={calmCopy(campaign.subtitle || campaign.description, "Nhập mã nhân viên một lần — chơi trọn bộ 3 game và đua top Bảng xếp hạng")}
             disabledReason={
               campaignOpen
                 ? null
@@ -179,7 +181,7 @@ export default function EventGameHubPage() {
                   ? "Sự kiện chưa mở. Vui lòng chờ hiệu lệnh của MC/BTC."
                   : campaign.status === "paused"
                     ? "Sự kiện đang tạm dừng. Vui lòng chờ BTC mở lại."
-                    : "Sự kiện đã kết thúc. Cảm ơn bạn đã quan tâm!"
+                    : "Sự kiện đã kết thúc. Cảm ơn bạn đã tham gia."
             }
             onJoined={({ player: p }) => {
               setPlayer(p);
@@ -188,17 +190,17 @@ export default function EventGameHubPage() {
           />
           {stations.length > 0 ? (
             <div className="mt-6">
-              <p className="mb-2 text-xs font-black uppercase tracking-[0.16em] text-[color:var(--eg-gold)]">Các game trong sự kiện</p>
+              <p className="mb-2 text-xs font-medium tracking-[0.02em] text-[color:var(--eg-gold)]">Các game trong sự kiện</p>
               <ul className="space-y-2">
                 {stations.map((s) => {
                   const Icon = GAME_ICON[s.game_type] ?? HelpCircle;
                   return (
                     <li
                       key={s.id}
-                      className="flex items-center gap-3 rounded-2xl border border-[color:var(--eg-frame)] bg-black/15 px-3 py-2.5 text-sm text-[color:var(--eg-ivory)]"
+                      className="flex items-center gap-3 rounded-xl border border-[color:var(--eg-frame)] bg-black/20 px-3.5 py-2.5 text-sm text-[color:var(--eg-ivory)]"
                     >
-                      <Icon size={18} className="shrink-0 text-[color:var(--eg-gold)]" />
-                      <span className="font-bold">{s.title}</span>
+                      <Icon size={17} strokeWidth={1.75} className="shrink-0 text-[color:var(--eg-gold)]" />
+                      <span className="font-medium">{s.title}</span>
                     </li>
                   );
                 })}
@@ -209,22 +211,22 @@ export default function EventGameHubPage() {
       ) : (
         <div className="mt-5 flex flex-col gap-4" data-testid="hub-stations">
           <div className="text-center">
-            <p className="text-xs font-black uppercase tracking-[0.18em] text-[color:var(--eg-gold)]">
-              {theme?.tagline || "Chúc mừng năm mới"}
+            <p className="text-xs font-medium tracking-[0.02em] text-[color:var(--eg-gold)]">
+              {formatEventLabel(theme?.tagline, "Chúc mừng năm mới")}
             </p>
-            <h1 className="mt-2 text-[26px] font-black leading-tight text-[color:var(--eg-ivory)]" style={{ textWrap: "balance" }}>
-              Xin chào, {player.full_name || player.employee_code}!
+            <h1 className="mt-1.5 text-2xl font-semibold leading-tight text-[color:var(--eg-ivory)]" style={{ textWrap: "balance" }}>
+              {player.full_name || player.employee_code}
             </h1>
-            <p className="mt-1 text-sm text-[color:var(--eg-ivory)]/80">
+            <p className="mt-1 text-sm tabular-nums text-[color:var(--eg-ivory)]/80">
               Đã hoàn thành {stations.filter((s) => attemptsByStation.get(s.id)?.status === "completed").length}/{stations.length} game
             </p>
           </div>
 
           {!campaignOpen ? (
-            <p className="rounded-2xl bg-black/30 px-4 py-3 text-center text-sm font-semibold text-[color:var(--eg-ivory)]">
+            <p className="rounded-xl border border-[color:var(--eg-frame)] bg-black/25 px-4 py-3 text-center text-sm font-medium text-[color:var(--eg-ivory)]">
               {campaign.status === "closed"
-                ? "Sự kiện đã kết thúc — xem kết quả trên Bảng xếp hạng."
-                : "Sự kiện đang tạm dừng, vui lòng chờ BTC mở lại."}
+                ? "Sự kiện đã kết thúc — xem kết quả trên Bảng xếp hạng"
+                : "Sự kiện đang tạm dừng, vui lòng chờ BTC mở lại"}
             </p>
           ) : null}
 
@@ -236,48 +238,51 @@ export default function EventGameHubPage() {
               const locked = s.status !== "open" && summary.tone !== "done";
               const content = (
                 <motion.div
-                  initial={reduce ? false : { opacity: 0, y: 12 }}
+                  initial={reduce ? false : { opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: reduce ? 0 : i * 0.06 }}
-                  className={`flex items-center gap-3 rounded-[22px] p-3.5 shadow-[0_14px_30px_-18px_rgba(0,0,0,0.7)] ${
+                  transition={{ duration: 0.24, delay: reduce ? 0 : i * 0.05, ease: [0.22, 1, 0.36, 1] }}
+                  className={`flex items-center gap-3.5 rounded-2xl border p-3.5 transition-[background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     summary.tone === "done"
-                      ? "border border-[color:var(--eg-frame)] bg-black/25"
-                      : "bg-[color:var(--eg-surface)] text-[color:var(--eg-surface-text)]"
+                      ? "border-[color:var(--eg-frame)] bg-black/25 text-[color:var(--eg-ivory)] hover:bg-black/32"
+                      : "border-amber-200/40 bg-[color:var(--eg-surface)] text-[color:var(--eg-surface-text)] shadow-[0_2px_8px_rgba(0,0,0,0.14)] hover:bg-[#fef7e6]"
                   } ${locked ? "opacity-60" : ""}`}
                 >
                   <span
-                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl"
-                    style={{ background: "linear-gradient(160deg,#fde68a,var(--eg-gold) 50%,var(--eg-gold-deep))" }}
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
+                      summary.tone === "done"
+                        ? "border border-[color:var(--eg-frame)] bg-black/25 text-[color:var(--eg-gold)]"
+                        : "bg-[color:var(--eg-gold)] text-[color:var(--eg-on-gold)]"
+                    }`}
                   >
-                    <Icon size={26} className="text-[color:var(--eg-on-gold)]" />
+                    <Icon size={20} strokeWidth={1.75} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span
-                      className={`block text-[15px] font-black leading-tight ${
-                        summary.tone === "done" ? "text-[color:var(--eg-ivory)]" : ""
+                      className={`block text-[15px] font-semibold leading-snug ${
+                        summary.tone === "done" ? "text-[color:var(--eg-ivory)]" : "text-[#271210]"
                       }`}
                     >
                       {s.title}
                     </span>
                     <span
-                      className={`mt-1 flex items-center gap-1 text-xs font-semibold ${
+                      className={`mt-0.5 flex items-center gap-1.5 text-xs font-medium tabular-nums ${
                         summary.tone === "done"
                           ? "text-[color:var(--eg-gold)]"
                           : summary.tone === "doing"
                             ? "text-amber-700"
-                            : "opacity-70"
+                            : "text-[#5c3a21]/80"
                       }`}
                     >
-                      {summary.tone === "done" ? <CheckCircle2 size={13} /> : null}
+                      {summary.tone === "done" ? <CheckCircle2 size={13} strokeWidth={1.75} /> : null}
                       {locked ? "Đang tạm đóng" : summary.label}
                     </span>
                   </span>
                   {locked ? (
-                    <Lock size={18} className="shrink-0 opacity-60" />
+                    <Lock size={17} strokeWidth={1.75} className="shrink-0 opacity-60" />
                   ) : summary.tone === "done" ? (
-                    <ChevronRight size={20} className="shrink-0 text-[color:var(--eg-ivory)]/70" />
+                    <ChevronRight size={18} strokeWidth={1.75} className="shrink-0 text-[color:var(--eg-ivory)]/70" />
                   ) : (
-                    <PlayCircle size={28} className="shrink-0 text-[color:var(--eg-primary)]" />
+                    <PlayCircle size={22} strokeWidth={1.75} className="shrink-0 text-[color:var(--eg-primary)]" />
                   )}
                 </motion.div>
               );
@@ -289,7 +294,7 @@ export default function EventGameHubPage() {
                     <Link
                       href={`/event-games/${encodeURIComponent(code)}/${encodeURIComponent(s.slug)}`}
                       data-testid={`hub-station-${s.slug}`}
-                      className="block"
+                      className="block touch-manipulation rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#4a080b]"
                     >
                       {content}
                     </Link>
@@ -302,13 +307,13 @@ export default function EventGameHubPage() {
           {nextStation ? (
             <Link href={`/event-games/${encodeURIComponent(code)}/${encodeURIComponent(nextStation.slug)}`} className="block">
               <GoldButton testId="hub-play-next">
-                <PlayCircle size={20} /> {attemptsByStation.get(nextStation.id) ? "Chơi tiếp" : "Chơi ngay"}: {nextStation.title.split(" - ")[0]}
+                <PlayCircle size={18} strokeWidth={1.75} /> {attemptsByStation.get(nextStation.id) ? "Chơi tiếp" : "Chơi ngay"}: {formatEventLabel(nextStation.title.split(" - ")[0], nextStation.title)}
               </GoldButton>
             </Link>
           ) : null}
           <Link href={`/event-games/${encodeURIComponent(code)}/board`} className="block">
             <GoldButton variant={nextStation ? "ghost" : "gold"} testId="hub-leaderboard">
-              <Trophy size={18} /> Xem Bảng xếp hạng
+              <Trophy size={18} strokeWidth={1.75} /> Xem Bảng xếp hạng
             </GoldButton>
           </Link>
         </div>

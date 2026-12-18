@@ -12,7 +12,13 @@ const ts = require("typescript");
 const rootDir = path.resolve(__dirname, "..");
 const migrationPath = path.join(rootDir, "supabase", "event-games.sql");
 const schemaPath = path.join(rootDir, "supabase", "schema.sql");
-const svgPath = path.join(rootDir, "public", "event-games", "tet-memory-default.svg");
+const artworkFiles = [
+  "bg-tet-mobile.webp",
+  "bg-tet-led.webp",
+  "bg-navy-gala.webp",
+  "bg-emerald-gala.webp",
+  "tet-memory-default.webp",
+];
 
 const isDryRun = process.argv.includes("--dry-run");
 
@@ -41,8 +47,11 @@ function runDryRunChecks() {
   if (!existsSync(schemaPath)) {
     throw new Error(`Missing schema file: ${schemaPath}`);
   }
-  if (!existsSync(svgPath)) {
-    throw new Error(`Missing default artwork SVG: ${svgPath}`);
+  for (const file of artworkFiles) {
+    const filePath = path.join(rootDir, "public", "event-games", file);
+    if (!existsSync(filePath)) {
+      throw new Error(`Missing event-games artwork: ${filePath}`);
+    }
   }
 
   const migrationSql = normalizeSql(readFileSync(migrationPath, "utf8"));
@@ -71,30 +80,15 @@ function runDryRunChecks() {
     throw new Error("supabase/schema.sql is out of sync with supabase/event-games.sql");
   }
 
-  // Verify default preset stations and SVG countable elements align.
+  // Verify default preset stations and illustrated WebP assets align.
   const typesMod = loadTs("src/lib/event-games/types.ts");
   const presetStations = typesMod.buildYepTetPresetStations();
   if (!Array.isArray(presetStations) || presetStations.length !== 3) {
     throw new Error("buildYepTetPresetStations() must return 3 stations.");
   }
 
-  const svgText = readFileSync(svgPath, "utf8");
-  const lanternUses = (svgText.match(/href="#redLantern"/g) || []).length;
-  const banhChungUses = (svgText.match(/href="#banhChung"/g) || []).length;
-  const baoLiXiUses = (svgText.match(/href="#baoLiXi"/g) || []).length;
-  const teaCupUses = (svgText.match(/href="#teaCup"/g) || []).length;
-  const hoaMaiUses = (svgText.match(/href="#hoaMai"/g) || []).length;
-
-  if (lanternUses !== 4 || banhChungUses !== 3 || baoLiXiUses !== 5 || teaCupUses !== 6 || hoaMaiUses < 1) {
-    throw new Error(
-      `SVG countable details mismatch: lanterns=${lanternUses}, banhChung=${banhChungUses}, baoLiXi=${baoLiXiUses}, teaCups=${teaCupUses}, hoaMai=${hoaMaiUses}`,
-    );
-  }
-
   console.log("[dry-run] Event games migration SQL validated (tables, indexes, RLS, RPCs, schema sync).");
-  console.log(
-    `[dry-run] Default SVG verified (4 lanterns, 3 banh chung, 5 bao li xi, 6 teacups, ${hoaMaiUses} hoa mai blossoms).`,
-  );
+  console.log(`[dry-run] Illustrated WebP assets verified (${artworkFiles.join(", ")}).`);
   console.log("[dry-run] Preset stations verified:", presetStations.map((s) => `${s.slug}:${s.game_type}`).join(", "));
 }
 

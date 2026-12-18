@@ -363,7 +363,25 @@ export type EventGameBroadcastPayload =
       updatedAt: string;
     };
 
-export const DEFAULT_MEMORY_IMAGE_URL = "/event-games/tet-memory-default.svg";
+export const DEFAULT_MEMORY_IMAGE_URL = "/event-games/tet-memory-default.webp";
+
+export const THEME_BACKGROUNDS: Record<
+  Exclude<ThemePresetId, "custom">,
+  { mobile: string; led: string }
+> = {
+  "tet-red-gold": {
+    mobile: "/event-games/bg-tet-mobile.webp",
+    led: "/event-games/bg-tet-led.webp",
+  },
+  "corporate-navy": {
+    mobile: "/event-games/bg-navy-gala.webp",
+    led: "/event-games/bg-navy-gala.webp",
+  },
+  "gala-emerald": {
+    mobile: "/event-games/bg-emerald-gala.webp",
+    led: "/event-games/bg-emerald-gala.webp",
+  },
+};
 
 export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
   "tet-red-gold": {

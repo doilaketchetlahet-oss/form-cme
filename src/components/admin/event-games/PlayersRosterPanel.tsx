@@ -74,11 +74,22 @@ export function attemptLabel(attempt: AttemptSummary | null) {
 }
 
 export const RECONCILE_LABELS: Record<ReconcileStatus, { label: string; tone: string }> = {
-  matched: { label: "Khớp Excel", tone: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
-  unmatched: { label: "Tự điền – chờ đối chiếu", tone: "bg-amber-50 text-amber-800 ring-amber-200" },
-  verified: { label: "Đã xác nhận", tone: "bg-sky-50 text-sky-700 ring-sky-200" },
-  pending: { label: "Chưa tham gia", tone: "bg-slate-100 text-slate-600 ring-slate-200" },
+  matched: { label: "Khớp Excel", tone: "bg-emerald-50 text-emerald-700 ring-emerald-600/20" },
+  unmatched: { label: "Tự điền – chờ đối chiếu", tone: "bg-amber-50 text-amber-800 ring-amber-600/20" },
+  verified: { label: "Đã xác nhận", tone: "bg-sky-50 text-sky-700 ring-sky-600/20" },
+  pending: { label: "Chưa tham gia", tone: "bg-slate-100 text-slate-600 ring-slate-500/15" },
 };
+
+const SURFACE_CARD = "rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
+
+const INPUT_CLASS =
+  "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20";
+
+const BTN_PRIMARY =
+  "inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-sky-600 px-3.5 text-sm font-medium text-white transition-colors hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 disabled:cursor-not-allowed disabled:opacity-50 [touch-action:manipulation]";
+
+const BTN_SECONDARY =
+  "inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 disabled:cursor-not-allowed disabled:opacity-50 [touch-action:manipulation]";
 
 /* ───────────────────────── Excel import helpers ───────────────────────── */
 
@@ -111,7 +122,6 @@ export function detectColumns(headers: string[]): Record<ColumnKey, number> {
   const used = new Set<number>();
   const result = { employeeCode: -1, fullName: -1, department: -1, email: -1 } as Record<ColumnKey, number>;
   for (const key of Object.keys(COLUMN_HINTS) as ColumnKey[]) {
-    // Ưu tiên khớp chính xác, sau đó khớp chứa cụm từ (theo thứ tự gợi ý).
     let found = -1;
     for (const hint of COLUMN_HINTS[key]) {
       found = folded.findIndex((h, i) => !used.has(i) && h === hint);
@@ -146,6 +156,10 @@ function cellText(value: unknown) {
   if (value === null || value === undefined) return "";
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   return String(value).replace(/\s+/g, " ").trim();
+}
+
+function formatScore(value: number | null | undefined) {
+  return (value ?? 0).toLocaleString("vi-VN");
 }
 
 /* ───────────────────────── Component ───────────────────────── */
@@ -185,7 +199,7 @@ export function PlayersRosterPanel({
     try {
       const res = await api<{ players?: RosterPlayer[] }>(`/api/admin/event-games/${campaignId}/players`);
       if (!res.ok) {
-        toast.error(apiError(res, "Không tải được danh sách người chơi."));
+        toast.error(apiError(res, "Không tải được danh sách người chơi"));
         return;
       }
       setPlayers(res.data.players ?? []);
@@ -232,10 +246,10 @@ export function PlayersRosterPanel({
         body: { action: "reconcile", playerId: player.id, reconcileStatus: "verified" },
       });
       if (!res.ok) {
-        toast.error(apiError(res, "Không xác nhận được."));
+        toast.error(apiError(res, "Không xác nhận được"));
         return;
       }
-      toast.success(`Đã xác nhận ${player.full_name || player.employee_code}.`);
+      toast.success(`Đã xác nhận ${player.full_name || player.employee_code}`);
       await afterMutation();
     } finally {
       setBusyId(null);
@@ -245,7 +259,7 @@ export function PlayersRosterPanel({
   const remove = async (player: RosterPlayer) => {
     const ok = await confirm({
       title: `Xoá ${player.full_name || player.employee_code}?`,
-      description: "Toàn bộ lượt chơi và điểm của người này sẽ bị xoá khỏi bảng xếp hạng. Không thể hoàn tác.",
+      description: "Toàn bộ lượt chơi và điểm của người này sẽ bị xoá khỏi bảng xếp hạng. Thao tác này không thể hoàn tác.",
       confirmText: "Xoá người chơi",
       destructive: true,
     });
@@ -257,10 +271,10 @@ export function PlayersRosterPanel({
         { method: "DELETE", body: { playerId: player.id } },
       );
       if (!res.ok) {
-        toast.error(apiError(res, "Không xoá được người chơi."));
+        toast.error(apiError(res, "Không xoá được người chơi"));
         return;
       }
-      toast.success("Đã xoá người chơi.");
+      toast.success("Đã xoá người chơi");
       await afterMutation();
     } finally {
       setBusyId(null);
@@ -271,7 +285,7 @@ export function PlayersRosterPanel({
     const station = sortedStations.find((s) => s.id === stationId);
     const ok = await confirm({
       title: `Reset lượt chơi "${station?.title ?? "game"}"?`,
-      description: `${player.full_name || player.employee_code} sẽ được chơi lại game này từ đầu. Điểm/phần thưởng cũ của game này bị xoá và tổng điểm được tính lại.`,
+      description: `${player.full_name || player.employee_code} sẽ được chơi lại game này từ đầu. Điểm và phần thưởng cũ của game này sẽ bị xoá để tính lại tổng điểm.`,
       confirmText: "Reset lượt",
       destructive: true,
     });
@@ -283,10 +297,10 @@ export function PlayersRosterPanel({
         body: { action: "reset_attempt", playerId: player.id, stationId },
       });
       if (!res.ok) {
-        toast.error(apiError(res, "Không reset được lượt chơi."));
+        toast.error(apiError(res, "Không reset được lượt chơi"));
         return;
       }
-      toast.success("Đã reset lượt chơi.");
+      toast.success("Đã reset lượt chơi");
       setResetting(null);
       await afterMutation();
     } finally {
@@ -299,7 +313,7 @@ export function PlayersRosterPanel({
   const openFile = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > 15 * 1024 * 1024) {
-      toast.error("File tối đa 15MB.");
+      toast.error("File tối đa 15MB");
       return;
     }
     try {
@@ -321,7 +335,7 @@ export function PlayersRosterPanel({
       });
     } catch (error) {
       console.error(error);
-      toast.error("Không đọc được file. Hãy dùng .xlsx, .xls hoặc .csv.");
+      toast.error("Không đọc được file. Hãy dùng .xlsx, .xls hoặc .csv");
     } finally {
       if (fileRef.current) fileRef.current.value = "";
     }
@@ -338,15 +352,15 @@ export function PlayersRosterPanel({
 
   return (
     <div data-lp-root="" className="space-y-4">
-      <div className="glass rounded-3xl p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-black text-slate-900">Người chơi & đối chiếu</h2>
-            <p className="text-xs text-slate-500">
-              Import danh sách nhân sự từ Excel để khớp mã; người tự điền mã chưa có trong danh sách sẽ chờ đối chiếu.
+      <section className={`${SURFACE_CARD} p-4 sm:p-5`}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-slate-900">Người chơi & đối chiếu</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Import danh sách nhân sự từ Excel để khớp mã; người tự điền mã chưa có trong danh sách sẽ chờ đối chiếu
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               ref={fileRef}
               type="file"
@@ -354,34 +368,31 @@ export function PlayersRosterPanel({
               className="hidden"
               onChange={(e) => void openFile(e.target.files?.[0])}
             />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-bold text-white hover:bg-emerald-700"
-            >
-              <FileSpreadsheet size={15} /> Import Excel/CSV
+            <button type="button" onClick={() => fileRef.current?.click()} className={BTN_PRIMARY}>
+              <FileSpreadsheet size={16} strokeWidth={1.75} aria-hidden="true" /> Import Excel/CSV
             </button>
-            <button
-              type="button"
-              onClick={() => setAddOpen(true)}
-              className="flex items-center gap-1.5 rounded-xl border border-sky-200 bg-white px-3.5 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-50"
-            >
-              <UserPlus size={15} /> Thêm thủ công
+            <button type="button" onClick={() => setAddOpen(true)} className={BTN_SECONDARY}>
+              <UserPlus size={16} strokeWidth={1.75} className="text-slate-500" aria-hidden="true" /> Thêm thủ công
             </button>
             <button
               type="button"
               onClick={() => void load()}
               disabled={loading}
+              title="Tải lại danh sách"
               aria-label="Tải lại danh sách"
-              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 disabled:cursor-not-allowed disabled:opacity-50 [touch-action:manipulation]"
             >
-              <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+              <RefreshCw size={16} strokeWidth={1.75} className={loading ? "animate-spin" : ""} aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex gap-1 overflow-x-auto rounded-2xl bg-slate-100 p-1" role="tablist" aria-label="Lọc trạng thái đối chiếu">
+        <div className="mt-4 flex flex-col gap-3 border-t border-slate-200/70 pt-4 lg:flex-row lg:items-center lg:justify-between">
+          <div
+            className="flex items-center gap-1 overflow-x-auto rounded-lg border border-slate-200/80 bg-slate-50/80 p-1"
+            role="tablist"
+            aria-label="Lọc trạng thái đối chiếu"
+          >
             {(
               [
                 ["all", "Tất cả"],
@@ -390,186 +401,236 @@ export function PlayersRosterPanel({
                 ["verified", "Đã xác nhận"],
                 ["pending", "Chưa tham gia"],
               ] as [Filter, string][]
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={filter === key}
-                onClick={() => {
-                  setFilter(key);
-                  setLimit(PAGE_SIZE);
-                }}
-                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition ${
-                  filter === key ? "bg-white text-sky-700 shadow-sm" : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                {label}
-                <span
-                  className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] ${
-                    key === "unmatched" && counts.unmatched > 0 ? "bg-amber-100 text-amber-800" : "bg-slate-200/70 text-slate-600"
+            ).map(([key, label]) => {
+              const active = filter === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setFilter(key);
+                    setLimit(PAGE_SIZE);
+                  }}
+                  className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 [touch-action:manipulation] ${
+                    active
+                      ? "bg-white font-medium text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                      : "font-normal text-slate-500 hover:text-slate-800"
                   }`}
                 >
-                  {counts[key]}
-                </span>
-              </button>
-            ))}
+                  <span>{label}</span>
+                  <span
+                    className={`font-mono text-xs tabular-nums ${
+                      key === "unmatched" && counts.unmatched > 0
+                        ? "font-medium text-amber-700"
+                        : active
+                          ? "text-sky-700"
+                          : "text-slate-400"
+                    }`}
+                  >
+                    {counts[key].toLocaleString("vi-VN")}
+                  </span>
+                </button>
+              );
+            })}
           </div>
           <label className="relative block lg:w-72">
-            <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+            <Search
+              size={16}
+              strokeWidth={1.75}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
             <input
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setLimit(PAGE_SIZE);
               }}
-              placeholder="Tìm mã, họ tên, phòng ban…"
+              placeholder="Tìm theo mã, họ tên, phòng ban"
               aria-label="Tìm người chơi"
-              className="admin-field w-full rounded-xl py-2 pr-3 pl-9 text-sm"
+              className={`${INPUT_CLASS} h-9 pl-9`}
             />
           </label>
         </div>
-      </div>
+      </section>
 
-      <div className="glass overflow-hidden rounded-3xl">
+      <section className={`${SURFACE_CARD} overflow-hidden`}>
         {loading && players.length === 0 ? (
           <div className="flex items-center justify-center gap-2 py-14 text-sm text-slate-500">
-            <Loader2 size={16} className="animate-spin" /> Đang tải danh sách…
+            <Loader2 size={16} strokeWidth={1.75} className="animate-spin text-slate-400" aria-hidden="true" />
+            <span>Đang tải danh sách</span>
           </div>
         ) : filtered.length === 0 ? (
           <p className="px-4 py-14 text-center text-sm text-slate-500">
             {players.length === 0
               ? "Chưa có người chơi. Import file Excel nhân sự hoặc chờ người chơi tự đăng nhập."
-              : "Không có người chơi phù hợp bộ lọc."}
+              : "Không có người chơi phù hợp bộ lọc"}
           </p>
         ) : (
           <>
             {/* Desktop table */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[860px] text-left text-sm">
-                <thead className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                <thead className="border-b border-slate-200/70 bg-slate-50/80 text-xs font-medium text-slate-500">
                   <tr>
-                    <th className="px-4 py-3">Mã NV</th>
-                    <th className="px-3 py-3">Họ tên</th>
-                    <th className="px-3 py-3">Phòng ban</th>
-                    <th className="px-3 py-3">Đối chiếu</th>
+                    <th className="px-4 py-3 font-medium">Mã NV</th>
+                    <th className="px-3 py-3 font-medium">Họ tên</th>
+                    <th className="px-3 py-3 font-medium">Phòng ban</th>
+                    <th className="px-3 py-3 font-medium">Đối chiếu</th>
                     {sortedStations.map((s, i) => (
-                      <th key={s.id} className="px-2 py-3 text-right" title={s.title}>
+                      <th key={s.id} className="px-3 py-3 text-right font-medium tabular-nums" title={s.title}>
                         G{i + 1}
                       </th>
                     ))}
-                    <th className="px-2 py-3 text-right">Hệ số</th>
-                    <th className="px-3 py-3 text-right">Tổng</th>
-                    <th className="px-3 py-3 text-right">Thao tác</th>
+                    <th className="px-3 py-3 text-right font-medium">Hệ số</th>
+                    <th className="px-3 py-3 text-right font-medium">Tổng</th>
+                    <th className="px-4 py-3 text-right font-medium whitespace-nowrap">Thao tác</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {visible.map((p) => (
-                    <tr key={p.id} className="hover:bg-sky-50/40">
-                      <td className="px-4 py-2.5 font-mono text-xs font-bold text-slate-800">{p.employee_code}</td>
-                      <td className="max-w-[200px] truncate px-3 py-2.5 font-semibold text-slate-900">{p.full_name || "—"}</td>
-                      <td className="max-w-[160px] truncate px-3 py-2.5 text-slate-600">{p.department || "—"}</td>
-                      <td className="px-3 py-2.5">
-                        <ReconcileBadge status={p.reconcile_status} />
-                      </td>
-                      {sortedStations.map((s) => {
-                        const attempt = getAttemptFor(p, s.id);
-                        const label = attemptLabel(attempt);
-                        const pts = attemptPoints(attempt);
-                        return (
-                          <td key={s.id} className="px-2 py-2.5 text-right tabular-nums" title={label ?? undefined}>
-                            {attempt ? (
-                              <span className={attempt.status === "completed" ? "text-slate-800" : "text-amber-600"}>
-                                {s.game_type === "lucky_envelope" && label ? label : pts}
-                              </span>
-                            ) : (
-                              <span className="text-slate-300">–</span>
-                            )}
-                          </td>
-                        );
-                      })}
-                      <td className="px-2 py-2.5 text-right text-xs font-semibold text-violet-700 tabular-nums">
-                        {p.multiplier && p.multiplier !== 1 ? `x${p.multiplier}` : "x1"}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-black text-slate-900 tabular-nums">
-                        {p.total_score.toLocaleString("vi-VN")}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <RowActions
-                          player={p}
-                          busy={busyId === p.id}
-                          onVerify={() => void verify(p)}
-                          onEdit={() => setEditing(p)}
-                          onReset={() => setResetting(p)}
-                          onDelete={() => void remove(p)}
-                        />
-                      </td>
-                    </tr>
-                  ))}
+                <tbody className="divide-y divide-slate-200/70">
+                  {visible.map((p) => {
+                    const hasMultiplier = Boolean(p.multiplier && p.multiplier > 1);
+                    return (
+                      <tr
+                        key={p.id}
+                        className="transition-colors hover:bg-slate-50/80 focus-within:bg-sky-50/30"
+                      >
+                        <td className="px-4 py-3">
+                          <span className="inline-flex rounded-md border border-slate-200/80 bg-slate-100 px-2 py-0.5 font-mono text-xs font-medium text-slate-700">
+                            {p.employee_code}
+                          </span>
+                        </td>
+                        <td className="max-w-[200px] truncate px-3 py-3 font-medium text-slate-900">
+                          {p.full_name || "—"}
+                        </td>
+                        <td className="max-w-[160px] truncate px-3 py-3 text-slate-600">
+                          {p.department || "—"}
+                        </td>
+                        <td className="px-3 py-3">
+                          <ReconcileBadge status={p.reconcile_status} />
+                        </td>
+                        {sortedStations.map((s) => {
+                          const attempt = getAttemptFor(p, s.id);
+                          const label = attemptLabel(attempt);
+                          const pts = attemptPoints(attempt);
+                          return (
+                            <td key={s.id} className="px-3 py-3 text-right text-sm tabular-nums" title={label ?? undefined}>
+                              {attempt ? (
+                                <span className={attempt.status === "completed" ? "text-slate-700" : "text-amber-700"}>
+                                  {s.game_type === "lucky_envelope" && label ? label : formatScore(pts)}
+                                </span>
+                              ) : (
+                                <span className="text-slate-300">—</span>
+                              )}
+                            </td>
+                          );
+                        })}
+                        <td
+                          className={`px-3 py-3 text-right font-mono text-xs tabular-nums ${
+                            hasMultiplier ? "font-medium text-slate-900" : "font-normal text-slate-400"
+                          }`}
+                        >
+                          x{p.multiplier && p.multiplier !== 1 ? p.multiplier : 1}
+                        </td>
+                        <td className="px-3 py-3 text-right font-semibold text-slate-900 tabular-nums">
+                          {p.total_score.toLocaleString("vi-VN")}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <RowActions
+                            player={p}
+                            busy={busyId === p.id}
+                            onVerify={() => void verify(p)}
+                            onEdit={() => setEditing(p)}
+                            onReset={() => setResetting(p)}
+                            onDelete={() => void remove(p)}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
 
             {/* Mobile cards */}
-            <ul className="divide-y divide-slate-100 md:hidden">
-              {visible.map((p) => (
-                <li key={p.id} className="px-4 py-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-900">{p.full_name || "—"}</p>
-                      <p className="truncate text-xs text-slate-500">
-                        <span className="font-mono font-semibold text-slate-700">{p.employee_code}</span>
-                        {p.department ? ` · ${p.department}` : ""}
-                      </p>
+            <ul className="divide-y divide-slate-200/70 md:hidden">
+              {visible.map((p) => {
+                const hasMultiplier = Boolean(p.multiplier && p.multiplier > 1);
+                return (
+                  <li key={p.id} className="p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900">{p.full_name || "—"}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                          <span className="inline-flex rounded-md border border-slate-200/80 bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-medium text-slate-700">
+                            {p.employee_code}
+                          </span>
+                          {p.department && <span className="truncate">{p.department}</span>}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-base font-semibold text-slate-900 tabular-nums">
+                          {p.total_score.toLocaleString("vi-VN")}
+                        </p>
+                        <p
+                          className={`font-mono text-xs tabular-nums ${
+                            hasMultiplier ? "font-medium text-slate-900" : "text-slate-400"
+                          }`}
+                        >
+                          x{p.multiplier || 1}
+                        </p>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-base font-black text-slate-900 tabular-nums">{p.total_score.toLocaleString("vi-VN")}</p>
-                      <p className="text-[11px] font-semibold text-violet-700">x{p.multiplier || 1}</p>
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      <ReconcileBadge status={p.reconcile_status} />
+                      {sortedStations.map((s, i) => {
+                        const attempt = getAttemptFor(p, s.id);
+                        const label = attemptLabel(attempt);
+                        return (
+                          <span
+                            key={s.id}
+                            className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600 tabular-nums"
+                          >
+                            G{i + 1}:{" "}
+                            {attempt
+                              ? s.game_type === "lucky_envelope" && label
+                                ? label
+                                : formatScore(attemptPoints(attempt))
+                              : "—"}
+                          </span>
+                        );
+                      })}
                     </div>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <ReconcileBadge status={p.reconcile_status} />
-                    {sortedStations.map((s, i) => {
-                      const attempt = getAttemptFor(p, s.id);
-                      const label = attemptLabel(attempt);
-                      return (
-                        <span key={s.id} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 tabular-nums">
-                          G{i + 1}: {attempt ? (s.game_type === "lucky_envelope" && label ? label : attemptPoints(attempt)) : "–"}
-                        </span>
-                      );
-                    })}
-                  </div>
-                  <div className="mt-2">
-                    <RowActions
-                      player={p}
-                      busy={busyId === p.id}
-                      onVerify={() => void verify(p)}
-                      onEdit={() => setEditing(p)}
-                      onReset={() => setResetting(p)}
-                      onDelete={() => void remove(p)}
-                    />
-                  </div>
-                </li>
-              ))}
+                    <div className="mt-3 border-t border-slate-200/60 pt-2">
+                      <RowActions
+                        player={p}
+                        busy={busyId === p.id}
+                        onVerify={() => void verify(p)}
+                        onEdit={() => setEditing(p)}
+                        onReset={() => setResetting(p)}
+                        onDelete={() => void remove(p)}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
-              <span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 bg-slate-50/60 px-4 py-3 text-xs text-slate-500">
+              <span className="tabular-nums">
                 Hiển thị {visible.length.toLocaleString("vi-VN")} / {filtered.length.toLocaleString("vi-VN")} người chơi
               </span>
               {visible.length < filtered.length && (
-                <button
-                  type="button"
-                  onClick={() => setLimit((v) => v + PAGE_SIZE * 2)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
-                >
+                <button type="button" onClick={() => setLimit((v) => v + PAGE_SIZE * 2)} className={BTN_SECONDARY}>
                   Hiển thị thêm
                 </button>
               )}
             </div>
           </>
         )}
-      </div>
+      </section>
 
       {importState && (
         <ImportDialog
@@ -590,7 +651,7 @@ export function PlayersRosterPanel({
                 { method: "POST", body: { action: "import", rows: chunk, mode } },
               );
               if (!res.ok) {
-                toast.error(`${apiError(res, "Import thất bại.")} (đã xử lý ${processed}/${rows.length})`);
+                toast.error(`${apiError(res, "Import thất bại")} (đã xử lý ${processed}/${rows.length})`);
                 await afterMutation();
                 return false;
               }
@@ -608,7 +669,7 @@ export function PlayersRosterPanel({
               totals.skipped ? `${totals.skipped} bỏ qua` : null,
               totals.invalid ? `${totals.invalid} lỗi` : null,
             ].filter(Boolean);
-            toast.success(`Import xong ${processed.toLocaleString("vi-VN")} dòng: ${parts.join(", ")}.`);
+            toast.success(`Import xong ${processed.toLocaleString("vi-VN")} dòng: ${parts.join(", ")}`);
             setImportState(null);
             workbookRef.current = null;
             await afterMutation();
@@ -649,10 +710,10 @@ export function PlayersRosterPanel({
                   },
                 });
             if (!res.ok) {
-              toast.error(apiError(res, "Không lưu được người chơi."));
+              toast.error(apiError(res, "Không lưu được người chơi"));
               return false;
             }
-            toast.success(editing ? "Đã cập nhật thông tin." : "Đã thêm người chơi.");
+            toast.success(editing ? "Đã cập nhật thông tin" : "Đã thêm người chơi");
             setAddOpen(false);
             setEditing(null);
             await afterMutation();
@@ -684,7 +745,6 @@ function readSheet(XLSX: typeof import("xlsx"), wb: import("xlsx").WorkBook, she
 }
 
 function guessHeaderRow(matrix: string[][]) {
-  // Dòng tiêu đề = dòng đầu tiên (trong 10 dòng) nhận diện được cột mã hoặc họ tên.
   for (let i = 0; i < Math.min(10, matrix.length); i += 1) {
     const detected = detectColumns(matrix[i] ?? []);
     if (detected.employeeCode >= 0 && detected.fullName >= 0) return i;
@@ -695,7 +755,7 @@ function guessHeaderRow(matrix: string[][]) {
 function ReconcileBadge({ status }: { status: ReconcileStatus }) {
   const meta = RECONCILE_LABELS[status] ?? RECONCILE_LABELS.pending;
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ring-1 ${meta.tone}`}>
+    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${meta.tone}`}>
       {meta.label}
     </span>
   );
@@ -717,47 +777,47 @@ function RowActions({
   onDelete: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-1">
-      {busy && <Loader2 size={14} className="animate-spin text-slate-400" />}
+    <div className="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
+      {busy && <Loader2 size={16} strokeWidth={1.75} className="animate-spin text-slate-400" aria-hidden="true" />}
       {player.reconcile_status === "unmatched" && (
         <button
           type="button"
           onClick={onVerify}
           disabled={busy}
-          className="flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2 py-1 text-[11px] font-bold whitespace-nowrap text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 text-xs font-medium whitespace-nowrap text-emerald-700 transition-colors hover:bg-emerald-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 disabled:cursor-not-allowed disabled:opacity-50 [touch-action:manipulation]"
         >
-          <CheckCircle2 size={12} /> Xác nhận
+          <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" /> Xác nhận
         </button>
       )}
       <button
         type="button"
         onClick={onEdit}
         disabled={busy}
-        title="Sửa thông tin"
-        aria-label={`Sửa thông tin ${player.employee_code}`}
-        className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
+        title="Sửa người chơi"
+        aria-label={`Sửa người chơi ${player.employee_code}`}
+        className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 disabled:cursor-not-allowed disabled:opacity-40 [touch-action:manipulation]"
       >
-        <Pencil size={14} />
+        <Pencil size={16} strokeWidth={1.75} aria-hidden="true" />
       </button>
       <button
         type="button"
         onClick={onReset}
         disabled={busy}
         title="Reset lượt 1 game"
-        aria-label={`Reset lượt chơi ${player.employee_code}`}
-        className="rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 disabled:opacity-50"
+        aria-label={`Reset lượt 1 game ${player.employee_code}`}
+        className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 disabled:cursor-not-allowed disabled:opacity-40 [touch-action:manipulation]"
       >
-        <RotateCcw size={14} />
+        <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
       </button>
       <button
         type="button"
         onClick={onDelete}
         disabled={busy}
-        title="Xoá"
-        aria-label={`Xoá ${player.employee_code}`}
-        className="rounded-lg p-1.5 text-red-500 hover:bg-red-50 disabled:opacity-50"
+        title="Xoá người chơi"
+        aria-label={`Xoá người chơi ${player.employee_code}`}
+        className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/30 disabled:cursor-not-allowed disabled:opacity-40 [touch-action:manipulation]"
       >
-        <Trash2 size={14} />
+        <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
       </button>
     </div>
   );
@@ -785,10 +845,11 @@ function DialogShell({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
   return (
     <div
       data-lp-root=""
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/50 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -797,21 +858,31 @@ function DialogShell({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:rounded-3xl ${
+        className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-xl border border-slate-200/80 bg-white shadow-xl sm:rounded-xl ${
           wide ? "max-w-4xl" : "max-w-md"
         }`}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200/70 px-5 py-4">
           <div className="min-w-0">
-            <h3 className="truncate text-base font-black text-slate-900">{title}</h3>
-            {subtitle && <p className="truncate text-xs text-slate-500">{subtitle}</p>}
+            <h3 className="truncate text-base font-semibold text-slate-900">{title}</h3>
+            {subtitle && <p className="mt-0.5 truncate text-xs text-slate-500">{subtitle}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label="Đóng" className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100">
-            <X size={18} />
+          <button
+            type="button"
+            onClick={onClose}
+            title="Đóng"
+            aria-label="Đóng"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 [touch-action:manipulation]"
+          >
+            <X size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/80 px-5 py-3 sm:flex-row sm:justify-end">{footer}</div>}
+        {footer && (
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-200/70 bg-slate-50/80 px-5 py-3 sm:flex-row sm:justify-end">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -846,16 +917,22 @@ function PlayerFormDialog({
   const submit = async () => {
     const code = normalizeEmployeeCode(values.employeeCode);
     if (!code) {
-      toast.error("Vui lòng nhập mã định danh.");
+      toast.error("Vui lòng nhập mã định danh");
       return;
     }
     if (!values.fullName.trim()) {
-      toast.error("Vui lòng nhập họ tên.");
+      toast.error("Vui lòng nhập họ tên");
       return;
     }
     setSaving(true);
     try {
-      await onSubmit({ ...values, employeeCode: code, fullName: values.fullName.trim(), department: values.department.trim(), email: values.email.trim() });
+      await onSubmit({
+        ...values,
+        employeeCode: code,
+        fullName: values.fullName.trim(),
+        department: values.department.trim(),
+        email: values.email.trim(),
+      });
     } finally {
       setSaving(false);
     }
@@ -864,27 +941,22 @@ function PlayerFormDialog({
   return (
     <DialogShell
       title={player ? "Sửa thông tin người chơi" : "Thêm người chơi"}
-      subtitle={player ? `Mã hiện tại: ${player.employee_code}` : "Người được thêm thủ công được coi như có trong danh sách Excel."}
+      subtitle={player ? `Mã hiện tại: ${player.employee_code}` : "Người thêm thủ công được tính như có trong danh sách Excel"}
       onClose={onClose}
       footer={
         <>
-          <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600">
+          <button type="button" onClick={onClose} className={BTN_SECONDARY}>
             Huỷ
           </button>
-          <button
-            type="button"
-            onClick={() => void submit()}
-            disabled={saving}
-            className="admin-primary flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold disabled:opacity-60"
-          >
-            {saving && <Loader2 size={14} className="animate-spin" />}
+          <button type="button" onClick={() => void submit()} disabled={saving} className={BTN_PRIMARY}>
+            {saving && <Loader2 size={16} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />}
             {player ? "Lưu thay đổi" : "Thêm người chơi"}
           </button>
         </>
       }
     >
       <form
-        className="space-y-3"
+        className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
@@ -899,24 +971,24 @@ function PlayerFormDialog({
           ] as [keyof PlayerFormValues, string, string][]
         ).map(([key, label, placeholder]) => (
           <label key={key} className="block">
-            <span className="mb-1 block text-xs font-semibold text-slate-600">{label}</span>
+            <span className="mb-1.5 block text-xs font-medium text-slate-600">{label}</span>
             <input
               value={values[key]}
               onChange={(e) => setValues({ ...values, [key]: e.target.value })}
               placeholder={placeholder}
               type={key === "email" ? "email" : "text"}
               maxLength={key === "employeeCode" ? 64 : 160}
-              className={`admin-field w-full rounded-xl px-3 py-2.5 text-sm ${key === "employeeCode" ? "font-mono uppercase" : ""}`}
+              className={`${INPUT_CLASS} ${key === "employeeCode" ? "font-mono uppercase" : ""}`}
             />
           </label>
         ))}
         {player && (
           <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-slate-600">Trạng thái đối chiếu</span>
+            <span className="mb-1.5 block text-xs font-medium text-slate-600">Trạng thái đối chiếu</span>
             <select
               value={values.reconcileStatus}
               onChange={(e) => setValues({ ...values, reconcileStatus: e.target.value as ReconcileStatus })}
-              className="admin-field w-full rounded-xl px-3 py-2.5 text-sm"
+              className={INPUT_CLASS}
             >
               {(Object.keys(RECONCILE_LABELS) as ReconcileStatus[]).map((key) => (
                 <option key={key} value={key}>
@@ -953,15 +1025,15 @@ function ResetDialog({
           const attempt = getAttemptFor(player, s.id);
           const label = attemptLabel(attempt);
           return (
-            <li key={s.id} className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 px-3 py-2.5">
+            <li key={s.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200/80 px-3 py-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-slate-900">
+                <p className="truncate text-sm font-medium text-slate-900">
                   G{i + 1}. {s.title}
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
                   {attempt
                     ? `${attempt.status === "completed" ? "Đã hoàn thành" : "Đang chơi"} · ${
-                        s.game_type === "lucky_envelope" && label ? label : `${attemptPoints(attempt)} điểm`
+                        s.game_type === "lucky_envelope" && label ? label : `${formatScore(attemptPoints(attempt))} điểm`
                       }`
                     : "Chưa chơi"}
                 </p>
@@ -970,9 +1042,9 @@ function ResetDialog({
                 type="button"
                 disabled={!attempt || busy}
                 onClick={() => onReset(s.id)}
-                className="flex shrink-0 items-center gap-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs font-bold text-amber-700 hover:bg-amber-50 disabled:opacity-40"
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/30 disabled:cursor-not-allowed disabled:opacity-40 [touch-action:manipulation]"
               >
-                <RotateCcw size={12} /> Reset
+                <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" /> Reset
               </button>
             </li>
           );
@@ -1030,12 +1102,7 @@ function ImportDialog({
       onClose={() => !importing && onClose()}
       footer={
         <>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={importing}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600"
-          >
+          <button type="button" onClick={onClose} disabled={importing} className={BTN_SECONDARY}>
             Huỷ
           </button>
           <button
@@ -1052,22 +1119,22 @@ function ImportDialog({
                 setImporting(false);
               }
             }}
-            className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            className={BTN_PRIMARY}
           >
-            {importing ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-            Import {valid.length.toLocaleString("vi-VN")} người chơi
+            {importing ? (
+              <Loader2 size={16} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Upload size={16} strokeWidth={1.75} aria-hidden="true" />
+            )}
+            <span className="tabular-nums">Import {valid.length.toLocaleString("vi-VN")} người chơi</span>
           </button>
         </>
       }
     >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-slate-600">Sheet</span>
-          <select
-            value={state.sheet}
-            onChange={(e) => onChangeSheet(e.target.value)}
-            className="admin-field w-full rounded-xl px-3 py-2 text-sm"
-          >
+          <span className="mb-1.5 block text-xs font-medium text-slate-600">Sheet</span>
+          <select value={state.sheet} onChange={(e) => onChangeSheet(e.target.value)} className={INPUT_CLASS}>
             {state.sheets.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -1076,14 +1143,14 @@ function ImportDialog({
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-slate-600">Dòng tiêu đề</span>
+          <span className="mb-1.5 block text-xs font-medium text-slate-600">Dòng tiêu đề</span>
           <select
             value={state.headerRow}
             onChange={(e) => {
               const headerRow = Number(e.target.value);
               setState({ ...state, headerRow, mapping: detectColumns(state.matrix[headerRow] ?? []) });
             }}
-            className="admin-field w-full rounded-xl px-3 py-2 text-sm"
+            className={INPUT_CLASS}
           >
             {state.matrix.slice(0, 15).map((row, i) => (
               <option key={i} value={i}>
@@ -1093,11 +1160,11 @@ function ImportDialog({
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-slate-600">Khi mã đã tồn tại</span>
+          <span className="mb-1.5 block text-xs font-medium text-slate-600">Khi mã đã tồn tại</span>
           <select
             value={mode}
             onChange={(e) => setMode(e.target.value === "skip_existing" ? "skip_existing" : "upsert")}
-            className="admin-field w-full rounded-xl px-3 py-2 text-sm"
+            className={INPUT_CLASS}
           >
             <option value="upsert">Cập nhật họ tên/phòng ban (giữ điểm)</option>
             <option value="skip_existing">Bỏ qua, giữ nguyên dữ liệu cũ</option>
@@ -1105,20 +1172,22 @@ function ImportDialog({
         </label>
       </div>
 
-      <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
-        <p className="mb-2 text-xs font-bold text-slate-700">Ghép cột</p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-4 rounded-lg border border-slate-200/70 bg-slate-50/80 p-4">
+        <p className="mb-3 text-xs font-medium text-slate-700">Ghép cột</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {(Object.keys(COLUMN_LABELS) as ColumnKey[]).map((key) => (
             <label key={key} className="block">
-              <span className="mb-1 block text-[11px] font-semibold text-slate-500">
+              <span className="mb-1 block text-xs text-slate-600">
                 {COLUMN_LABELS[key]}
-                {(key === "employeeCode" || key === "fullName") && <span className="text-red-500"> *</span>}
+                {(key === "employeeCode" || key === "fullName") && <span className="text-rose-600"> *</span>}
               </span>
               <select
                 value={state.mapping[key]}
                 onChange={(e) => setState({ ...state, mapping: { ...state.mapping, [key]: Number(e.target.value) } })}
-                className={`admin-field w-full rounded-lg px-2 py-1.5 text-xs ${
-                  state.mapping[key] < 0 && (key === "employeeCode" || key === "fullName") ? "ring-2 ring-amber-300" : ""
+                className={`h-9 w-full rounded-lg border bg-white px-2.5 text-xs text-slate-900 transition-colors focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 ${
+                  state.mapping[key] < 0 && (key === "employeeCode" || key === "fullName")
+                    ? "border-amber-400 ring-2 ring-amber-200/60"
+                    : "border-slate-200"
                 }`}
               >
                 <option value={-1}>— Không dùng —</option>
@@ -1134,41 +1203,51 @@ function ImportDialog({
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2 text-xs">
-        <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700">{valid.length} dòng hợp lệ</span>
-        {invalid > 0 && <span className="rounded-full bg-amber-50 px-2.5 py-1 font-bold text-amber-800">{invalid} dòng sẽ bỏ qua</span>}
-        {!mappingReady && <span className="rounded-full bg-red-50 px-2.5 py-1 font-bold text-red-700">Cần ghép cột Mã định danh và Họ tên</span>}
+        <span className="rounded-md bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 tabular-nums">
+          {valid.length.toLocaleString("vi-VN")} dòng hợp lệ
+        </span>
+        {invalid > 0 && (
+          <span className="rounded-md bg-amber-50 px-2.5 py-1 font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20 tabular-nums">
+            {invalid.toLocaleString("vi-VN")} dòng sẽ bỏ qua
+          </span>
+        )}
+        {!mappingReady && (
+          <span className="rounded-md bg-rose-50 px-2.5 py-1 font-medium text-rose-700 ring-1 ring-inset ring-rose-600/20">
+            Cần ghép cột Mã định danh và Họ tên
+          </span>
+        )}
       </div>
 
-      <div className="mt-3 overflow-x-auto rounded-2xl border border-slate-200">
+      <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200/80">
         <table className="w-full min-w-[640px] text-left text-xs">
-          <thead className="bg-slate-50 text-[10px] font-bold tracking-wide text-slate-500 uppercase">
+          <thead className="border-b border-slate-200/70 bg-slate-50/80 text-xs font-medium text-slate-500">
             <tr>
-              <th className="px-3 py-2">Dòng</th>
-              <th className="px-3 py-2">Mã định danh</th>
-              <th className="px-3 py-2">Họ và tên</th>
-              <th className="px-3 py-2">Phòng ban</th>
-              <th className="px-3 py-2">Email</th>
-              <th className="px-3 py-2">Kiểm tra</th>
+              <th className="px-3 py-2 font-medium">Dòng</th>
+              <th className="px-3 py-2 font-medium">Mã định danh</th>
+              <th className="px-3 py-2 font-medium">Họ và tên</th>
+              <th className="px-3 py-2 font-medium">Phòng ban</th>
+              <th className="px-3 py-2 font-medium">Email</th>
+              <th className="px-3 py-2 font-medium">Kiểm tra</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-200/70">
             {parsed.slice(0, 50).map((r) => (
-              <tr key={r.line} className={r.issue ? "bg-amber-50/50" : ""}>
-                <td className="px-3 py-1.5 text-slate-400">{r.line}</td>
-                <td className="px-3 py-1.5 font-mono font-semibold text-slate-800">{r.employeeCode || "—"}</td>
-                <td className="px-3 py-1.5 text-slate-800">{r.fullName || "—"}</td>
-                <td className="px-3 py-1.5 text-slate-600">{r.department || "—"}</td>
-                <td className="px-3 py-1.5 text-slate-600">{r.email || "—"}</td>
-                <td className="px-3 py-1.5">
-                  {r.issue ? <span className="font-semibold text-amber-700">{r.issue}</span> : <span className="text-emerald-600">OK</span>}
+              <tr key={r.line} className={r.issue ? "bg-amber-50/50" : "hover:bg-slate-50/80"}>
+                <td className="px-3 py-2 font-mono text-slate-400 tabular-nums">{r.line}</td>
+                <td className="px-3 py-2 font-mono font-medium text-slate-800">{r.employeeCode || "—"}</td>
+                <td className="px-3 py-2 text-slate-800">{r.fullName || "—"}</td>
+                <td className="px-3 py-2 text-slate-600">{r.department || "—"}</td>
+                <td className="px-3 py-2 text-slate-600">{r.email || "—"}</td>
+                <td className="px-3 py-2">
+                  {r.issue ? <span className="font-medium text-amber-700">{r.issue}</span> : <span className="text-emerald-700">Hợp lệ</span>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
         {parsed.length > 50 && (
-          <p className="border-t border-slate-100 px-3 py-2 text-[11px] text-slate-500">
-            Xem trước 50 / {parsed.length.toLocaleString("vi-VN")} dòng.
+          <p className="border-t border-slate-200/70 bg-slate-50/60 px-3 py-2 text-xs text-slate-500 tabular-nums">
+            Xem trước 50 / {parsed.length.toLocaleString("vi-VN")} dòng
           </p>
         )}
       </div>

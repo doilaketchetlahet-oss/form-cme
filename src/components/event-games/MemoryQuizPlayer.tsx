@@ -7,7 +7,9 @@ import type { EventGameAttempt, EventGamePlayer, SafeEventGameStation } from "@/
 import {
   CountdownRing,
   EventGameApiError,
+  calmCopy,
   eventGameFetch,
+  formatEventLabel,
   parseTime,
   postStationAction,
   serverOffsetFrom,
@@ -73,47 +75,48 @@ function ZoomModal({ url, onClose }: { url: string; onClose: () => void }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex flex-col bg-black/90"
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+      className="fixed inset-0 z-50 flex flex-col bg-black/92"
       role="dialog"
       aria-modal="true"
       aria-label="Phóng to tranh"
       data-testid="memory-zoom"
     >
-      <div className="flex items-center justify-between gap-2 p-3">
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 p-3">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setScale((s) => Math.max(1, Number((s - 0.5).toFixed(1))))}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white"
+            className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-xl bg-white/15 text-white transition-colors duration-150 hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)]"
             aria-label="Thu nhỏ"
           >
-            <Minus size={18} />
+            <Minus size={18} strokeWidth={1.75} />
           </button>
-          <span className="w-12 text-center text-sm font-bold tabular-nums text-white">{scale}x</span>
+          <span className="w-12 text-center text-sm font-semibold tabular-nums text-white">{scale}x</span>
           <button
             type="button"
             onClick={() => setScale((s) => Math.min(4, Number((s + 0.5).toFixed(1))))}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white"
+            className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-xl bg-white/15 text-white transition-colors duration-150 hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)]"
             aria-label="Phóng to"
           >
-            <Plus size={18} />
+            <Plus size={18} strokeWidth={1.75} />
           </button>
           <button
             type="button"
             onClick={() => setScale(1)}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white"
+            className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-xl bg-white/15 text-white transition-colors duration-150 hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)]"
             aria-label="Vừa màn hình"
           >
-            <RotateCcw size={16} />
+            <RotateCcw size={16} strokeWidth={1.75} />
           </button>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="flex h-10 items-center gap-1.5 rounded-full bg-[color:var(--eg-gold)] px-4 text-sm font-black text-[color:var(--eg-on-gold)]"
+          className="flex h-11 touch-manipulation items-center gap-1.5 rounded-xl bg-[color:var(--eg-gold)] px-4 text-sm font-semibold text-[color:var(--eg-on-gold)] transition-opacity duration-150 hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           data-testid="memory-zoom-close"
         >
-          <X size={16} /> Đóng
+          <X size={16} strokeWidth={1.75} /> Đóng
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain" style={{ touchAction: "pan-x pan-y pinch-zoom" }}>
@@ -250,9 +253,9 @@ export function MemoryQuizPlayer({
   if (attempt?.status === "in_progress") {
     // Image is fully unmounted here: no way to scroll back and peek.
     return (
-      <div>
-        <p className="mt-4 rounded-full border border-[color:var(--eg-frame)] bg-black/20 px-4 py-1.5 text-center text-xs font-bold text-[color:var(--eg-ivory)]/90">
-          Tranh đã ẩn — trả lời theo trí nhớ của bạn!
+      <div className="overscroll-y-contain">
+        <p className="mt-4 rounded-xl border border-[color:var(--eg-frame)] bg-black/24 px-4 py-2 text-center text-xs font-medium text-[color:var(--eg-ivory)]/90">
+          Tranh đã ẩn — trả lời theo trí nhớ của bạn
         </p>
         <QuestionRunner
           code={code}
@@ -273,43 +276,51 @@ export function MemoryQuizPlayer({
   if (observing) {
     const done = observeRemaining <= 0;
     return (
-      <div className="mt-4 flex flex-col gap-3" data-testid="memory-observe">
-        <div className="flex items-center gap-3">
-          <CountdownRing remainingMs={observeRemaining} totalMs={observeSec * 1000} size={76} stroke={7} />
+      <div className="mt-4 flex flex-col gap-3.5 overscroll-y-contain" data-testid="memory-observe">
+        <div className="flex items-center gap-3.5">
+          <CountdownRing remainingMs={observeRemaining} totalMs={observeSec * 1000} size={74} stroke={6} />
           <div className="min-w-0">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-[color:var(--eg-gold)]">Phase 1 · Quan sát</p>
-            <p className="text-base font-extrabold leading-snug text-[color:var(--eg-ivory)]">
-              Quan sát &amp; ghi nhớ các chi tiết trong tranh
+            <p className="text-xs font-medium tracking-[0.02em] text-[color:var(--eg-gold)]">Bước 1 · Quan sát</p>
+            <p className="mt-0.5 text-base font-semibold leading-snug text-[color:var(--eg-ivory)]">
+              Quan sát và ghi nhớ các chi tiết trong tranh
             </p>
           </div>
         </div>
         {done ? (
-          <div className="flex aspect-[3/2] w-full flex-col items-center justify-center gap-3 rounded-[22px] border border-[color:var(--eg-frame)] bg-black/30">
-            <Loader2 className="animate-spin text-[color:var(--eg-gold)]" size={30} />
-            <p className="text-sm font-bold text-[color:var(--eg-ivory)]">Hết giờ quan sát — chuẩn bị câu hỏi…</p>
+          <div className="flex aspect-[3/2] w-full flex-col items-center justify-center gap-3 rounded-2xl border border-[color:var(--eg-frame)] bg-black/30">
+            <Loader2 className="animate-spin text-[color:var(--eg-gold)]" size={28} strokeWidth={1.75} />
+            <p className="text-sm font-medium text-[color:var(--eg-ivory)]">Hết giờ quan sát — chuẩn bị câu hỏi…</p>
           </div>
         ) : (
-          <motion.button
-            type="button"
-            onClick={() => setZoom(true)}
-            initial={reduce ? false : { opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="group relative w-full overflow-hidden rounded-[22px] border-[3px] bg-white p-1 shadow-[0_20px_40px_-18px_rgba(0,0,0,0.7)]"
-            style={{ borderColor: "var(--eg-gold)" }}
-            aria-label="Chạm để phóng to tranh"
-            data-testid="memory-image"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={cfg.imageUrl} alt="Tranh cần ghi nhớ" draggable={false} className="block h-auto w-full select-none rounded-[16px]" />
-            <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-xs font-bold text-white">
-              <ZoomIn size={14} /> Chạm để phóng to
-            </span>
-          </motion.button>
+          <div className="flex flex-col gap-2.5">
+            <motion.button
+              type="button"
+              onClick={() => setZoom(true)}
+              initial={reduce ? false : { opacity: 0, scale: 0.985 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="group relative block w-full touch-manipulation overflow-hidden rounded-2xl border-2 border-[color:var(--eg-gold)]/70 bg-[#fffdf8] p-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#4a080b]"
+              aria-label="Chạm vào tranh để phóng to"
+              data-testid="memory-image"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={cfg.imageUrl} alt="Tranh cần ghi nhớ" draggable={false} className="block h-auto w-full select-none rounded-[10px]" />
+            </motion.button>
+            <button
+              type="button"
+              onClick={() => setZoom(true)}
+              className="flex min-h-[44px] w-full touch-manipulation items-center justify-center gap-2 rounded-xl border border-[color:var(--eg-frame)] bg-black/26 px-4 py-2.5 text-sm font-medium text-[color:var(--eg-ivory)] transition-[background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-black/38 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#4a080b]"
+              data-testid="memory-zoom-trigger"
+            >
+              <ZoomIn size={16} strokeWidth={1.75} className="text-[color:var(--eg-gold)]" />
+              <span>Phóng to để xem rõ chi tiết</span>
+            </button>
+          </div>
         )}
         {cfg.imageCaption ? (
-          <p className="text-center text-[13px] text-[color:var(--eg-ivory)]/85">{cfg.imageCaption}</p>
+          <p className="text-center text-sm leading-snug text-[color:var(--eg-ivory)]/85">{calmCopy(cfg.imageCaption)}</p>
         ) : null}
-        <p className="text-center text-[11px] text-[color:var(--eg-ivory)]/65">
+        <p className="text-center text-xs text-[color:var(--eg-ivory)]/65">
           Tranh tự ẩn khi hết giờ. Tải lại trang không làm đồng hồ chạy lại.
         </p>
         <AnimatePresence>{zoom && !done ? <ZoomModal url={cfg.imageUrl} onClose={() => setZoom(false)} /> : null}</AnimatePresence>
@@ -322,44 +333,44 @@ export function MemoryQuizPlayer({
     cfg.rules && cfg.rules.length > 0
       ? cfg.rules
       : [
-          `Bạn có ${observeSec} giây để quan sát thật kỹ bức tranh (chạm để phóng to).`,
-          "Hết giờ tranh tự ẩn và không thể xem lại.",
-          `Trả lời ${questionCount} câu hỏi, mỗi câu ${cfg.timePerQuestionSec} giây.`,
+          `Bạn có ${observeSec} giây để quan sát kỹ bức tranh (chạm để phóng to)`,
+          "Hết giờ tranh tự ẩn và không thể xem lại",
+          `Trả lời ${questionCount} câu hỏi, mỗi câu ${cfg.timePerQuestionSec} giây`,
           cfg.scoringMode === "speed"
-            ? `Đúng được ${cfg.pointsPerCorrect} điểm + thưởng tốc độ tới ${cfg.speedBonusMax} điểm.`
-            : `Mỗi câu đúng được ${cfg.pointsPerCorrect} điểm.`,
+            ? `Đúng được ${cfg.pointsPerCorrect} điểm + thưởng tốc độ tới ${cfg.speedBonusMax} điểm`
+            : `Mỗi câu đúng được ${cfg.pointsPerCorrect} điểm`,
         ];
 
   return (
     <StationIntro
-      badge={station.title.split(" - ")[0] || "GAME"}
+      badge={formatEventLabel(station.title.split(" - ")[0], "Game")}
       title={station.title.split(" - ").slice(1).join(" - ") || station.title}
       subtitle={station.subtitle}
       chips={[
-        { icon: <Eye size={18} />, label: "Quan sát", value: `${observeSec}s` },
-        { icon: <ListChecks size={18} />, label: "Số câu", value: String(questionCount) },
-        { icon: <Clock3 size={18} />, label: "Giây/câu", value: `${cfg.timePerQuestionSec}s` },
+        { icon: <Eye size={17} strokeWidth={1.75} />, label: "Quan sát", value: `${observeSec}s` },
+        { icon: <ListChecks size={17} strokeWidth={1.75} />, label: "Số câu", value: String(questionCount) },
+        { icon: <Clock3 size={17} strokeWidth={1.75} />, label: "Giây/câu", value: `${cfg.timePerQuestionSec}s` },
       ]}
       rules={rules}
-      cta={imageState === "ready" ? `BẮT ĐẦU QUAN SÁT (${observeSec}s)` : imageState === "error" ? "Không tải được tranh" : "Đang tải tranh…"}
+      cta={imageState === "ready" ? `Bắt đầu quan sát (${observeSec}s)` : imageState === "error" ? "Không tải được tranh" : "Đang tải tranh…"}
       busy={busy}
       disabled={closed || imageState !== "ready"}
-      error={closed ? "Game này đang tạm đóng, vui lòng chờ BTC mở lại." : error}
+      error={closed ? "Game này đang tạm đóng, vui lòng chờ BTC mở lại" : error}
       onStart={() => void start()}
     >
       <div
-        className="flex items-center gap-3 rounded-2xl border border-[color:var(--eg-frame)] bg-black/20 px-4 py-3 text-sm text-[color:var(--eg-ivory)]"
+        className="flex items-center gap-3 rounded-xl border border-[color:var(--eg-frame)] bg-black/22 px-4 py-3 text-sm text-[color:var(--eg-ivory)]"
         data-testid="memory-preload"
         data-state={imageState}
       >
         {imageState === "loading" ? (
-          <Loader2 size={18} className="shrink-0 animate-spin text-[color:var(--eg-gold)]" />
+          <Loader2 size={17} strokeWidth={1.75} className="shrink-0 animate-spin text-[color:var(--eg-gold)]" />
         ) : (
-          <ImageIcon size={18} className="shrink-0 text-[color:var(--eg-gold)]" />
+          <ImageIcon size={17} strokeWidth={1.75} className="shrink-0 text-[color:var(--eg-gold)]" />
         )}
-        <span className="flex-1">
+        <span className="flex-1 leading-snug">
           {imageState === "loading"
-            ? "Đang tải sẵn tranh để 60 giây của bạn không bị mạng chậm làm mất…"
+            ? `Đang tải sẵn tranh để ${observeSec} giây quan sát không bị mạng chậm làm mất…`
             : imageState === "ready"
               ? "Tranh đã sẵn sàng. Đồng hồ chỉ chạy khi bạn bấm bắt đầu."
               : "Không tải được tranh. Kiểm tra mạng rồi thử lại."}
@@ -368,7 +379,7 @@ export function MemoryQuizPlayer({
           <button
             type="button"
             onClick={retryImage}
-            className="shrink-0 rounded-full bg-[color:var(--eg-gold)] px-3 py-1 text-xs font-black text-[color:var(--eg-on-gold)]"
+            className="shrink-0 touch-manipulation rounded-lg bg-[color:var(--eg-gold)] px-3 py-1.5 text-xs font-semibold text-[color:var(--eg-on-gold)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             Thử lại
           </button>

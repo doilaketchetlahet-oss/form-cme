@@ -194,7 +194,7 @@ maybeTest("types.ts: YEP Tết preset has 3 ready-to-play stations matching the 
   assert.equal(g3.config.observeDurationSec, 60);
   assert.equal(g3.config.timePerQuestionSec, 15);
   assert.equal(g3.config.questions.length, 5);
-  assert.equal(g3.config.imageUrl, "/event-games/tet-memory-default.svg");
+  assert.equal(g3.config.imageUrl, "/event-games/tet-memory-default.webp");
 
   const ids = new Set();
   for (const q of [...g1.config.questions, ...g3.config.questions]) {

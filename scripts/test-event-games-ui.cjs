@@ -227,7 +227,7 @@ function createFixture() {
       opens_at: null,
       closes_at: null,
       config: {
-        imageUrl: '/event-games/tet-memory-default.svg',
+        imageUrl: '/event-games/tet-memory-default.webp',
         imageCaption: 'Ghi nhớ số lượng đèn lồng, bánh chưng, bao lì xì, chén trà và loài hoa!',
         observeDurationSec: 5, // Shortened in E2E mock (server deadline ~2.2s) so phase transition is verified live!
         scoringMode: 'fixed',
