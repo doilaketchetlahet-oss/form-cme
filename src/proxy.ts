@@ -65,9 +65,12 @@ function matchesPrefix(pathname: string, prefixes: string[]) {
 export async function proxy(request: NextRequest) {
   const rawHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
   const host = normalizeHostHeader(rawHost);
+  const isEventGamesHost = isDedicatedEventGamesHost(host);
 
   // Primary platform hosts & Vercel preview URLs bypass custom-domain routing with zero DB calls.
-  if (isPrimaryPlatformHost(host)) {
+  // Dedicated Event Games short-link hosts (e.g. game.philao.com) always run short-link routing
+  // even if Vercel sets VERCEL_PROJECT_PRODUCTION_URL to that shortest custom domain.
+  if (!isEventGamesHost && isPrimaryPlatformHost(host)) {
     return NextResponse.next();
   }
 
@@ -86,7 +89,10 @@ export async function proxy(request: NextRequest) {
   // Isolate platform admin/auth/scanner routes away from tenant custom domains.
   if (matchesPrefix(pathname, PLATFORM_REDIRECT_PREFIXES)) {
     const primaryUrl = getConfiguredSiteUrl();
-    if (primaryUrl) {
+    const primaryHost = primaryUrl
+      ? normalizeHostHeader(primaryUrl.replace(/^https?:\/\//i, "").split("/")[0])
+      : "";
+    if (primaryUrl && primaryHost && primaryHost !== host) {
       return NextResponse.redirect(`${primaryUrl}${pathname}${search}`, 307);
     }
     return NextResponse.rewrite(new URL("/e/domain-not-found", request.url));
@@ -94,7 +100,7 @@ export async function proxy(request: NextRequest) {
 
   // Dedicated short-link Event Games host (e.g. game.philao.com/YEP-2027, .../game-1, .../board).
   // Rewrites transparently to /event-games/** with zero DB queries.
-  if (isDedicatedEventGamesHost(host)) {
+  if (isEventGamesHost) {
     const rewriteGame = (targetPathname: string) => {
       const rewriteUrl = request.nextUrl.clone();
       rewriteUrl.pathname = targetPathname;
