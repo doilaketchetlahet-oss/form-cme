@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { subscribeEventGames } from "@/lib/event-games/realtime";
+import { buildEventGameInternalHref } from "@/lib/event-games/urls";
 import type { EventGameAttempt, EventGamePlayer, SafeEventGameStation } from "@/lib/event-games/types";
 import {
   CenteredState,
@@ -19,6 +20,7 @@ import {
   stationApiPath,
   storeEventGameToken,
   storeSavedEmployeeIdentity,
+  useIsShortEventGamesHost,
   type PublicCampaign,
   type PublicStation,
   type StationApiResponse,
@@ -88,6 +90,7 @@ export default function EventGameStationPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
   const [sessionKey, setSessionKey] = useState(0);
+  const shortHost = useIsShortEventGamesHost();
   const inFlightRef = useRef(false);
 
   const loadStation = useCallback(async (opts?: { silent?: boolean; resetRunner?: boolean }) => {
@@ -230,10 +233,10 @@ export default function EventGameStationPage() {
       sorted.find((s) => s.status === "open" && !done.has(s.id));
     if (!candidate) return null;
     return {
-      href: `/event-games/${encodeURIComponent(code)}/${encodeURIComponent(candidate.slug)}`,
+      href: buildEventGameInternalHref(code, `/${encodeURIComponent(candidate.slug)}`, shortHost),
       label: `Chơi tiếp ${formatEventLabel(candidate.title.split(" - ")[0], candidate.title)}`,
     };
-  }, [allStations, hubAttempts, station, code]);
+  }, [allStations, hubAttempts, station, code, shortHost]);
 
   const shellPlayer = player
     ? { employeeCode: player.employee_code, fullName: player.full_name, totalScore: player.total_score }

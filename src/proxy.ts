@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getConfiguredSiteUrl } from "@/lib/site-url";
+import { isDedicatedEventGamesHost } from "@/lib/event-games/urls";
 import { resolvePublishedEventDomain } from "@/lib/server/event-domain-cache";
 import { isPrimaryPlatformHost, normalizeHostHeader } from "@/lib/server/event-origin";
 
@@ -33,6 +34,30 @@ const PLATFORM_REDIRECT_PREFIXES = [
   "/attendees",
 ];
 
+const RESERVED_SHORT_GAME_SEGMENTS = new Set([
+  "api",
+  "admin",
+  "login",
+  "signup",
+  "scan",
+  "face-checkin",
+  "attendees",
+  "event-games",
+  "checkin",
+  "payment",
+  "chinh-sach",
+  "games",
+  "studio",
+  "wish",
+  "wish-preview",
+  "flap",
+  "prize-draw",
+  "booth-draw",
+  "booth-map",
+  "e",
+  "s",
+]);
+
 function matchesPrefix(pathname: string, prefixes: string[]) {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
@@ -65,6 +90,44 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(`${primaryUrl}${pathname}${search}`, 307);
     }
     return NextResponse.rewrite(new URL("/e/domain-not-found", request.url));
+  }
+
+  // Dedicated short-link Event Games host (e.g. game.philao.com/YEP-2027, .../game-1, .../board).
+  // Rewrites transparently to /event-games/** with zero DB queries.
+  if (isDedicatedEventGamesHost(host)) {
+    const rewriteGame = (targetPathname: string) => {
+      const rewriteUrl = request.nextUrl.clone();
+      rewriteUrl.pathname = targetPathname;
+      const requestHeaders = new Headers(request.headers);
+      requestHeaders.set("x-event-games-short-host", host);
+      return NextResponse.rewrite(rewriteUrl, {
+        request: { headers: requestHeaders },
+      });
+    };
+
+    if (pathname === "/" || pathname === "") {
+      return rewriteGame("/event-games");
+    }
+
+    const hubMatch = /^\/([a-zA-Z0-9-]{3,24})\/?$/.exec(pathname);
+    if (hubMatch) {
+      const seg = hubMatch[1];
+      if (!RESERVED_SHORT_GAME_SEGMENTS.has(seg.toLowerCase())) {
+        return rewriteGame(`/event-games/${seg.toUpperCase()}`);
+      }
+    }
+
+    const boardMatch = /^\/([a-zA-Z0-9-]{3,24})\/board\/?$/i.exec(pathname);
+    if (boardMatch && !RESERVED_SHORT_GAME_SEGMENTS.has(boardMatch[1].toLowerCase())) {
+      return rewriteGame(`/event-games/${boardMatch[1].toUpperCase()}/board`);
+    }
+
+    const stationMatch = /^\/([a-zA-Z0-9-]{3,24})\/([a-zA-Z0-9][a-zA-Z0-9-]{0,59})\/?$/.exec(pathname);
+    if (stationMatch && !RESERVED_SHORT_GAME_SEGMENTS.has(stationMatch[1].toLowerCase())) {
+      return rewriteGame(`/event-games/${stationMatch[1].toUpperCase()}/${stationMatch[2].toLowerCase()}`);
+    }
+
+    return rewriteGame("/event-games");
   }
 
   // Resolve custom domain -> published event slug (in-memory TTL cache + PostgREST service query).

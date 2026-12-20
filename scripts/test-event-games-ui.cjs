@@ -800,6 +800,12 @@ async function testAdminConsole(browser, viewport, labelTag) {
     } else {
       await saveShot(page, '01b-admin-overview-mobile.png', { fullPage: false });
     }
+    // 1b. Switch QR domain to game.philao.com (short link) and verify short URLs render
+    await page.getByTestId('qr-domain-philao').click();
+    await page.getByText('https://game.philao.com/YEP-2027', { exact: true }).waitFor({ timeout: 5000 });
+    await page.getByText('https://game.philao.com/YEP-2027/board', { exact: true }).waitFor({ timeout: 5000 });
+    await page.getByText('https://game.philao.com/YEP-2027/game-1', { exact: true }).waitFor({ timeout: 5000 });
+    await assertNoHorizontalOverflow(page, `${labelTag} Admin Overview (short domain)`);
 
     // 2. Tab 2: Mini-game (3) + open StationEditorModal
     await page.getByRole('tab', { name: /Mini-game \(3\)/ }).click();

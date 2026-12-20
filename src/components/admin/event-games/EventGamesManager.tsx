@@ -30,9 +30,14 @@ import {
   X,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { buildPublicUrl } from "@/lib/site-url";
 import { useConfirm } from "@/lib/ui/confirm";
 import { fetchEventGameLeaderboard, subscribeEventGames, type EventGameLeaderboardSnapshot } from "@/lib/event-games/realtime";
+import {
+  DEFAULT_EVENT_GAMES_SHORT_HOST,
+  buildEventGamePublicUrl,
+  getConfiguredEventGamesOrigin,
+  normalizeEventGamesOrigin,
+} from "@/lib/event-games/urls";
 import type { StationLeaderboardEntry } from "@/lib/server/event-games";
 import {
   DEFAULT_CAMPAIGN_THEME,
@@ -585,7 +590,7 @@ export function EventGamesManager() {
         </div>
         {campaign && (
           <a
-            href={buildPublicUrl(`/event-games/${campaign.code}/board`)}
+            href={buildEventGamePublicUrl(campaign.code, "/board", { customDomain: campaign.settings?.customDomain })}
             target="_blank"
             rel="noopener"
             className={BTN_SECONDARY}
@@ -904,12 +909,43 @@ function OverviewTab({
   const { campaign, stations, counts } = detail;
   const [title, setTitle] = useState(campaign.title);
   const [subtitle, setSubtitle] = useState(campaign.subtitle ?? "");
+  const [domainInput, setDomainInput] = useState(
+    (campaign.settings?.customDomain ?? "").replace(/^https?:\/\//i, ""),
+  );
   const [saving, setSaving] = useState<string | null>(null);
   const { busyId, setStatus } = useStationStatus(api, campaign.id, reload);
 
-  const hubUrl = buildPublicUrl(`/event-games/${campaign.code}`);
-  const boardUrl = buildPublicUrl(`/event-games/${campaign.code}/board`);
+  const envOrigin = getConfiguredEventGamesOrigin();
+  const customDomain = campaign.settings?.customDomain ?? null;
+  const hubUrl = buildEventGamePublicUrl(campaign.code, "", { customDomain });
+  const boardUrl = buildEventGamePublicUrl(campaign.code, "/board", { customDomain });
   const dirty = title !== campaign.title || subtitle !== (campaign.subtitle ?? "");
+  const isPhilaoShort =
+    normalizeEventGamesOrigin(customDomain) === `https://${DEFAULT_EVENT_GAMES_SHORT_HOST}` ||
+    (!customDomain && envOrigin === `https://${DEFAULT_EVENT_GAMES_SHORT_HOST}`);
+
+  const saveDomain = async (nextRaw: string | null) => {
+    if (nextRaw === null || !nextRaw.trim()) {
+      setDomainInput("");
+      await run(
+        "domain",
+        { settings: { ...(campaign.settings ?? {}), customDomain: null } },
+        envOrigin ? `Đã dùng tên miền mặc định (${envOrigin.replace(/^https?:\/\//i, "")})` : "Đã chuyển về tên miền hệ thống",
+      );
+      return;
+    }
+    const normalized = normalizeEventGamesOrigin(nextRaw);
+    if (!normalized) {
+      toast.error("Tên miền không hợp lệ (ví dụ: game.philao.com)");
+      return;
+    }
+    setDomainInput(normalized.replace(/^https?:\/\//i, ""));
+    await run(
+      "domain",
+      { settings: { ...(campaign.settings ?? {}), customDomain: normalized } },
+      `Đã đổi QR sang link ngắn ${normalized.replace(/^https?:\/\//i, "")}`,
+    );
+  };
 
   const totalPlayers = counts?.players ?? 0;
   const matchedPlayers = counts?.matched ?? 0;
@@ -1067,7 +1103,72 @@ function OverviewTab({
         </Card>
       </div>
 
-      <Card title="QR & đường dẫn điều khiển">
+      <Card
+        title="QR & đường dẫn điều khiển"
+        aside={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={saving !== null}
+              onClick={() => void saveDomain(DEFAULT_EVENT_GAMES_SHORT_HOST)}
+              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors [touch-action:manipulation] ${
+                isPhilaoShort
+                  ? "border-sky-600 bg-sky-50 text-sky-700"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+              data-testid="qr-domain-philao"
+            >
+              <span>{DEFAULT_EVENT_GAMES_SHORT_HOST}</span>
+              <span className="rounded bg-white/80 px-1 py-0.5 text-[10px] text-slate-500 ring-1 ring-inset ring-slate-200">
+                Link ngắn
+              </span>
+            </button>
+            {customDomain ? (
+              <button
+                type="button"
+                disabled={saving !== null}
+                onClick={() => void saveDomain(null)}
+                className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 [touch-action:manipulation]"
+                data-testid="qr-domain-default"
+              >
+                Dùng mặc định
+              </button>
+            ) : null}
+          </div>
+        }
+      >
+        <div className="mb-4 flex flex-col gap-2 rounded-lg border border-slate-200/70 bg-slate-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-700">Tên miền riêng cho mã QR (link ngắn)</p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {envOrigin
+                ? `Mặc định toàn hệ thống: ${envOrigin.replace(/^https?:\/\//i, "")} — có thể đổi riêng cho chiến dịch này`
+                : `Nhập tên miền đã trỏ về Vercel (VD: ${DEFAULT_EVENT_GAMES_SHORT_HOST}) để QR dùng link ngắn /${campaign.code}`}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <input
+              value={domainInput}
+              onChange={(e) => setDomainInput(e.target.value)}
+              placeholder={DEFAULT_EVENT_GAMES_SHORT_HOST}
+              aria-label="Tên miền riêng cho mã QR"
+              className="h-9 w-48 rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+              data-testid="qr-domain-input"
+            />
+            <button
+              type="button"
+              disabled={saving !== null}
+              onClick={() => void saveDomain(domainInput.trim() || null)}
+              className={BTN_SECONDARY}
+              data-testid="qr-domain-save"
+            >
+              {saving === "domain" ? (
+                <Loader2 size={14} strokeWidth={1.75} className="animate-spin" aria-hidden="true" />
+              ) : null}
+              Áp dụng
+            </button>
+          </div>
+        </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <QrCard
             title="Trang chủ chuỗi game"
@@ -1095,7 +1196,7 @@ function OverviewTab({
                 key={s.id}
                 title={`G${i + 1}. ${s.title}`}
                 subtitle={GAME_TYPE_LABELS[s.game_type]}
-                url={buildPublicUrl(`/event-games/${campaign.code}/${s.slug}`)}
+                url={buildEventGamePublicUrl(campaign.code, `/${s.slug}`, { customDomain })}
                 fileName={`qr-${campaign.code}-${s.slug}`}
               >
                 <StationStatusSwitch status={s.status} disabled={busyId === s.id} onChange={(next) => void setStatus(s, next)} />
@@ -1613,7 +1714,7 @@ function LeaderboardTab({ detail }: { detail: Detail }) {
               Làm mới
             </button>
             <a
-              href={buildPublicUrl(`/event-games/${campaign.code}/board`)}
+              href={buildEventGamePublicUrl(campaign.code, "/board", { customDomain: campaign.settings?.customDomain })}
               target="_blank"
               rel="noopener"
               className={BTN_SECONDARY}

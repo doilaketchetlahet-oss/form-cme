@@ -12,11 +12,16 @@ import {
 } from "@/lib/event-games/realtime";
 import type { LeaderboardEntry, LeaderboardStationScore, SafeEventGameStation } from "@/lib/event-games/types";
 import {
+  buildEventGameInternalHref,
+  buildEventGamePublicUrl,
+} from "@/lib/event-games/urls";
+import {
   EventGameBackdrop,
   formatEventLabel,
   formatPoints,
   paletteVars,
   resolveEventGamePalette,
+  useIsShortEventGamesHost,
 } from "@/components/event-games/EventGameThemeShell";
 
 const POLL_MS = 3000;
@@ -251,6 +256,7 @@ export default function EventGameBoardPage() {
   const params = useParams<{ code: string }>();
   const code = (params?.code ?? "").toString().toUpperCase();
   const reduce = !!useReducedMotion();
+  const shortHost = useIsShortEventGamesHost();
 
   const [snapshot, setSnapshot] = useState<EventGameLeaderboardSnapshot | null>(null);
   const [online, setOnline] = useState(true);
@@ -259,7 +265,7 @@ export default function EventGameBoardPage() {
   const [filter, setFilter] = useState<Filter>("total");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
-  const [joinUrl, setJoinUrl] = useState("");
+  const [mounted, setMounted] = useState(false);
   const audioRef = useRef<AudioContext | null>(null);
   const lastTop3Ref = useRef<string>("");
 
@@ -296,7 +302,7 @@ export default function EventGameBoardPage() {
     };
 
     queueMicrotask(() => {
-      setJoinUrl(`${window.location.origin}/event-games/${encodeURIComponent(code)}`);
+      setMounted(true);
       void load();
     });
     let debounce: number | null = null;
@@ -381,6 +387,11 @@ export default function EventGameBoardPage() {
   }, [ranked, soundOn]);
 
   const palette = useMemo(() => resolveEventGamePalette(snapshot?.campaign.theme), [snapshot?.campaign.theme]);
+  const joinUrl = useMemo(() => {
+    if (!mounted || !code) return "";
+    return buildEventGamePublicUrl(code, "", { customDomain: snapshot?.campaign.settings?.customDomain });
+  }, [mounted, code, snapshot?.campaign.settings?.customDomain]);
+  const backHref = buildEventGameInternalHref(code, "", shortHost);
   const completedAllCount = useMemo(() => {
     const target = stations.length;
     if (target === 0) return 0;
@@ -427,7 +438,7 @@ export default function EventGameBoardPage() {
             <p className="text-lg font-bold text-[color:var(--eg-ivory)]">Chưa tải được bảng xếp hạng {code}</p>
             <p className="text-sm text-[color:var(--eg-ivory)]/70">Đang thử lại tự động mỗi 3 giây…</p>
             <Link
-              href={`/event-games/${encodeURIComponent(code)}`}
+              href={backHref}
               className="mt-2 inline-flex min-h-11 touch-manipulation items-center gap-2 rounded-xl border border-[color:var(--eg-frame)] bg-black/28 px-4 py-2 text-sm font-semibold text-[color:var(--eg-ivory)] transition-[background-color,border-color] duration-150 hover:bg-black/40"
               data-testid="board-back-to-hub"
             >
@@ -471,7 +482,7 @@ export default function EventGameBoardPage() {
         <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-[0.9vw]">
           {!isFullscreen ? (
             <Link
-              href={`/event-games/${encodeURIComponent(code)}`}
+              href={backHref}
               className="inline-flex h-10 shrink-0 touch-manipulation items-center gap-1.5 rounded-xl border border-[color:var(--eg-frame)] bg-black/28 px-3 text-xs font-semibold text-[color:var(--eg-ivory)] transition-[background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-black/42 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)] sm:text-sm"
               aria-label="Quay lại danh sách game"
               title="Quay lại danh sách game"

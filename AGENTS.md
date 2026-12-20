@@ -1075,6 +1075,13 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
     per-game filters, chime toggle, QR panel, non-fullscreen **Về game** back
     link to the campaign hub, and Supabase Realtime Broadcast
     (`subscribeEventGames`) + visibility-aware 3s polling fallback.
+  - Dedicated short-link domain (`game.philao.com` or `NEXT_PUBLIC_EVENT_GAMES_URL`
+    / per-campaign `settings.customDomain`, plus `game.localhost` for local tests):
+    `src/proxy.ts` transparently rewrites `/` → `/event-games`, `/<CODE>` →
+    `/event-games/<CODE>`, `/<CODE>/<slug>` → `/event-games/<CODE>/<slug>`, and
+    `/<CODE>/board` → `/event-games/<CODE>/board` with zero DB queries while
+    keeping `/event-games/**` working in parallel and redirecting `/admin*` back
+    to the primary platform host.
 - Migration: run `supabase/event-games.sql` or `node scripts/setup-event-games.cjs`
   (supports `--dry-run` and `EVENT_GAMES_DB_POOLER_HOST`). Strict RLS (zero
   `anon` table access, `service_role`-only `SECURITY DEFINER` RPCs

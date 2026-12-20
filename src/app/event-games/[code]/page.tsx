@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, ChevronRight, Eye, Gift, HelpCircle, Loader2, Lock, PlayCircle, Trophy } from "lucide-react";
 import { subscribeEventGames } from "@/lib/event-games/realtime";
+import { buildEventGameInternalHref } from "@/lib/event-games/urls";
 import type { EventGameAttempt, EventGamePlayer, SafeEventGameStation } from "@/lib/event-games/types";
 import {
   CenteredState,
@@ -21,6 +22,7 @@ import {
   readEventGameToken,
   storeEventGameToken,
   storeSavedEmployeeIdentity,
+  useIsShortEventGamesHost,
   type PublicCampaign,
 } from "@/components/event-games/EventGameThemeShell";
 import { EmployeeLoginCard } from "@/components/event-games/EmployeeLoginCard";
@@ -66,6 +68,7 @@ export default function EventGameHubPage() {
     }
   }, [params?.code]);
   const reduce = useReducedMotion();
+  const shortHost = useIsShortEventGamesHost();
 
   const [data, setData] = useState<HubResponse | null>(null);
   const [player, setPlayer] = useState<EventGamePlayer | null>(null);
@@ -362,7 +365,7 @@ export default function EventGameHubPage() {
                     content
                   ) : (
                     <Link
-                      href={`/event-games/${encodeURIComponent(code)}/${encodeURIComponent(s.slug)}`}
+                      href={buildEventGameInternalHref(code, `/${encodeURIComponent(s.slug)}`, shortHost)}
                       data-testid={`hub-station-${s.slug}`}
                       className="block touch-manipulation rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#4a080b]"
                     >
@@ -375,13 +378,13 @@ export default function EventGameHubPage() {
           </ul>
 
           {nextStation ? (
-            <Link href={`/event-games/${encodeURIComponent(code)}/${encodeURIComponent(nextStation.slug)}`} className="block">
+            <Link href={buildEventGameInternalHref(code, `/${encodeURIComponent(nextStation.slug)}`, shortHost)} className="block">
               <GoldButton testId="hub-play-next">
                 <PlayCircle size={18} strokeWidth={1.75} /> {attemptsByStation.get(nextStation.id) ? "Chơi tiếp" : "Chơi ngay"}: {formatEventLabel(nextStation.title.split(" - ")[0], nextStation.title)}
               </GoldButton>
             </Link>
           ) : null}
-          <Link href={`/event-games/${encodeURIComponent(code)}/board`} className="block">
+          <Link href={buildEventGameInternalHref(code, "/board", shortHost)} className="block">
             <GoldButton variant={nextStation ? "ghost" : "gold"} testId="hub-leaderboard">
               <Trophy size={18} strokeWidth={1.75} /> Xem Bảng xếp hạng
             </GoldButton>

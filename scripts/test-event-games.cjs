@@ -1318,3 +1318,50 @@ maybeTest("leaderboard: total_score desc → elapsed asc ordering, per-station r
     assert.equal(bad.status, 400);
   });
 });
+
+maybeTest("urls.ts & settings: short-link domain builder, normalization, and customDomain sanitization", () => {
+  const { load } = createTsLoader();
+  const urls = load("src/lib/event-games/urls.ts");
+  const server = load("src/lib/server/event-games.ts");
+
+  assert.equal(urls.normalizeEventGamesOrigin("game.philao.com"), "https://game.philao.com");
+  assert.equal(urls.normalizeEventGamesOrigin("https://GAME.PHILAO.COM/"), "https://game.philao.com");
+  assert.equal(urls.normalizeEventGamesOrigin("http://game.philao.com"), "https://game.philao.com");
+  assert.equal(urls.normalizeEventGamesOrigin("http://game.localhost:3114"), "http://game.localhost:3114");
+  assert.equal(urls.normalizeEventGamesOrigin("javascript:alert(1)"), "");
+  assert.equal(urls.normalizeEventGamesOrigin("game.philao.com/evil/path"), "");
+
+  assert.equal(urls.isDedicatedEventGamesHost("game.philao.com"), true);
+  assert.equal(urls.isDedicatedEventGamesHost("game.localhost:3114"), true);
+  assert.equal(urls.isDedicatedEventGamesHost("dangky.hoithaotructuyen.net"), false);
+
+  assert.equal(
+    urls.buildEventGamePublicUrl("yep-2027", "", { customDomain: "game.philao.com" }),
+    "https://game.philao.com/YEP-2027",
+  );
+  assert.equal(
+    urls.buildEventGamePublicUrl("YEP-2027", "/game-1", { customDomain: "https://game.philao.com" }),
+    "https://game.philao.com/YEP-2027/game-1",
+  );
+  assert.equal(
+    urls.buildEventGamePublicUrl("YEP-2027", "/board", { customDomain: "game.philao.com" }),
+    "https://game.philao.com/YEP-2027/board",
+  );
+  assert.equal(urls.buildEventGameInternalHref("YEP-2027", "/game-2", true), "/YEP-2027/game-2");
+  assert.equal(urls.buildEventGameInternalHref("YEP-2027", "/game-2", false), "/event-games/YEP-2027/game-2");
+
+  const prevEnv = process.env.NEXT_PUBLIC_EVENT_GAMES_URL;
+  try {
+    process.env.NEXT_PUBLIC_EVENT_GAMES_URL = "https://game.philao.com";
+    assert.equal(urls.buildEventGamePublicUrl("YEP-2027"), "https://game.philao.com/YEP-2027");
+    assert.equal(urls.buildEventGamePublicUrl("YEP-2027", "/board"), "https://game.philao.com/YEP-2027/board");
+  } finally {
+    if (prevEnv === undefined) delete process.env.NEXT_PUBLIC_EVENT_GAMES_URL;
+    else process.env.NEXT_PUBLIC_EVENT_GAMES_URL = prevEnv;
+  }
+
+  const sanitized = server.sanitizeSettings({ customDomain: "game.philao.com" });
+  assert.equal(sanitized.customDomain, "https://game.philao.com");
+  const cleared = server.sanitizeSettings({ customDomain: "" }, sanitized);
+  assert.equal(cleared.customDomain, null);
+});

@@ -12,6 +12,7 @@ import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from "
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { broadcastEventGames } from "@/lib/event-games/broadcast";
+import { normalizeEventGamesOrigin } from "@/lib/event-games/urls";
 import {
   compareLeaderboardEntries,
   computeQuestionPoints,
@@ -1414,6 +1415,15 @@ export function sanitizeSettings(raw: unknown, current?: CampaignSettings | null
   for (const key of boolKeys) if (typeof input[key] === "boolean") base[key] = input[key] as boolean;
   if (typeof input.leaderboardTopN === "number" && Number.isFinite(input.leaderboardTopN)) {
     base.leaderboardTopN = Math.max(3, Math.min(500, Math.trunc(input.leaderboardTopN)));
+  }
+  if ("customDomain" in input) {
+    const rawDomain = typeof input.customDomain === "string" ? input.customDomain.trim() : "";
+    if (!rawDomain) {
+      base.customDomain = null;
+    } else {
+      const normalized = normalizeEventGamesOrigin(rawDomain);
+      if (normalized) base.customDomain = normalized;
+    }
   }
   return base;
 }

@@ -5,6 +5,10 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { motion, useReducedMotion } from "framer-motion";
 import { Home, LogOut, Trophy, Volume2, VolumeX } from "lucide-react";
 import {
+  buildEventGameInternalHref,
+  isDedicatedEventGamesHost,
+} from "@/lib/event-games/urls";
+import {
   isEventGameSoundMuted,
   playTapSound,
   setEventGameSoundMuted,
@@ -563,6 +567,17 @@ export function CountdownRing({
   );
 }
 
+/** Hydration-safe check for whether the current browser host uses short links (`/<CODE>`). */
+export function useIsShortEventGamesHost(): boolean {
+  const [shortHost, setShortHost] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const matched = isDedicatedEventGamesHost(window.location.hostname);
+    if (matched) queueMicrotask(() => setShortHost(true));
+  }, []);
+  return shortHost;
+}
+
 /** Ticking clock hook (ms timestamp), paused automatically on unmount. */
 export function useNow(intervalMs = 200, active = true): number {
   const [now, setNow] = useState(() => Date.now());
@@ -698,6 +713,7 @@ export function EventGameThemeShell({
   children: ReactNode;
 }) {
   const palette = useMemo(() => resolveEventGamePalette(theme), [theme]);
+  const shortHost = useIsShortEventGamesHost();
   const [soundMuted, setSoundMuted] = useState(false);
 
   useEffect(() => {
@@ -740,7 +756,7 @@ export function EventGameThemeShell({
       <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[460px] flex-col px-4 pb-8 pt-4">
         <header className="flex items-center justify-between gap-2">
           <Link
-            href={`/event-games/${encodeURIComponent(slug)}`}
+            href={slug ? buildEventGameInternalHref(slug, "", shortHost) : shortHost ? "/" : "/event-games"}
             className="flex min-w-0 touch-manipulation items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)]"
             aria-label="Về danh sách game"
           >
@@ -777,9 +793,9 @@ export function EventGameThemeShell({
                 <Volume2 size={17} strokeWidth={1.75} className="text-[color:var(--eg-gold)]" />
               )}
             </button>
-            {showHubLink ? (
+            {showHubLink && slug ? (
               <Link
-                href={`/event-games/${encodeURIComponent(slug)}`}
+                href={buildEventGameInternalHref(slug, "", shortHost)}
                 className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-xl border border-[color:var(--eg-frame)] bg-black/24 text-[color:var(--eg-ivory)] transition-[background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-black/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)]"
                 aria-label="Danh sách game"
                 title="Danh sách game"
@@ -787,9 +803,9 @@ export function EventGameThemeShell({
                 <Home size={17} strokeWidth={1.75} />
               </Link>
             ) : null}
-            {showLeaderboardLink ? (
+            {showLeaderboardLink && slug ? (
               <Link
-                href={`/event-games/${encodeURIComponent(slug)}/board`}
+                href={buildEventGameInternalHref(slug, "/board", shortHost)}
                 className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-xl border border-[color:var(--eg-frame)] bg-black/24 text-[color:var(--eg-gold)] transition-[background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-black/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)]"
                 aria-label="Bảng xếp hạng"
                 title="Bảng xếp hạng"

@@ -51,6 +51,8 @@ export interface CampaignSettings {
   leaderboardTopN?: number;
   allowStationSkip?: boolean;
   showStationQrCodes?: boolean;
+  /** Optional dedicated short-link domain for QR codes (e.g. "game.philao.com"). */
+  customDomain?: string | null;
 }
 
 export interface QuizQuestion {

@@ -18,6 +18,7 @@ import type {
   SafeEventGameStation,
   ScoringMode,
 } from "@/lib/event-games/types";
+import { buildEventGameInternalHref } from "@/lib/event-games/urls";
 import {
   CountdownRing,
   EventGameApiError,
@@ -31,6 +32,7 @@ import {
   postStationAction,
   serverOffsetFrom,
   stationApiPath,
+  useIsShortEventGamesHost,
   useNow,
   questionsFromResponse,
   type AnswerResult,
@@ -468,6 +470,7 @@ export function CompletedPanel({
   nextLabel?: string | null;
 }) {
   const reduce = useReducedMotion();
+  const shortHost = useIsShortEventGamesHost();
   const total = attempt.total_questions || attempt.answers?.length || 0;
   return (
     <motion.div
@@ -509,12 +512,12 @@ export function CompletedPanel({
           </p>
         </div>
       </ShellCard>
-      <Link href={`/event-games/${encodeURIComponent(code)}/board`} className="block">
+      <Link href={buildEventGameInternalHref(code, "/board", shortHost)} className="block">
         <GoldButton testId="go-leaderboard">
           <Trophy size={18} strokeWidth={1.75} /> Xem Bảng xếp hạng
         </GoldButton>
       </Link>
-      <Link href={nextHref || `/event-games/${encodeURIComponent(code)}`} className="block">
+      <Link href={nextHref || buildEventGameInternalHref(code, "", shortHost)} className="block">
         <GoldButton variant="ghost" testId="go-hub">
           <Home size={18} strokeWidth={1.75} /> {nextLabel || "Về danh sách game"}
         </GoldButton>

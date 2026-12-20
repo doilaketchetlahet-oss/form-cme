@@ -14,6 +14,7 @@ import {
   playTapSound,
   unlockEventGameAudio,
 } from "@/lib/event-games/sound";
+import { buildEventGameInternalHref } from "@/lib/event-games/urls";
 import {
   CountdownRing,
   GoldButton,
@@ -22,6 +23,7 @@ import {
   formatEventLabel,
   formatPoints,
   postStationAction,
+  useIsShortEventGamesHost,
   useNow,
 } from "./EventGameThemeShell";
 
@@ -266,6 +268,7 @@ export function LuckyEnvelopePlayer({
   nextLabel?: string | null;
 }) {
   const reduce = !!useReducedMotion();
+  const shortHost = useIsShortEventGamesHost();
   const cfg = station.config;
   const countdownSec = Math.max(3, cfg.countdownSec || 10);
   const allowShake = cfg.allowShake !== false && cfg.interactionMode !== "tap_only";
@@ -463,12 +466,12 @@ export function LuckyEnvelopePlayer({
             <span>Đã hoàn tất lượt mở duy nhất của bạn</span>
           </div>
         </div>
-        <Link href={`/event-games/${encodeURIComponent(code)}/board`} className="block">
+        <Link href={buildEventGameInternalHref(code, "/board", shortHost)} className="block">
           <GoldButton testId="go-leaderboard">
             <Trophy size={18} strokeWidth={1.75} /> Xem Bảng xếp hạng
           </GoldButton>
         </Link>
-        <Link href={nextHref || `/event-games/${encodeURIComponent(code)}`} className="block">
+        <Link href={nextHref || buildEventGameInternalHref(code, "", shortHost)} className="block">
           <GoldButton variant="ghost" testId="go-hub">
             <Home size={18} strokeWidth={1.75} /> {nextLabel || "Về danh sách game"}
           </GoldButton>
