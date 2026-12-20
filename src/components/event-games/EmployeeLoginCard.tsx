@@ -309,11 +309,6 @@ export function EmployeeLoginCard({
               ) : null}
               <div className="min-w-0">
                 <p>{disabledReason}</p>
-                {waitingLive ? (
-                  <p className="mt-0.5 text-xs font-normal text-amber-900/80">
-                    Màn hình tự động cập nhật khi MC mở — bạn có thể nhập sẵn mã định danh, không cần tải lại trang.
-                  </p>
-                ) : null}
               </div>
             </div>
           </div>
