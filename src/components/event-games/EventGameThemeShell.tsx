@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Home, LogOut, Trophy } from "lucide-react";
+import { Home, LogOut, Trophy, Volume2, VolumeX } from "lucide-react";
+import {
+  isEventGameSoundMuted,
+  playTapSound,
+  setEventGameSoundMuted,
+  subscribeEventGameSoundMute,
+  unlockEventGameAudio,
+} from "@/lib/event-games/sound";
 import {
   DEFAULT_CAMPAIGN_THEME,
   THEME_BACKGROUNDS,
@@ -691,6 +698,23 @@ export function EventGameThemeShell({
   children: ReactNode;
 }) {
   const palette = useMemo(() => resolveEventGamePalette(theme), [theme]);
+  const [soundMuted, setSoundMuted] = useState(false);
+
+  useEffect(() => {
+    queueMicrotask(() => setSoundMuted(isEventGameSoundMuted()));
+    return subscribeEventGameSoundMute(setSoundMuted);
+  }, []);
+
+  function toggleSound() {
+    const nextMuted = !soundMuted;
+    setEventGameSoundMuted(nextMuted);
+    setSoundMuted(nextMuted);
+    if (!nextMuted) {
+      unlockEventGameAudio();
+      playTapSound();
+    }
+  }
+
   const label = formatEventLabel(
     eventLabel || theme?.eventLabel || theme?.brandName || THEME_PRESETS[palette.presetId].eventLabel,
     "Mini-game sự kiện",
@@ -738,6 +762,21 @@ export function EventGameThemeShell({
             </span>
           </Link>
           <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleSound}
+              className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-xl border border-[color:var(--eg-frame)] bg-black/24 text-[color:var(--eg-ivory)] transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-black/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)]"
+              aria-label={soundMuted ? "Bật âm thanh" : "Tắt âm thanh"}
+              aria-pressed={!soundMuted}
+              title={soundMuted ? "Bật âm thanh" : "Tắt âm thanh"}
+              data-testid="sound-toggle"
+            >
+              {soundMuted ? (
+                <VolumeX size={17} strokeWidth={1.75} className="text-[color:var(--eg-ivory)]/60" />
+              ) : (
+                <Volume2 size={17} strokeWidth={1.75} className="text-[color:var(--eg-gold)]" />
+              )}
+            </button>
             {showHubLink ? (
               <Link
                 href={`/event-games/${encodeURIComponent(slug)}`}

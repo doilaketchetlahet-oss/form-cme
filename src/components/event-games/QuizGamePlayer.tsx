@@ -4,6 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, Clock3, Gauge, Home, ListChecks, Loader2, Play, Trophy, X } from "lucide-react";
+import {
+  playCompleteFanfare,
+  playCorrectSound,
+  playCountdownTick,
+  playTapSound,
+  playWrongSound,
+  unlockEventGameAudio,
+} from "@/lib/event-games/sound";
 import type {
   EventGameAttempt,
   EventGamePlayer,
@@ -81,6 +89,7 @@ export function QuestionRunner({
   const submittingRef = useRef(false);
   const timersRef = useRef<number[]>([]);
   const missingFetchRef = useRef<number | null>(null);
+  const lastTickRef = useRef<string | null>(null);
   const now = useNow(100);
 
   useEffect(
@@ -134,6 +143,7 @@ export function QuestionRunner({
   const submit = useCallback(
     async (choice: number | null) => {
       if (submittingRef.current || feedback || attempt.status !== "in_progress" || !question) return;
+      if (choice !== null) unlockEventGameAudio();
       submittingRef.current = true;
       setBusy(true);
       setSelected(choice);
@@ -150,6 +160,8 @@ export function QuestionRunner({
         if (res.player && onPlayer) onPlayer(res.player);
         absorb(res, index + 1);
         const result: AnswerResult = res.answerResult ?? { correct: false, correctIndex: null, points: 0 };
+        if (result.correct) playCorrectSound();
+        else playWrongSound();
         setFeedback({ ...result, index, selected: choice, remainingMs: choice === null ? 0 : remainingMs });
         const next = res.attempt ?? null;
         const nextStart = parseTime(next?.question_started_at ?? null);
@@ -161,6 +173,7 @@ export function QuestionRunner({
             setSelected(null);
             setBusy(false);
             submittingRef.current = false;
+            if (next?.status === "completed") playCompleteFanfare();
             if (next) onAttempt(next);
             else void resync();
           }, delay),
@@ -182,6 +195,17 @@ export function QuestionRunner({
     },
     [absorb, attempt.status, code, feedback, index, offsetMs, onOffset, onAttempt, onPlayer, question, remainingMs, resync, stationSlug],
   );
+
+  const remainingSec = Math.max(0, Math.ceil(remainingMs / 1000));
+
+  // Crisp countdown tick on the final 3 seconds of each question.
+  useEffect(() => {
+    if (!question || feedback || attempt.status !== "in_progress" || remainingSec <= 0 || remainingSec > 3) return;
+    const key = `${index}:${remainingSec}`;
+    if (lastTickRef.current === key) return;
+    lastTickRef.current = key;
+    playCountdownTick(true);
+  }, [question, feedback, attempt.status, index, remainingSec]);
 
   // Auto-submit a timeout when the countdown reaches 0.
   useEffect(() => {
@@ -538,6 +562,8 @@ export function QuizGamePlayer({
 
   async function start() {
     if (busy) return;
+    unlockEventGameAudio();
+    playTapSound();
     setBusy(true);
     setError(null);
     try {

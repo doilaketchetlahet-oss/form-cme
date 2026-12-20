@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Clock3, Eye, ImageIcon, ListChecks, Loader2, Minus, Plus, RotateCcw, X, ZoomIn } from "lucide-react";
+import { playCountdownTick, playTapSound, unlockEventGameAudio } from "@/lib/event-games/sound";
 import type { EventGameAttempt, EventGamePlayer, SafeEventGameStation } from "@/lib/event-games/types";
 import {
   CountdownRing,
@@ -165,6 +166,7 @@ export function MemoryQuizPlayer({
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
   const advancingRef = useRef(false);
+  const lastObserveTickRef = useRef<number | null>(null);
   const needsImage = !attempt || attempt.status === "observing";
   const [imageState, retryImage] = useImagePreload(needsImage ? cfg.imageUrl : null);
   const observing = attempt?.status === "observing";
@@ -185,6 +187,8 @@ export function MemoryQuizPlayer({
 
   async function start() {
     if (busy || imageState !== "ready") return;
+    unlockEventGameAudio();
+    playTapSound();
     setBusy(true);
     setError(null);
     try {
@@ -203,6 +207,15 @@ export function MemoryQuizPlayer({
     parseTime(attempt?.observe_ends_at ?? null) ??
     ((parseTime(attempt?.observe_started_at ?? null) ?? now + offsetMs) + observeSec * 1000);
   const observeRemaining = observing ? Math.max(0, observeEndsAt - (now + offsetMs)) : 0;
+  const observeRemainingSec = Math.max(0, Math.ceil(observeRemaining / 1000));
+
+  // Crisp countdown tick on the final 3 seconds of observation.
+  useEffect(() => {
+    if (!observing || observeRemainingSec <= 0 || observeRemainingSec > 3) return;
+    if (lastObserveTickRef.current === observeRemainingSec) return;
+    lastObserveTickRef.current = observeRemainingSec;
+    playCountdownTick(true);
+  }, [observing, observeRemainingSec]);
 
   const advance = useCallback(async () => {
     if (advancingRef.current) return;

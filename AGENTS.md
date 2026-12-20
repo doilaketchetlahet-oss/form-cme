@@ -1064,11 +1064,16 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
     Stations editor, Players Excel import & reconciliation, Live Leaderboard
     with styled `.xlsx` export, Branding & logo/image uploads via `sharp` into
     `event-game-assets`).
-  - `/event-games/[code]`: mobile-first campaign hub & login.
+  - `/event-games/[code]`: mobile-first campaign hub & login with Realtime +
+    visibility-aware live auto-open sync (no manual refresh needed when admin
+    switches draft/paused → open), remembered employee code/session persistence
+    across refreshes, and a header WebAudio sound toggle (`src/lib/event-games/sound.ts`).
   - `/event-games/[code]/[slug]`: individual station player (`quiz`,
-    `lucky_envelope`, `memory_quiz`).
+    `lucky_envelope` with 3-step shake energy meter, golden coin burst & sound
+    effects, `memory_quiz`).
   - `/event-games/[code]/board`: 16:9 LED/TV leaderboard with Top 3 podium,
-    per-game filters, chime toggle, QR panel, and Supabase Realtime Broadcast
+    per-game filters, chime toggle, QR panel, non-fullscreen **Về game** back
+    link to the campaign hub, and Supabase Realtime Broadcast
     (`subscribeEventGames`) + visibility-aware 3s polling fallback.
 - Migration: run `supabase/event-games.sql` or `node scripts/setup-event-games.cjs`
   (supports `--dry-run` and `EVENT_GAMES_DB_POOLER_HOST`). Strict RLS (zero

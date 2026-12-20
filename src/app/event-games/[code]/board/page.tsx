@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import { Bell, BellOff, Crown, Expand, Loader2, Minimize, Users, Wifi, WifiOff } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, Crown, Expand, Loader2, Minimize, Users, Wifi, WifiOff } from "lucide-react";
 import {
   fetchEventGameLeaderboard,
   subscribeEventGames,
@@ -425,6 +426,14 @@ export default function EventGameBoardPage() {
             <WifiOff className="text-[color:var(--eg-gold)]" size={30} />
             <p className="text-lg font-bold text-[color:var(--eg-ivory)]">Chưa tải được bảng xếp hạng {code}</p>
             <p className="text-sm text-[color:var(--eg-ivory)]/70">Đang thử lại tự động mỗi 3 giây…</p>
+            <Link
+              href={`/event-games/${encodeURIComponent(code)}`}
+              className="mt-2 inline-flex min-h-11 touch-manipulation items-center gap-2 rounded-xl border border-[color:var(--eg-frame)] bg-black/28 px-4 py-2 text-sm font-semibold text-[color:var(--eg-ivory)] transition-[background-color,border-color] duration-150 hover:bg-black/40"
+              data-testid="board-back-to-hub"
+            >
+              <ArrowLeft size={16} strokeWidth={1.75} />
+              Về trang chơi game
+            </Link>
           </>
         ) : (
           <>
@@ -458,8 +467,20 @@ export default function EventGameBoardPage() {
       />
 
       {/* Header */}
-      <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 lg:gap-[1.2vw]">
-        <div className="flex min-w-0 items-center gap-3 lg:gap-[1vw]">
+      <header className="relative z-10 flex flex-wrap items-center justify-between gap-2.5 lg:flex-nowrap lg:gap-[1vw]">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:gap-[0.9vw]">
+          {!isFullscreen ? (
+            <Link
+              href={`/event-games/${encodeURIComponent(code)}`}
+              className="inline-flex h-10 shrink-0 touch-manipulation items-center gap-1.5 rounded-xl border border-[color:var(--eg-frame)] bg-black/28 px-3 text-xs font-semibold text-[color:var(--eg-ivory)] transition-[background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-black/42 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--eg-gold)] sm:text-sm"
+              aria-label="Quay lại danh sách game"
+              title="Quay lại danh sách game"
+              data-testid="board-back-to-hub"
+            >
+              <ArrowLeft size={16} strokeWidth={1.75} className="text-[color:var(--eg-gold)]" />
+              <span>Về game</span>
+            </Link>
+          ) : null}
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logo} alt="" className="h-[clamp(40px,4.5vw,76px)] w-auto max-w-[14vw] rounded-xl bg-white/95 object-contain p-1.5" />
@@ -468,13 +489,13 @@ export default function EventGameBoardPage() {
             <p className="text-[clamp(11px,0.95vw,16px)] font-medium tracking-[0.02em] text-[color:var(--eg-gold)]">
               {formatEventLabel(campaign.theme?.eventLabel || campaign.theme?.brandName, "Bảng xếp hạng")}
             </p>
-            <h1 className="truncate text-[clamp(20px,2.5vw,44px)] font-bold leading-tight text-[color:var(--eg-ivory)]">
+            <h1 className="truncate text-[clamp(20px,2.2vw,42px)] font-bold leading-tight text-[color:var(--eg-ivory)]">
               {campaign.title}
             </h1>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 lg:gap-[0.75vw]">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap lg:gap-[0.7vw]">
           <span
             className="flex items-center gap-2 rounded-xl border border-[color:var(--eg-frame)] bg-black/28 px-3.5 py-2 text-[clamp(12px,1vw,18px)] font-semibold"
             data-testid="board-player-count"

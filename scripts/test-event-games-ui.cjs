@@ -1236,6 +1236,14 @@ async function testPlayerJourney(browser, viewport, labelTag) {
     await page.getByTestId('hub-station-game-1').waitFor();
     await page.getByTestId('hub-station-game-2').waitFor();
     await page.getByTestId('hub-station-game-3').waitFor();
+    // Sound toggle works cleanly
+    const soundBtn = page.getByTestId('sound-toggle');
+    await soundBtn.waitFor({ timeout: 4000 });
+    assert.equal(await soundBtn.getAttribute('aria-pressed'), 'true', `${labelTag}: sound enabled by default`);
+    await soundBtn.click();
+    assert.equal(await soundBtn.getAttribute('aria-pressed'), 'false', `${labelTag}: sound mutes on click`);
+    await soundBtn.click();
+    assert.equal(await soundBtn.getAttribute('aria-pressed'), 'true', `${labelTag}: sound unmutes on click`);
     await page.waitForTimeout(450); // let Framer Motion stagger settle before visual capture
     await assertNoHorizontalOverflow(page, `${labelTag} Player Hub`);
     if (labelTag === 'mobile') {
@@ -1271,6 +1279,10 @@ async function testPlayerJourney(browser, viewport, labelTag) {
     await page.goto(`${BASE}/event-games/${CAMPAIGN_CODE}/game-2`, { waitUntil: 'networkidle' });
     await page.getByTestId('envelope-begin').click();
     await page.getByTestId('envelope-2').waitFor();
+    if (labelTag === 'mobile') {
+      await page.waitForTimeout(250);
+      await saveShot(page, '05a-game2-lucky-active-mobile.png', { fullPage: false });
+    }
     await page.getByTestId('envelope-2').click();
     await page.getByTestId('envelope-revealed').waitFor({ timeout: 8000 });
     assert.ok((await page.getByTestId('reward-headline').innerText()).includes('x2'));
@@ -1352,6 +1364,9 @@ async function testLedLeaderboard(browser, viewport, labelTag) {
     await page.goto(`${BASE}/event-games/${CAMPAIGN_CODE}/board`, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);
     await page.getByTestId('event-games-board').waitFor({ timeout: 8000 });
+    const backBtn = page.getByTestId('board-back-to-hub');
+    await backBtn.waitFor({ timeout: 5000 });
+    assert.equal(await backBtn.getAttribute('href'), `/event-games/${CAMPAIGN_CODE}`, `${labelTag}: board back link must target hub`);
     await page.getByText('Nguyễn Minh Anh').locator('visible=true').first().waitFor();
     await page.getByText('Trần Hoàng Phúc').locator('visible=true').first().waitFor();
     await page.getByText('Lê Thảo Vy').locator('visible=true').first().waitFor();
