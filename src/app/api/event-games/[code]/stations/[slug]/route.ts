@@ -16,6 +16,7 @@ import {
   normalizeStationParam,
   readJsonBody,
   serviceUnavailable,
+  setSessionCookie,
   startQuizAttempt,
   toPublicAttempt,
   toPublicCampaign,
@@ -51,7 +52,7 @@ async function loadContext(service: SupabaseClient, request: NextRequest, contex
   const station = normalizeStation(data as EventGameStation);
   const session = await loadSessionPlayer(service, request, campaign);
   if (session.error) return { response: dbErrorResponse(session.error) };
-  return { campaign, station, player: session.player };
+  return { campaign, station, player: session.player, sessionToken: session.token };
 }
 
 function normalizeStation(station: EventGameStation): EventGameStation {
@@ -103,14 +104,18 @@ export async function GET(request: NextRequest, context: Context) {
   if (!service) return serviceUnavailable();
   const loaded = await loadContext(service, request, context);
   if ("response" in loaded) return loaded.response;
-  const { campaign, station, player } = loaded;
+  const { campaign, station, player, sessionToken } = loaded;
   let attempt: EventGameAttemptRow | null = null;
   if (player) {
     const res = await loadAttempt(service, station.id, player.id);
     if (res.error) return dbErrorResponse(res.error);
     attempt = res.attempt;
   }
-  return jsonOk(snapshot(campaign, station, player, attempt));
+  const response = jsonOk(snapshot(campaign, station, player, attempt));
+  if (player && sessionToken) {
+    setSessionCookie(response, request, campaign.id, sessionToken);
+  }
+  return response;
 }
 
 /**

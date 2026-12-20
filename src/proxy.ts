@@ -10,6 +10,7 @@ const CUSTOM_DOMAIN_PASSTHROUGH_PREFIXES = [
   "/chinh-sach/",
   "/s/",
   "/e/",
+  "/event-games/",
   "/_next/",
 ];
 
@@ -20,6 +21,7 @@ const CUSTOM_DOMAIN_PASSTHROUGH_EXACT = new Set([
   "/chinh-sach",
   "/s",
   "/e",
+  "/event-games",
 ]);
 
 const PLATFORM_REDIRECT_PREFIXES = [

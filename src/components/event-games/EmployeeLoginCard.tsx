@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { IdCard, Loader2, Play } from "lucide-react";
-import type { EventGamePlayer, IdentityMode, SafeEventGameStation } from "@/lib/event-games/types";
+import type { EventGameAttempt, EventGamePlayer, IdentityMode, SafeEventGameStation } from "@/lib/event-games/types";
 import {
   EventGameApiError,
   GoldButton,
@@ -11,7 +11,9 @@ import {
   eventGameApiPath,
   eventGameFetch,
   formatEventLabel,
+  readSavedEmployeeIdentity,
   storeEventGameToken,
+  storeSavedEmployeeIdentity,
 } from "./EventGameThemeShell";
 
 export type JoinResponse = {
@@ -21,6 +23,7 @@ export type JoinResponse = {
   player?: EventGamePlayer;
   token?: string;
   stations?: SafeEventGameStation[];
+  attempts?: EventGameAttempt[];
 };
 
 export type EmployeeLoginCardProps = {
@@ -35,8 +38,15 @@ export type EmployeeLoginCardProps = {
   subtitle?: string | null;
   rules?: string[];
   disabledReason?: string | null;
+  /** Shows a live auto-open indicator while waiting for MC to open the campaign. */
+  waitingLive?: boolean;
   ctaLabel?: string;
-  onJoined: (result: { player: EventGamePlayer; token: string | null; stations?: SafeEventGameStation[] }) => void;
+  onJoined: (result: {
+    player: EventGamePlayer;
+    token: string | null;
+    stations?: SafeEventGameStation[];
+    attempts?: EventGameAttempt[];
+  }) => void;
 };
 
 export function EmployeeLoginCard({
@@ -50,6 +60,7 @@ export function EmployeeLoginCard({
   subtitle,
   rules,
   disabledReason,
+  waitingLive = false,
   ctaLabel = "Bắt đầu chơi",
   onJoined,
 }: EmployeeLoginCardProps) {
@@ -61,6 +72,33 @@ export function EmployeeLoginCard({
   const [profileNote, setProfileNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const hydratedSlugRef = useRef<string | null>(null);
+
+  // Restore remembered employee code/profile on this phone so refresh never wipes it.
+  useEffect(() => {
+    if (!slug || hydratedSlugRef.current === slug) return;
+    hydratedSlugRef.current = slug;
+    const saved = readSavedEmployeeIdentity(slug);
+    if (!saved) return;
+    queueMicrotask(() => {
+      setCode((prev) => prev || saved.employeeCode);
+      setFullName((prev) => prev || saved.fullName || "");
+      setDepartment((prev) => prev || saved.department || "");
+    });
+  }, [slug]);
+
+  function persistDraft(nextCode: string, nextName: string, nextDept: string) {
+    const normalized = nextCode.trim().toUpperCase();
+    if (!normalized) {
+      storeSavedEmployeeIdentity(slug, null, { updateGlobal: false });
+      return;
+    }
+    storeSavedEmployeeIdentity(
+      slug,
+      { employeeCode: normalized, fullName: nextName, department: nextDept },
+      { updateGlobal: false },
+    );
+  }
 
   const showProfile = identityMode === "open" || needsProfile;
 
@@ -108,7 +146,17 @@ export function EmployeeLoginCard({
         return;
       }
       storeEventGameToken(slug, data.token ?? null);
-      onJoined({ player: data.player, token: data.token ?? null, stations: data.stations });
+      storeSavedEmployeeIdentity(slug, {
+        employeeCode: data.player.employee_code || employeeCode,
+        fullName: data.player.full_name || fullName.trim(),
+        department: data.player.department || department.trim(),
+      });
+      onJoined({
+        player: data.player,
+        token: data.token ?? null,
+        stations: data.stations,
+        attempts: data.attempts,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể kết nối, vui lòng thử lại.");
     } finally {
@@ -169,10 +217,12 @@ export function EmployeeLoginCard({
             name="employeeCode"
             value={code}
             onChange={(e) => {
-              setCode(e.target.value.toUpperCase());
+              const next = e.target.value.toUpperCase();
+              setCode(next);
+              persistDraft(next, fullName, department);
               setError(null);
             }}
-            autoComplete="off"
+            autoComplete="username"
             autoCapitalize="characters"
             enterKeyHint="go"
             spellCheck={false}
@@ -208,7 +258,9 @@ export function EmployeeLoginCard({
                 id="eg-name"
                 value={fullName}
                 onChange={(e) => {
-                  setFullName(e.target.value);
+                  const next = e.target.value;
+                  setFullName(next);
+                  persistDraft(code, next, department);
                   setError(null);
                 }}
                 autoComplete="name"
@@ -223,7 +275,11 @@ export function EmployeeLoginCard({
               <input
                 id="eg-dept"
                 value={department}
-                onChange={(e) => setDepartment(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setDepartment(next);
+                  persistDraft(code, fullName, next);
+                }}
                 autoComplete="organization-title"
                 enterKeyHint="go"
                 placeholder="VD: Sales miền Nam"
@@ -240,7 +296,27 @@ export function EmployeeLoginCard({
           </p>
         ) : null}
         {disabledReason ? (
-          <p className="mt-3 rounded-xl bg-stone-100 px-3 py-2 text-sm font-medium text-stone-700">{disabledReason}</p>
+          <div
+            className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/90 px-3 py-2.5 text-sm font-medium text-amber-950"
+            data-testid="login-waiting-notice"
+          >
+            <div className="flex items-start gap-2">
+              {waitingLive ? (
+                <span
+                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-500 ${reduce ? "" : "animate-pulse"}`}
+                  aria-hidden
+                />
+              ) : null}
+              <div className="min-w-0">
+                <p>{disabledReason}</p>
+                {waitingLive ? (
+                  <p className="mt-0.5 text-xs font-normal text-amber-900/80">
+                    Màn hình tự động cập nhật khi MC mở — bạn có thể nhập sẵn mã định danh, không cần tải lại trang.
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          </div>
         ) : null}
       </div>
 

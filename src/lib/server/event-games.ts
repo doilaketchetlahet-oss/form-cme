@@ -652,7 +652,7 @@ export async function loadSessionPlayer(
   service: SupabaseClient,
   request: NextRequest,
   campaign: EventGameCampaign,
-): Promise<{ player: EventGamePlayerRow | null; error: DbError }> {
+): Promise<{ player: EventGamePlayerRow | null; token: string | null; error: DbError }> {
   for (const token of candidateTokens(request, campaign.id)) {
     const playerId = verifyTokenSignature(token, campaign.id);
     if (!playerId) continue;
@@ -662,21 +662,20 @@ export async function loadSessionPlayer(
       .eq("id", playerId)
       .eq("campaign_id", campaign.id)
       .maybeSingle();
-    if (error) return { player: null, error };
+    if (error) return { player: null, token: null, error };
     const player = data as EventGamePlayerRow | null;
     if (!player) continue;
     if (player.session_token_hash && player.session_token_hash !== hashSessionToken(token)) continue;
-    return { player, error: null };
+    return { player, token, error: null };
   }
-  return { player: null, error: null };
+  return { player: null, token: null, error: null };
 }
 
 function isSecureRequest(request: NextRequest): boolean {
-  if (request.nextUrl.protocol === "https:") return true;
-  if (request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https") return true;
-  const host = request.nextUrl.hostname;
-  const local = host === "localhost" || host === "127.0.0.1" || host === "::1";
-  return process.env.NODE_ENV === "production" && !local;
+  const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (forwarded === "https") return true;
+  if (forwarded === "http") return false;
+  return request.nextUrl.protocol === "https:";
 }
 
 export function setSessionCookie(response: NextResponse, request: NextRequest, campaignId: string, token: string) {
@@ -684,19 +683,27 @@ export function setSessionCookie(response: NextResponse, request: NextRequest, c
     httpOnly: true,
     sameSite: "lax",
     secure: isSecureRequest(request),
-    path: "/api/event-games",
+    path: "/",
     maxAge: SESSION_MAX_AGE_SEC,
   });
 }
 
 export function clearSessionCookie(response: NextResponse, request: NextRequest, campaignId: string) {
-  response.cookies.set(sessionCookieName(campaignId), "", {
+  const name = sessionCookieName(campaignId);
+  const secure = isSecureRequest(request);
+  response.cookies.set(name, "", {
     httpOnly: true,
     sameSite: "lax",
-    secure: isSecureRequest(request),
-    path: "/api/event-games",
+    secure,
+    path: "/",
     maxAge: 0,
   });
+  // Also expire legacy /api/event-games scoped cookies from earlier sessions.
+  const secureAttr = secure ? "; Secure" : "";
+  response.headers.append(
+    "Set-Cookie",
+    `${name}=; Path=/api/event-games; Max-Age=0; HttpOnly; SameSite=Lax${secureAttr}`,
+  );
 }
 
 /* -------------------------------------------------------------------------- */

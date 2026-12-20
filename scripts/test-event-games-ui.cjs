@@ -854,6 +854,7 @@ async function testAdminConsole(browser, viewport, labelTag) {
 /* ─── Suite 2: Full Player Journey (Hub + Game 1 Quiz + Game 2 Lì Xì + Game 3 Memory) ─── */
 async function testPlayerJourney(browser, viewport, labelTag) {
   const { campaign, stations } = createFixture();
+  campaign.status = 'draft';
   const g1 = stations.find((s) => s.slug === 'game-1');
   const g2 = stations.find((s) => s.slug === 'game-2');
   const g3 = stations.find((s) => s.slug === 'game-3');
@@ -1209,14 +1210,28 @@ async function testPlayerJourney(browser, viewport, labelTag) {
     const page = await context.newPage();
     const errs = attachErrorListeners(page);
 
-    // 1. Public Hub + Hybrid needsProfile Login
+    // 1. Draft waiting -> remember employee code across refresh -> auto-open without refresh -> Hybrid Login + Hub reload persistence
     await page.goto(`${BASE}/event-games/${CAMPAIGN_CODE}`, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);
+    await page.getByTestId('login-waiting-notice').waitFor({ timeout: 5000 });
+    assert.equal(await page.getByTestId('join-submit').isDisabled(), true, `${labelTag}: join button must be disabled in draft`);
     await page.getByTestId('employee-code-input').fill('nv888');
+    // Refresh while still in draft -> entered employee code must stay remembered!
+    await page.reload({ waitUntil: 'networkidle' });
+    assert.equal(await page.getByTestId('employee-code-input').inputValue(), 'NV888', `${labelTag}: employee code must persist across refresh`);
+    // Admin flips draft -> open WITHOUT refreshing the player page!
+    campaign.status = 'open';
+    await page.waitForFunction(() => {
+      const btn = document.querySelector('[data-testid="join-submit"]');
+      return btn && !btn.hasAttribute('disabled');
+    }, { timeout: 6000 });
     await page.getByTestId('join-submit').click();
     await page.getByTestId('needs-profile-note').waitFor({ timeout: 5000 });
     await page.getByTestId('full-name-input').fill('Nguyễn Thị Lan Anh');
     await page.getByTestId('join-submit').click();
+    await page.getByTestId('hub-stations').waitFor({ timeout: 8000 });
+    // Refresh Hub after login -> must remain logged in without re-entering code!
+    await page.reload({ waitUntil: 'networkidle' });
     await page.getByTestId('hub-stations').waitFor({ timeout: 8000 });
     await page.getByTestId('hub-station-game-1').waitFor();
     await page.getByTestId('hub-station-game-2').waitFor();

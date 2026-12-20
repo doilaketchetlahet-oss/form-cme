@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { subscribeEventGames } from "@/lib/event-games/realtime";
 import type { EventGameAttempt, EventGamePlayer, SafeEventGameStation } from "@/lib/event-games/types";
 import {
   CenteredState,
   EventGameApiError,
   EventGameThemeShell,
   GoldButton,
+  clearSavedEmployeeIdentity,
   eventGameApiPath,
   eventGameFetch,
   formatEventLabel,
@@ -16,6 +18,7 @@ import {
   serverOffsetFrom,
   stationApiPath,
   storeEventGameToken,
+  storeSavedEmployeeIdentity,
   type PublicCampaign,
   type PublicStation,
   type StationApiResponse,
@@ -58,8 +61,22 @@ function stationRules(station: SafeEventGameStation & { question_count?: number 
 
 export default function EventGameStationPage() {
   const params = useParams<{ code: string; slug: string }>();
-  const code = (params?.code ?? "").toString().toUpperCase();
-  const slug = decodeURIComponent((params?.slug ?? "").toString()).toLowerCase();
+  const code = useMemo(() => {
+    const raw = (params?.code ?? "").toString();
+    try {
+      return decodeURIComponent(raw).trim().toUpperCase();
+    } catch {
+      return raw.trim().toUpperCase();
+    }
+  }, [params?.code]);
+  const slug = useMemo(() => {
+    const raw = (params?.slug ?? "").toString();
+    try {
+      return decodeURIComponent(raw).trim().toLowerCase();
+    } catch {
+      return raw.trim().toLowerCase();
+    }
+  }, [params?.slug]);
 
   const [campaign, setCampaign] = useState<PublicCampaign | null>(null);
   const [station, setStation] = useState<PublicStation | null>(null);
@@ -71,9 +88,14 @@ export default function EventGameStationPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
   const [sessionKey, setSessionKey] = useState(0);
+  const inFlightRef = useRef(false);
 
-  const loadStation = useCallback(async () => {
+  const loadStation = useCallback(async (opts?: { silent?: boolean; resetRunner?: boolean }) => {
     if (!code || !slug) return;
+    const silent = opts?.silent === true;
+    const resetRunner = opts?.resetRunner !== false && !silent;
+    if (silent && inFlightRef.current) return;
+    inFlightRef.current = true;
     const fetchOnce = () => eventGameFetch<StationApiResponse>(code, stationApiPath(code, slug));
     let res: StationApiResponse | null = null;
     try {
@@ -92,23 +114,35 @@ export default function EventGameStationPage() {
         }
       }
       if (!res) {
-        setLoadError({
-          status: err instanceof EventGameApiError ? err.status : 0,
-          message: err instanceof Error ? err.message : "Không thể tải game.",
-        });
-        setLoading(false);
+        if (!silent) {
+          setLoadError({
+            status: err instanceof EventGameApiError ? err.status : 0,
+            message: err instanceof Error ? err.message : "Không thể tải game.",
+          });
+          setLoading(false);
+        }
+        inFlightRef.current = false;
         return;
       }
+    } finally {
+      inFlightRef.current = false;
     }
     const off = serverOffsetFrom(res);
     if (off !== null) setOffsetMs(off);
     if (res.campaign) setCampaign(res.campaign);
     if (res.station) setStation(res.station);
     setPlayer(res.player ?? null);
+    if (res.player) {
+      storeSavedEmployeeIdentity(code, {
+        employeeCode: res.player.employee_code,
+        fullName: res.player.full_name,
+        department: res.player.department,
+      });
+    }
     setAttempt(res.attempt ?? null);
     setLoadError(null);
     setLoading(false);
-    setSessionKey((k) => k + 1);
+    if (resetRunner) setSessionKey((k) => k + 1);
   }, [code, slug]);
 
   const loadHub = useCallback(async () => {
@@ -117,7 +151,7 @@ export default function EventGameStationPage() {
       const res = await eventGameFetch<HubResponse>(code, eventGameApiPath(code));
       setAllStations(res.stations ?? []);
       setHubAttempts(res.attempts ?? []);
-      if (res.campaign) setCampaign((prev) => prev ?? res.campaign ?? null);
+      if (res.campaign) setCampaign((prev) => res.campaign ?? prev);
     } catch {
       /* optional: only used for "next game" button */
     }
@@ -130,8 +164,52 @@ export default function EventGameStationPage() {
     });
   }, [loadStation, loadHub]);
 
+  const campaignStatus = campaign?.status ?? null;
+  const stationStatus = station?.status ?? null;
+  const isWaitingForOpen =
+    campaignStatus === "draft" ||
+    campaignStatus === "paused" ||
+    (stationStatus !== null && stationStatus !== "open");
+
+  // Live updates: Realtime broadcast + fallback poll while waiting for campaign/game to open.
+  // Uses silent sync (no sessionKey bump) so an active quiz or 60s observe is never interrupted.
+  useEffect(() => {
+    if (!code) return;
+    let disposed = false;
+    let debounce: number | null = null;
+    const syncNow = () => {
+      if (disposed || document.visibilityState !== "visible") return;
+      void loadStation({ silent: true, resetRunner: false });
+      void loadHub();
+    };
+    const sub = subscribeEventGames(code, (ev) => {
+      if (ev.type !== "campaign_state" && ev.type !== "station_state") return;
+      if (debounce) window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        if (!disposed) {
+          void loadStation({ silent: true, resetRunner: false });
+          void loadHub();
+        }
+      }, 200);
+    });
+    const poll = isWaitingForOpen ? window.setInterval(syncNow, 2500) : null;
+    document.addEventListener("visibilitychange", syncNow);
+    window.addEventListener("focus", syncNow);
+    window.addEventListener("online", syncNow);
+    return () => {
+      disposed = true;
+      sub.close();
+      if (debounce) window.clearTimeout(debounce);
+      if (poll) window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", syncNow);
+      window.removeEventListener("focus", syncNow);
+      window.removeEventListener("online", syncNow);
+    };
+  }, [code, isWaitingForOpen, loadStation, loadHub]);
+
   async function switchPlayer() {
     storeEventGameToken(code, null);
+    clearSavedEmployeeIdentity(code, { clearGlobal: true });
     try {
       await fetch(eventGameApiPath(code, "/join"), { method: "DELETE", credentials: "include" });
     } catch {
@@ -190,6 +268,9 @@ export default function EventGameStationPage() {
 
   const onPlayer = (p: EventGamePlayer) => setPlayer(p);
   const campaignOpen = campaign.status === "open";
+  const stationOpen = station.status === "open";
+  const hasSavedResult = attempt?.status === "completed" || (station.game_type === "lucky_envelope" && !!attempt?.reward_result);
+  const hasActiveRun = attempt?.status === "in_progress" || attempt?.status === "observing";
 
   let body: React.ReactNode;
   if (!player) {
@@ -211,20 +292,35 @@ export default function EventGameStationPage() {
               ? "Sự kiện đã kết thúc. Cảm ơn bạn đã tham gia."
               : "Sự kiện chưa mở hoặc đang tạm dừng. Vui lòng chờ BTC."
         }
-        onJoined={() => {
-          void loadStation();
+        waitingLive={campaign.status === "draft" || campaign.status === "paused"}
+        onJoined={({ player: p }) => {
+          setPlayer(p);
+          void loadStation({ silent: false, resetRunner: true });
           void loadHub();
         }}
       />
     );
-  } else if (!campaignOpen && attempt?.status !== "completed" && !(station.game_type === "lucky_envelope" && attempt?.reward_result)) {
+  } else if (!campaignOpen && !hasSavedResult && !(campaign.status === "paused" && hasActiveRun)) {
     body = (
       <CenteredState
         title={campaign.status === "closed" ? "Sự kiện đã kết thúc" : "Sự kiện đang tạm dừng"}
         detail={
           campaign.status === "closed"
             ? "Cảm ơn bạn đã tham gia. Xem kết quả trên Bảng xếp hạng."
-            : "Vui lòng chờ BTC mở lại để tiếp tục chơi."
+            : "Màn hình sẽ tự động mở lại ngay khi BTC kích hoạt."
+        }
+      >
+        <GoldButton onClick={() => void loadStation()}>Kiểm tra lại</GoldButton>
+      </CenteredState>
+    );
+  } else if (!stationOpen && !hasSavedResult && !(station.status === "paused" && hasActiveRun)) {
+    body = (
+      <CenteredState
+        title={station.status === "closed" ? "Game này đã đóng" : "Game này chưa mở"}
+        detail={
+          station.status === "closed"
+            ? "Bạn có thể chọn game khác hoặc xem Bảng xếp hạng."
+            : "Vui lòng chờ hiệu lệnh của MC — màn hình sẽ tự động mở ngay khi BTC bật game này."
         }
       >
         <GoldButton onClick={() => void loadStation()}>Kiểm tra lại</GoldButton>

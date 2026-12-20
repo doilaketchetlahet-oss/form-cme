@@ -926,11 +926,13 @@ maybeTest("public hub/join/station GET never leak correctIndex or question bodie
     assert.ok(cookie.name.startsWith("eg_session_"));
     assert.equal(cookie.httpOnly, true);
     assert.equal(cookie.sameSite, "lax");
+    assert.equal(cookie.path, "/");
     assert.equal(cookie.value, joined.json.token);
 
-    // Cookie auth works without header; tampered token rejected
+    // Cookie auth works without header (and refreshes session cookie); tampered token rejected
     const viaCookie = await h.call(h.routes.hub, "GET", `/api/event-games/${h.code}`, { code: h.code }, { cookie: { [cookie.name]: cookie.value } });
     assert.equal(viaCookie.json.player.employee_code, "NV777");
+    assert.equal(viaCookie.res.cookies.map.get(cookie.name)?.path, "/");
     const tampered = await h.api.hub(`${joined.json.token.slice(0, -2)}xx`);
     assert.equal(tampered.json.player, null);
 

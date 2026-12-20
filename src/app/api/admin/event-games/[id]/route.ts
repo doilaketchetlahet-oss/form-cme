@@ -116,7 +116,10 @@ export async function PUT(request: NextRequest, context: Context) {
   }
   const campaign = data as EventGameCampaign;
 
-  if (campaign.status !== found.campaign.status) {
+  if (
+    campaign.status !== found.campaign.status ||
+    campaign.identity_mode !== found.campaign.identity_mode
+  ) {
     await broadcastEventGames(campaign.code, {
       type: "campaign_state",
       code: campaign.code,

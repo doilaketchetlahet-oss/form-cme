@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, ChevronRight, Eye, Gift, HelpCircle, Loader2, Lock, PlayCircle, Trophy } from "lucide-react";
+import { subscribeEventGames } from "@/lib/event-games/realtime";
 import type { EventGameAttempt, EventGamePlayer, SafeEventGameStation } from "@/lib/event-games/types";
 import {
   CenteredState,
@@ -12,12 +13,14 @@ import {
   EventGameThemeShell,
   GoldButton,
   calmCopy,
+  clearSavedEmployeeIdentity,
   eventGameApiPath,
   eventGameFetch,
   formatEventLabel,
   formatPoints,
   readEventGameToken,
   storeEventGameToken,
+  storeSavedEmployeeIdentity,
   type PublicCampaign,
 } from "@/components/event-games/EventGameThemeShell";
 import { EmployeeLoginCard } from "@/components/event-games/EmployeeLoginCard";
@@ -54,22 +57,38 @@ function attemptSummary(station: SafeEventGameStation, attempt: EventGameAttempt
 
 export default function EventGameHubPage() {
   const params = useParams<{ code: string }>();
-  const code = (params?.code ?? "").toString().toUpperCase();
+  const code = useMemo(() => {
+    const raw = (params?.code ?? "").toString();
+    try {
+      return decodeURIComponent(raw).trim().toUpperCase();
+    } catch {
+      return raw.trim().toUpperCase();
+    }
+  }, [params?.code]);
   const reduce = useReducedMotion();
 
   const [data, setData] = useState<HubResponse | null>(null);
   const [player, setPlayer] = useState<EventGamePlayer | null>(null);
   const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const inFlightRef = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!code) return;
+    if (silent && inFlightRef.current) return;
+    inFlightRef.current = true;
     try {
       const res = await eventGameFetch<HubResponse>(code, eventGameApiPath(code));
       setData(res);
       setPlayer(res.player ?? null);
+      if (res.player) {
+        storeSavedEmployeeIdentity(code, {
+          employeeCode: res.player.employee_code,
+          fullName: res.player.full_name,
+          department: res.player.department,
+        });
+      }
       setLoadError(null);
-      // Cookie still valid but token lost (or vice versa): nothing to do — both are accepted.
     } catch (err) {
       if (err instanceof EventGameApiError && err.status === 401 && readEventGameToken(code)) {
         // Stale token: drop it and retry anonymously.
@@ -84,11 +103,14 @@ export default function EventGameHubPage() {
           err = retryErr;
         }
       }
-      setLoadError({
-        status: err instanceof EventGameApiError ? err.status : 0,
-        message: err instanceof Error ? err.message : "Không thể tải dữ liệu.",
-      });
+      if (!silent) {
+        setLoadError({
+          status: err instanceof EventGameApiError ? err.status : 0,
+          message: err instanceof Error ? err.message : "Không thể tải dữ liệu.",
+        });
+      }
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   }, [code]);
@@ -97,8 +119,49 @@ export default function EventGameHubPage() {
     queueMicrotask(() => void load());
   }, [load]);
 
+  const campaignStatus = data?.campaign?.status ?? null;
+  const hasLockedStation = useMemo(
+    () => (data?.stations ?? []).some((s) => s.status !== "open"),
+    [data?.stations],
+  );
+
+  // Live updates: Realtime broadcast + visibility-aware fallback poll so status flips
+  // (Nháp → Đang mở, Tạm dừng → Đang mở, mở từng game) apply immediately without refresh.
+  useEffect(() => {
+    if (!code) return;
+    let disposed = false;
+    let debounce: number | null = null;
+    const triggerSync = () => {
+      if (disposed || document.visibilityState !== "visible") return;
+      void load(true);
+    };
+    const sub = subscribeEventGames(code, (ev) => {
+      if (ev.type !== "campaign_state" && ev.type !== "station_state" && ev.type !== "leaderboard_updated") return;
+      if (debounce) window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        if (!disposed) void load(true);
+      }, 200);
+    });
+    const waitingForOpen = campaignStatus === "draft" || campaignStatus === "paused" || hasLockedStation;
+    const pollMs = waitingForOpen ? 2500 : 10000;
+    const poll = window.setInterval(triggerSync, pollMs);
+    document.addEventListener("visibilitychange", triggerSync);
+    window.addEventListener("focus", triggerSync);
+    window.addEventListener("online", triggerSync);
+    return () => {
+      disposed = true;
+      sub.close();
+      if (debounce) window.clearTimeout(debounce);
+      window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", triggerSync);
+      window.removeEventListener("focus", triggerSync);
+      window.removeEventListener("online", triggerSync);
+    };
+  }, [code, campaignStatus, hasLockedStation, load]);
+
   async function switchPlayer() {
     storeEventGameToken(code, null);
+    clearSavedEmployeeIdentity(code, { clearGlobal: true });
     try {
       await fetch(eventGameApiPath(code, "/join"), { method: "DELETE", credentials: "include" });
     } catch {
@@ -183,9 +246,16 @@ export default function EventGameHubPage() {
                     ? "Sự kiện đang tạm dừng. Vui lòng chờ BTC mở lại."
                     : "Sự kiện đã kết thúc. Cảm ơn bạn đã tham gia."
             }
-            onJoined={({ player: p }) => {
+            waitingLive={campaign.status === "draft" || campaign.status === "paused"}
+            onJoined={({ player: p, stations: joinedStations, attempts: joinedAttempts }) => {
               setPlayer(p);
-              void load();
+              setData((prev) => ({
+                ...prev,
+                player: p,
+                stations: joinedStations ?? prev?.stations,
+                attempts: joinedAttempts ?? prev?.attempts,
+              }));
+              void load(true);
             }}
           />
           {stations.length > 0 ? (

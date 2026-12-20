@@ -24,27 +24,122 @@ import {
  * `X-Event-Game-Token` too so a blocked/missing cookie never logs players out.
  * ────────────────────────────────────────────────────────────────────────── */
 
-export function eventGameTokenKey(slug: string): string {
-  return `eg_token_${slug.trim().toUpperCase()}`;
+function normalizeStorageCode(slug: string): string {
+  let decoded = slug;
+  try {
+    decoded = decodeURIComponent(slug);
+  } catch {
+    /* keep raw */
+  }
+  return decoded.trim().toUpperCase();
 }
 
-export function readEventGameToken(slug: string): string | null {
-  if (typeof window === "undefined" || !slug) return null;
+function readStorageValue(key: string): string | null {
+  if (typeof window === "undefined") return null;
   try {
-    return window.localStorage.getItem(eventGameTokenKey(slug));
+    const local = window.localStorage.getItem(key);
+    if (local !== null) return local;
+  } catch {
+    /* private mode or blocked storage */
+  }
+  try {
+    return window.sessionStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-export function storeEventGameToken(slug: string, token: string | null | undefined): void {
-  if (typeof window === "undefined" || !slug) return;
-  try {
-    if (token) window.localStorage.setItem(eventGameTokenKey(slug), token);
-    else window.localStorage.removeItem(eventGameTokenKey(slug));
-  } catch {
-    /* private mode: cookie still works */
+function writeStorageValue(key: string, value: string | null | undefined): void {
+  if (typeof window === "undefined") return;
+  for (const store of [() => window.localStorage, () => window.sessionStorage]) {
+    try {
+      const target = store();
+      if (value) target.setItem(key, value);
+      else target.removeItem(key);
+    } catch {
+      /* ignore blocked storage */
+    }
   }
+}
+
+export function eventGameTokenKey(slug: string): string {
+  return `eg_token_${normalizeStorageCode(slug)}`;
+}
+
+export function readEventGameToken(slug: string): string | null {
+  if (!slug) return null;
+  return readStorageValue(eventGameTokenKey(slug));
+}
+
+export function storeEventGameToken(slug: string, token: string | null | undefined): void {
+  if (!slug) return;
+  writeStorageValue(eventGameTokenKey(slug), token);
+}
+
+export type SavedEmployeeIdentity = {
+  employeeCode: string;
+  fullName?: string;
+  department?: string;
+};
+
+const LAST_IDENTITY_KEY = "eg_last_identity";
+
+export function eventGameIdentityKey(slug: string): string {
+  return `eg_identity_${normalizeStorageCode(slug)}`;
+}
+
+function parseSavedIdentity(raw: string | null): SavedEmployeeIdentity | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<SavedEmployeeIdentity> | null;
+    if (!parsed || typeof parsed !== "object") return null;
+    const employeeCode = typeof parsed.employeeCode === "string" ? parsed.employeeCode.trim().toUpperCase() : "";
+    if (!employeeCode) return null;
+    return {
+      employeeCode,
+      fullName: typeof parsed.fullName === "string" ? parsed.fullName : "",
+      department: typeof parsed.department === "string" ? parsed.department : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads the remembered employee code/profile on this device:
+ * prefers the current campaign's saved identity, then falls back to the last
+ * employee code used on this phone across campaigns.
+ */
+export function readSavedEmployeeIdentity(slug: string): SavedEmployeeIdentity | null {
+  if (slug) {
+    const scoped = parseSavedIdentity(readStorageValue(eventGameIdentityKey(slug)));
+    if (scoped) return scoped;
+  }
+  return parseSavedIdentity(readStorageValue(LAST_IDENTITY_KEY));
+}
+
+export function storeSavedEmployeeIdentity(
+  slug: string,
+  identity: SavedEmployeeIdentity | null | undefined,
+  options?: { updateGlobal?: boolean },
+): void {
+  const code = identity?.employeeCode?.trim().toUpperCase() ?? "";
+  if (!code) {
+    if (slug) writeStorageValue(eventGameIdentityKey(slug), null);
+    return;
+  }
+  const serialized = JSON.stringify({
+    employeeCode: code,
+    fullName: (identity?.fullName ?? "").trim(),
+    department: (identity?.department ?? "").trim(),
+  });
+  if (slug) writeStorageValue(eventGameIdentityKey(slug), serialized);
+  if (options?.updateGlobal !== false) writeStorageValue(LAST_IDENTITY_KEY, serialized);
+}
+
+export function clearSavedEmployeeIdentity(slug: string, options?: { clearGlobal?: boolean }): void {
+  if (slug) writeStorageValue(eventGameIdentityKey(slug), null);
+  if (options?.clearGlobal) writeStorageValue(LAST_IDENTITY_KEY, null);
 }
 
 export class EventGameApiError extends Error {

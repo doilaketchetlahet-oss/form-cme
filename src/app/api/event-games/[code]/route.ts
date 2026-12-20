@@ -9,6 +9,7 @@ import {
   loadSessionPlayer,
   loadStations,
   serviceUnavailable,
+  setSessionCookie,
   toAttemptSummary,
   toPublicAttempt,
   toPublicCampaign,
@@ -53,7 +54,7 @@ export async function GET(request: NextRequest, context: Context) {
     for (const a of res.rows) if (stationById.has(a.station_id)) attemptsByStation[a.station_id] = toAttemptSummary(a);
   }
 
-  return jsonOk({
+  const response = jsonOk({
     campaign: toPublicCampaign(campaign),
     stations: stationsRes.stations.map(toPublicStation),
     player: session.player ? toPublicPlayer(session.player) : null,
@@ -61,4 +62,8 @@ export async function GET(request: NextRequest, context: Context) {
     attemptsByStation,
     serverNow: new Date().toISOString(),
   });
+  if (session.player && session.token) {
+    setSessionCookie(response, request, campaign.id, session.token);
+  }
+  return response;
 }
