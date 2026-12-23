@@ -55,6 +55,7 @@ export function HsccPublicSite({
   const rootRef = useRef<HTMLDivElement | null>(null);
   useHsccScrollReveal(rootRef, editMode);
   const themeStyle = buildHsccThemeStyle(config);
+  const isTmh2027 = eventId === TMH2027_EVENT_ID;
 
   return (
     <div
@@ -77,7 +78,7 @@ export function HsccPublicSite({
       <HsccNavbar
         config={config}
         basePath={basePath}
-        alignActionsRight={eventId === TMH2027_EVENT_ID}
+        alignActionsRight={isTmh2027}
         hasPrimarySurvey={Boolean(primarySurvey)}
         editMode={editMode}
         activeElement={activeElement}
@@ -88,6 +89,7 @@ export function HsccPublicSite({
         <HsccHero
           config={config}
           basePath={basePath}
+          isTmh2027={isTmh2027}
           hasPrimarySurvey={Boolean(primarySurvey)}
           editMode={editMode}
           activeElement={activeElement}

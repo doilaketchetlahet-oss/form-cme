@@ -13,11 +13,13 @@ import {
 import { buildEditableProps, resolveRegistrationLink } from "./edit-utils";
 import { HsccPostTestButton } from "./HsccPostTestButton";
 import { HsccWatchOnlineButton } from "./HsccWatchOnlineButton";
+import { cn } from "@/lib/utils";
 
 export interface HsccHeroProps {
   config: HsccSiteConfig;
   basePath?: string;
   hasPrimarySurvey?: boolean;
+  isTmh2027?: boolean;
   editMode?: boolean;
   activeElement?: HsccEditableElementId | null;
   onSelectElement?: (elementId: HsccEditableElementId) => void;
@@ -130,6 +132,7 @@ export function HsccHero({
   config,
   basePath = "",
   hasPrimarySurvey = false,
+  isTmh2027 = false,
   editMode = false,
   activeElement = null,
   onSelectElement,
@@ -195,12 +198,17 @@ export function HsccHero({
             className="rounded-2xl border bg-white/95 p-4 shadow-sm backdrop-blur-xs @2xl:rounded-3xl @2xl:p-6 @5xl:p-7"
             style={{ borderColor: "var(--hscc-card-border)" }}
           >
-            <div className="grid grid-cols-1 gap-5 @4xl:grid-cols-[1fr_auto] @4xl:items-center @4xl:gap-8">
-              <div className="min-w-0 text-left">
+            <div className={cn(
+              "grid grid-cols-1 gap-5",
+              isTmh2027
+                ? "@4xl:grid-cols-[minmax(0,1fr)_auto] @4xl:gap-x-8 @4xl:gap-y-0"
+                : "@4xl:grid-cols-[1fr_auto] @4xl:items-center @4xl:gap-8",
+            )}>
+              <div className={cn("min-w-0 text-left", isTmh2027 && "@4xl:contents")}>
                 {config.hero.eyebrow || editMode ? (
                   <p
                     {...buildEditableProps("hero-eyebrow", editOpts)}
-                    className="hscc-title text-[11px] uppercase tracking-wide @2xl:text-xs"
+                    className={cn("hscc-title text-[11px] uppercase tracking-wide @2xl:text-xs", isTmh2027 && "@4xl:col-span-2 @4xl:row-start-1")}
                     style={{ color: "var(--hscc-blue)" }}
                   >
                     {config.hero.eyebrow || "Thêm dòng tiêu đề phụ..."}
@@ -209,7 +217,7 @@ export function HsccHero({
 
                 <h1
                   {...buildEditableProps("hero-title", editOpts)}
-                  className="hscc-title mt-1.5 text-balance text-lg uppercase leading-snug @2xl:text-2xl @5xl:text-[1.7rem]"
+                  className={cn("hscc-title mt-1.5 text-balance text-lg uppercase leading-snug @2xl:text-2xl @5xl:text-[1.7rem]", isTmh2027 && "@4xl:col-start-1 @4xl:row-start-2")}
                   style={{ color: "var(--hscc-crimson)" }}
                 >
                   <span className="block">{config.hero.titleLine1 || "Hội nghị Khoa học Thường niên"}</span>
@@ -223,7 +231,7 @@ export function HsccHero({
                 {config.hero.description ? (
                   <p
                     {...buildEditableProps("hero-description", editOpts)}
-                    className="mt-2.5 max-w-3xl whitespace-pre-line text-sm font-medium leading-6 @2xl:text-[15px]"
+                    className={cn("mt-2.5 max-w-3xl whitespace-pre-line text-sm font-medium leading-6 @2xl:text-[15px]", isTmh2027 && "@4xl:col-start-1 @4xl:row-start-3")}
                     style={{ color: "var(--hscc-ink)" }}
                   >
                     {config.hero.description}
@@ -233,7 +241,10 @@ export function HsccHero({
                 {/* Structured Date & Venue Pills */}
                 <div
                   {...buildEditableProps("hero-meta", editOpts)}
-                  className="mt-4 grid gap-2 text-sm font-semibold @2xl:grid-cols-2 @2xl:gap-3"
+                  className={cn(
+                    "mt-4 grid gap-2 text-sm font-semibold @2xl:grid-cols-2 @2xl:gap-3",
+                    isTmh2027 && "@4xl:col-span-2 @4xl:row-start-4 @4xl:grid-cols-[auto_minmax(0,1fr)]",
+                  )}
                   style={{ color: "var(--hscc-primary-dark)" }}
                 >
                   <div
@@ -281,7 +292,7 @@ export function HsccHero({
                 </div>
 
                 {/* Primary & Secondary Quick Actions */}
-                <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                <div className={cn("mt-4 flex flex-wrap items-center gap-2.5", isTmh2027 && "@4xl:col-span-2 @4xl:row-start-5")}>
                   {regLink.href ? (
                     regLink.isExternal ? (
                       <a
@@ -322,6 +333,7 @@ export function HsccHero({
 
                   <HsccWatchOnlineButton
                     config={config}
+                    labelOverride={isTmh2027 ? "Trực tuyến" : undefined}
                     basePath={basePath}
                     hasPrimarySurvey={hasPrimarySurvey}
                     variant="hero"
@@ -357,7 +369,10 @@ export function HsccHero({
 
               {/* Live Countdown Side Box */}
               {config.hero.showCountdown ? (
-                <div className="w-full @4xl:w-[300px] @4xl:shrink-0">
+                <div className={cn(
+                  "w-full @4xl:w-[300px] @4xl:shrink-0",
+                  isTmh2027 && "@4xl:col-start-2 @4xl:row-start-2 @4xl:row-end-4 @4xl:mt-1.5 @4xl:self-start",
+                )}>
                   <HeroCountdown
                     targetIso={config.hero.countdownTargetIso || `${config.hero.startDate}T08:00:00+07:00`}
                     compact
