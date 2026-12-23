@@ -15,6 +15,11 @@ import { sendCheckinEmail } from "@/lib/server/checkin-email";
 import { findDuplicateRegistration } from "@/lib/server/duplicate-check";
 import { applyUppercaseAnswersNormalization, isValidEmailAddress } from "@/lib/field-validation";
 import type { DuplicateCheckQuestionLike, DuplicateCheckSurveyLike } from "@/lib/duplicate-check";
+import {
+  isTmh2027Survey,
+  patchTmh2027InvoiceAnswer,
+  resolveTmh2027PaymentMethod,
+} from "@/lib/tmh2027-invoice";
 
 export const runtime = "nodejs";
 
@@ -89,13 +94,24 @@ export async function POST(req: NextRequest) {
   if (!paymentConfig) {
     return NextResponse.json({ ok: false, error: "Form chưa bật thanh toán." }, { status: 400 });
   }
-  if (paymentConfig.paymentMethod === "bank_transfer") {
+  // TMH 2027 only: guests who ask for an invoice pay through PayOS even though the form uses VNPAY.
+  let invoiceQuestions: { id: string; text: string | null; options: unknown }[] = [];
+  if (isTmh2027Survey(surveyId)) {
+    const { data: qs } = await supabase
+      .from("survey_questions")
+      .select("id, text, options")
+      .eq("survey_id", surveyId);
+    invoiceQuestions = (qs ?? []) as typeof invoiceQuestions;
+  }
+  const effectiveMethod = resolveTmh2027PaymentMethod(surveyId, paymentConfig.paymentMethod, invoiceQuestions, answers);
+
+  if (effectiveMethod === "bank_transfer") {
     return NextResponse.json({
       ok: false,
       error: "Form này sử dụng chuyển khoản ngân hàng (VietQR), không dùng PayOS.",
     }, { status: 400 });
   }
-  if (paymentConfig.paymentMethod === "vnpay") {
+  if (effectiveMethod === "vnpay") {
     return NextResponse.json({
       ok: false,
       error: "Form này sử dụng cổng thanh toán VNPAY-QR, không dùng PayOS.",
@@ -290,12 +306,20 @@ export async function POST(req: NextRequest) {
 
   if (existingRow && responseId) {
     // Regenerating an expired/cancelled/failed payment link: NEVER clobber existing answers/email/hall.
+    // (TMH 2027 only: the invoice choice itself is updated, since it decides the gateway.)
+    const invoicePatch = patchTmh2027InvoiceAnswer(
+      surveyId,
+      invoiceQuestions,
+      existingRow.answers as Record<string, unknown> | null,
+      answers as Record<string, unknown>,
+    );
     const { error } = await supabase
       .from("survey_responses")
       .update({
         payment_status: "pending",
         payment_amount: finalCharge.amount,
         payment_error: null,
+        ...(invoicePatch ? { answers: invoicePatch } : {}),
       })
       .eq("id", responseId)
       .neq("payment_status", "paid");

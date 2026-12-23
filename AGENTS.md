@@ -1033,6 +1033,28 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
   email covering crypto, create-payment, all 6 VNPAY SIT IPN cases, read-only return,
   `querydr` status/admin reconcile, and report export).
 
+## TMH 2027 invoice → PayOS (form-specific)
+
+- Only the TMH 2027 form (`TMH2027_SURVEY_ID` in `src/lib/tmh2027-invoice.ts`,
+  portal `tmh2027.philao.vn`) has a required "XUẤT HÓA ĐƠN" choice right below the
+  fee question. "Có xuất hóa đơn" sends checkout to PayOS (QR) although the form's
+  `payment_config.paymentMethod` stays `"vnpay"`; "Không" keeps VNPAY. All other
+  forms are unchanged.
+- The rule lives in `resolveTmh2027PaymentMethod()` and is applied in
+  `PublicSurveyView` (which endpoint to call) and enforced server-side in
+  `/api/payos/create-payment` and `/api/vnpay/create-payment`. Re-submitting an
+  unpaid registration may switch gateway; only the invoice answer is updated on
+  the stored row (`patchTmh2027InvoiceAnswer`).
+- The question is found by its fixed id `e2027a15-…-000000000015` (fallback: a
+  Có/Không choice whose text contains "xuất hóa đơn"). Three detail fields (tên
+  đơn vị, MST, địa chỉ; ids `e2027a16`–`e2027a18`) use `show_if` = invoice answer 1
+  and are only required when visible. No separate invoice e-mail field on purpose:
+  `PublicSurveyView` takes the guest e-mail from the first e-mail-looking answer.
+  Add all four with `node scripts/add-tmh2027-invoice-question.cjs` (dry-run) / `--apply`.
+- Speaker photo for GS. Phạm Kiên Hữu: `public/hscc/images/speakers/pham-kien-huu.jpg`
+  (served on the portal domain; `hscc/` and image extensions bypass `src/proxy.ts`).
+- Needs `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` on the deployment.
+
 ## Event Mini-game Hub (/admin/tools/event-games)
 
 - Reusable 3-game event mini-game hub alongside Flap Race, Wish Wall, and Prize

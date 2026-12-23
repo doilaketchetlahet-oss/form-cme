@@ -51,6 +51,7 @@ import {
   type TierPricingInfo,
 } from "@/lib/payment-pricing";
 import { findAttendeeName } from "@/lib/email-template";
+import { resolveTmh2027PaymentMethod } from "@/lib/tmh2027-invoice";
 import {
   CHOICE_OTHER_SUFFIX,
   choiceOtherKey,
@@ -183,6 +184,8 @@ function resolveActivePayment(
   if (!isCheckinForm(survey)) return null;
   const config = normalizePaymentConfig(survey?.payment_config);
   if (!config) return null;
+  // TMH 2027 only: "Có xuất hóa đơn" switches checkout to PayOS (see lib/tmh2027-invoice).
+  const paymentMethod = resolveTmh2027PaymentMethod(survey?.id, config.paymentMethod, questions, answers);
 
   const earlyBirdActive = isEarlyBirdActive(config, nowMs);
   const pastDeadline = isPastEarlyBirdDeadline(config, nowMs);
@@ -244,7 +247,7 @@ function resolveActivePayment(
     return {
       enabled: true,
       config,
-      paymentMethod: config.paymentMethod,
+      paymentMethod,
       pricingMode: "by_choice",
       baseAmount: config.amount,
       resolvedAmount,
@@ -274,7 +277,7 @@ function resolveActivePayment(
   return {
     enabled: true,
     config,
-    paymentMethod: config.paymentMethod,
+    paymentMethod,
     pricingMode: "fixed",
     baseAmount: config.amount,
     resolvedAmount: activeFixedAmount,

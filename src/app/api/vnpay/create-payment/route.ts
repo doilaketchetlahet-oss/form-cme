@@ -20,6 +20,11 @@ import { sendCheckinEmail } from "@/lib/server/checkin-email";
 import { findDuplicateRegistration } from "@/lib/server/duplicate-check";
 import { applyUppercaseAnswersNormalization, isValidEmailAddress } from "@/lib/field-validation";
 import type { DuplicateCheckQuestionLike, DuplicateCheckSurveyLike } from "@/lib/duplicate-check";
+import {
+  isTmh2027Survey,
+  patchTmh2027InvoiceAnswer,
+  resolveTmh2027PaymentMethod,
+} from "@/lib/tmh2027-invoice";
 
 export const runtime = "nodejs";
 
@@ -114,6 +119,22 @@ export async function POST(req: NextRequest) {
       },
       { status: 400 },
     );
+  }
+
+  // TMH 2027 only: guests who ask for an invoice must pay through PayOS, not VNPAY.
+  let invoiceQuestions: { id: string; text: string | null; options: unknown }[] = [];
+  if (isTmh2027Survey(surveyId)) {
+    const { data: qs } = await supabase
+      .from("survey_questions")
+      .select("id, text, options")
+      .eq("survey_id", surveyId);
+    invoiceQuestions = (qs ?? []) as typeof invoiceQuestions;
+    if (resolveTmh2027PaymentMethod(surveyId, paymentConfig.paymentMethod, invoiceQuestions, answers) !== "vnpay") {
+      return NextResponse.json(
+        { ok: false, error: "Bạn đã chọn xuất hóa đơn nên lệ phí được thanh toán qua mã QR PayOS, không dùng VNPAY." },
+        { status: 400 },
+      );
+    }
   }
 
   const charge = resolvePaymentCharge(paymentConfig, answers);
@@ -309,12 +330,20 @@ export async function POST(req: NextRequest) {
 
   if (existingRow && responseId) {
     // Regenerating an expired/cancelled/failed payment link: NEVER clobber existing answers/email/hall.
+    // (TMH 2027 only: the invoice choice itself is updated, since it decides the gateway.)
+    const invoicePatch = patchTmh2027InvoiceAnswer(
+      surveyId,
+      invoiceQuestions,
+      existingRow.answers as Record<string, unknown> | null,
+      answers as Record<string, unknown>,
+    );
     const { error } = await supabase
       .from("survey_responses")
       .update({
         payment_status: "pending",
         payment_amount: finalCharge.amount,
         payment_error: null,
+        ...(invoicePatch ? { answers: invoicePatch } : {}),
       })
       .eq("id", responseId)
       .neq("payment_status", "paid");

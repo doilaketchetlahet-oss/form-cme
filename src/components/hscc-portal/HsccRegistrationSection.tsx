@@ -163,6 +163,12 @@ export function HsccRegistrationSection({
                         : "Thanh toán trực tuyến PayOS xác nhận tức thì"}
                   </span>
                 ) : null}
+                {isTmh2027 && paymentConfig && paymentConfig.paymentMethod === "vnpay" ? (
+                  <span className="inline-flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#ef8b22]" aria-hidden="true" />
+                    Cần xuất hóa đơn: chọn &quot;Có xuất hóa đơn&quot; trong form, thanh toán qua mã QR PayOS
+                  </span>
+                ) : null}
               </div>
 
               {paymentConfig && (showEarlyBirdPill || tierHighlights.length > 0 || isBankTransfer) ? (
