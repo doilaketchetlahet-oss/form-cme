@@ -1,5 +1,6 @@
 "use client";
 
+import { TMH2027_EVENT_ID } from "@/lib/hscc/program";
 import type {
   HsccEditableElementId,
   HsccSession,
@@ -22,8 +23,6 @@ export interface HsccPublicProgramProps {
   activeElement?: HsccEditableElementId | null;
   onSelectElement?: (elementId: HsccEditableElementId) => void;
 }
-
-const TMH2027_EVENT_ID = "ef493d51-f816-41bf-bf7f-748c87286901";
 
 export function HsccPublicProgram({
   eventId,

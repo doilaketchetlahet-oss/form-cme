@@ -17,6 +17,7 @@ export interface HsccNavbarProps {
   basePath: string;
   hasPrimarySurvey?: boolean;
   onSubpage?: boolean;
+  alignActionsRight?: boolean;
   editMode?: boolean;
   activeElement?: HsccEditableElementId | null;
   onSelectElement?: (elementId: HsccEditableElementId) => void;
@@ -27,6 +28,7 @@ export function HsccNavbar({
   basePath,
   hasPrimarySurvey = false,
   onSubpage = false,
+  alignActionsRight = false,
   editMode = false,
   activeElement = null,
   onSelectElement,
@@ -38,7 +40,8 @@ export function HsccNavbar({
   const speakersHref = onSubpage ? `${homeHref}#speakers` : "#speakers";
 
   const leftLogoUrl = sanitizeHsccImageUrl(config.navbar.leftLogoUrl, "");
-  const rightLogoUrl = sanitizeHsccImageUrl(config.navbar.rightLogoUrl, "");
+  const rightLogoUrl = alignActionsRight ? "" : sanitizeHsccImageUrl(config.navbar.rightLogoUrl, "");
+  const watchOnlineLabel = alignActionsRight ? "Trực tuyến" : undefined;
   const proceedingsHref = sanitizeHsccUrl(config.navbar.proceedingsUrl);
   const isProceedingsExternal = Boolean(proceedingsHref && /^https?:\/\//i.test(proceedingsHref));
 
@@ -103,20 +106,20 @@ export function HsccNavbar({
             className="hidden min-w-0 @4xl:block"
             style={{ color: "var(--hscc-blue)" }}
           >
-            <span className="block truncate text-xs font-black uppercase leading-snug">
+            <span className={`block text-xs font-black uppercase leading-snug ${alignActionsRight ? "break-words" : "truncate"}`}>
               {config.navbar.orgNameLine1 || "Ban Tổ chức Hội nghị"}
             </span>
             {config.navbar.orgNameLine2 ? (
-              <span className="block truncate text-[11px] font-extrabold uppercase leading-snug opacity-90">
+              <span className={`block text-[11px] font-extrabold uppercase leading-snug opacity-90 ${alignActionsRight ? "break-words" : "truncate"}`}>
                 {config.navbar.orgNameLine2}
               </span>
             ) : null}
           </Link>
         </div>
 
-        {/* Center: Primary Navigation Pills */}
+        {/* Primary navigation */}
         <nav
-          className="flex min-w-0 items-center justify-center gap-1.5 text-[11px] font-black uppercase @2xl:shrink-0 @2xl:flex-nowrap @2xl:gap-2 @5xl:text-xs"
+          className={`min-w-0 items-center gap-1.5 text-[11px] font-black uppercase @2xl:shrink-0 @2xl:flex-nowrap @2xl:gap-2 @5xl:text-xs ${alignActionsRight ? "ml-auto hidden justify-end @2xl:flex" : "flex justify-center"}`}
           style={{ color: "var(--hscc-primary-dark)" }}
           aria-label="Điều hướng chính"
         >
@@ -223,6 +226,7 @@ export function HsccNavbar({
 
           <HsccWatchOnlineButton
             config={config}
+            labelOverride={watchOnlineLabel}
             basePath={basePath}
             hasPrimarySurvey={hasPrimarySurvey}
             onSubpage={onSubpage}
@@ -240,7 +244,7 @@ export function HsccNavbar({
         </nav>
 
         {/* Right: Partner Logo + Mobile Menu Toggle */}
-        <div className="flex min-w-0 shrink-0 items-center justify-end gap-2 @4xl:flex-1">
+        <div className={`flex min-w-0 shrink-0 items-center justify-end gap-2 ${alignActionsRight ? "@2xl:hidden" : "@4xl:flex-1"}`}>
           {rightLogoUrl ? (
             <div {...buildEditableProps("navbar-logos", editOpts)} className="hidden shrink-0 @2xl:block">
               <img
@@ -249,7 +253,7 @@ export function HsccNavbar({
                 alt="Logo đơn vị đồng tổ chức"
               />
             </div>
-          ) : editMode ? (
+          ) : editMode && !alignActionsRight ? (
             <div
               {...buildEditableProps("navbar-logos", editOpts)}
               className="hidden h-10 items-center whitespace-nowrap rounded-lg border border-dashed border-white/80 bg-white/35 px-2.5 text-[10px] font-bold uppercase @2xl:inline-flex @5xl:h-11"
@@ -340,6 +344,7 @@ export function HsccNavbar({
             ) : null}
             <HsccWatchOnlineButton
               config={config}
+              labelOverride={watchOnlineLabel}
               basePath={basePath}
               hasPrimarySurvey={hasPrimarySurvey}
               onSubpage={onSubpage}

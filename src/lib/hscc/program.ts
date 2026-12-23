@@ -1,6 +1,7 @@
 import type { HsccSession, HsccSessionGroup, HsccSpeaker } from "./types";
 
 export const OVERVIEW_HALL_NAME = "Chương trình tổng thể";
+export const TMH2027_EVENT_ID = "ef493d51-f816-41bf-bf7f-748c87286901";
 
 export const DEFAULT_HALL_PRESETS = [
   OVERVIEW_HALL_NAME,

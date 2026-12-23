@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { TMH2027_EVENT_ID } from "@/lib/hscc/program";
 import type {
   HsccEditableElementId,
   HsccSession,
@@ -76,6 +77,7 @@ export function HsccPublicSite({
       <HsccNavbar
         config={config}
         basePath={basePath}
+        alignActionsRight={eventId === TMH2027_EVENT_ID}
         hasPrimarySurvey={Boolean(primarySurvey)}
         editMode={editMode}
         activeElement={activeElement}
