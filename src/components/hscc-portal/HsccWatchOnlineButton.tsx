@@ -36,7 +36,8 @@ export function HsccWatchOnlineButton({
 
   const watch = config.watchOnline;
   const enabled = Boolean(watch?.enabled);
-  const label = labelOverride || watch?.label?.trim() || "Xem online";
+  const configuredLabel = labelOverride || watch?.label?.trim();
+  const label = !configuredLabel || /^xem\s+online$/i.test(configuredLabel) ? "Trực tuyến" : configuredLabel;
   const safeUrl = sanitizeHsccUrl(watch?.url);
   const isExternal = Boolean(safeUrl && /^https?:\/\//i.test(safeUrl));
   const unavailableMessage =

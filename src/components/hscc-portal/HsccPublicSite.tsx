@@ -115,6 +115,7 @@ export function HsccPublicSite({
         <HsccRegistrationSection
           config={config}
           eventSlug={eventSlug}
+          isTmh2027={isTmh2027}
           basePath={basePath}
           primarySurvey={primarySurvey}
           primarySurveyQuestions={primarySurveyQuestions}

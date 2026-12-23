@@ -469,7 +469,7 @@ export function sanitizeHsccConfig(
   const watchOnline: HsccWatchOnlineConfig | undefined = rawWatchOnline
     ? {
         enabled: cleanBool(rawWatchOnline.enabled, false),
-        label: cleanStr(rawWatchOnline.label, "Xem online", 40) || "Xem online",
+        label: cleanStr(rawWatchOnline.label, "Trực tuyến", 40) || "Trực tuyến",
         url: sanitizeHsccUrl(rawWatchOnline.url),
         unavailableMessage:
           cleanMultiline(

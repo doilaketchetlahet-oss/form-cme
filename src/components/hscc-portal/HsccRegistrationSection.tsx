@@ -21,6 +21,7 @@ import { HsccWatchOnlineButton } from "./HsccWatchOnlineButton";
 export interface HsccRegistrationSectionProps {
   config: HsccSiteConfig;
   eventSlug: string;
+  isTmh2027?: boolean;
   basePath: string;
   primarySurvey?: Survey | null;
   primarySurveyQuestions?: SurveyQuestion[];
@@ -32,6 +33,7 @@ export interface HsccRegistrationSectionProps {
 export function HsccRegistrationSection({
   config,
   eventSlug,
+  isTmh2027 = false,
   basePath,
   primarySurvey = null,
   primarySurveyQuestions = [],
@@ -46,6 +48,7 @@ export function HsccRegistrationSection({
   }
 
   const editOpts = { editMode, activeElement, onSelectElement };
+  const contactEmail = isTmh2027 ? "" : config.registration.email;
   const isInlineEmbedded =
     config.registration.mode === "embedded_form"
     && config.registration.showInlineForm
@@ -240,7 +243,7 @@ export function HsccRegistrationSection({
                 </div>
               ) : null}
 
-              {config.registration.hotline || config.registration.email ? (
+              {config.registration.hotline || contactEmail ? (
                 <div className="mt-5 flex flex-wrap gap-3 text-xs font-bold">
                   {config.registration.hotline ? (
                     <a
@@ -263,9 +266,9 @@ export function HsccRegistrationSection({
                       Hotline: {config.registration.hotline}
                     </a>
                   ) : null}
-                  {config.registration.email ? (
+                  {contactEmail ? (
                     <a
-                      href={`mailto:${config.registration.email}`}
+                      href={`mailto:${contactEmail}`}
                       onClick={(e) => {
                         if (editMode) {
                           e.preventDefault();
@@ -281,7 +284,7 @@ export function HsccRegistrationSection({
                       }}
                     >
                       <Mail className="h-3.5 w-3.5 shrink-0 text-[#ef8b22]" aria-hidden="true" />
-                      {config.registration.email}
+                      {contactEmail}
                     </a>
                   ) : null}
                 </div>
@@ -289,7 +292,7 @@ export function HsccRegistrationSection({
             </div>
 
             {!isInlineEmbedded ? (
-              <div className="flex flex-col gap-2.5 @2xl:items-start @4xl:items-end">
+              <div className={`flex flex-col gap-2.5 ${isTmh2027 ? "items-center" : "@2xl:items-start @4xl:items-end"}`}>
                 <div className="flex w-full flex-col gap-2.5 @2xl:w-auto @2xl:flex-row @2xl:flex-wrap @2xl:items-center @4xl:justify-end">
                   {ctaHref ? (
                     regLink.isExternal ? (
@@ -335,22 +338,26 @@ export function HsccRegistrationSection({
                       {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
                     </span>
                   )}
-                  <HsccWatchOnlineButton
-                    config={config}
-                    basePath={basePath}
-                    hasPrimarySurvey={Boolean(primarySurvey)}
-                    variant="section"
-                    editMode={editMode}
-                  />
-                  <HsccPostTestButton
-                    config={config}
-                    variant="section"
-                    editMode={editMode}
-                  />
+                  {!isTmh2027 ? (
+                    <>
+                      <HsccWatchOnlineButton
+                        config={config}
+                        basePath={basePath}
+                        hasPrimarySurvey={Boolean(primarySurvey)}
+                        variant="section"
+                        editMode={editMode}
+                      />
+                      <HsccPostTestButton
+                        config={config}
+                        variant="section"
+                        editMode={editMode}
+                      />
+                    </>
+                  ) : null}
                 </div>
                 {paymentConfig && (isBankTransfer || showEarlyBirdPill) ? (
                   <p
-                    className="text-xs font-semibold @4xl:text-right"
+                    className={`text-xs font-semibold ${isTmh2027 ? "text-center" : "@4xl:text-right"}`}
                     style={{ color: "var(--hscc-muted)" }}
                   >
                     {showEarlyBirdPill && deadlineLabel
