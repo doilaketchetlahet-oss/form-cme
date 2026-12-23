@@ -77,6 +77,7 @@ export function HsccPublicProgram({
 
       {showSpeakers ? (
         <HsccSpeakersGrid
+          eventId={eventId}
           speakers={speakers}
           sessions={sessions}
           sessionGroups={sessionGroups}

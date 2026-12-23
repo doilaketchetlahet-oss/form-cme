@@ -70,6 +70,14 @@ export function formatVietnamDateHeading(isoDate: string): string {
   return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${m[3]}/${m[2]}/${m[1]}`;
 }
 
+/**
+ * TMH 2027: ceremonial items (khai mạc, bế mạc, Gala, ký kết, phát biểu) are speeches, not scientific
+ * talks, so the portal labels them "phát biểu" instead of "báo cáo". Only used when the event is TMH 2027.
+ */
+export function isTmh2027SpeechSession(session: Pick<HsccSession, "title">): boolean {
+  return /\b(khai mac|be mac|gala|ky ket|phat bieu)\b/.test(normalizeSearchText(session.title));
+}
+
 export function parseFirstMinute(time: string): number {
   const match = (time ?? "").match(/(\d{1,2})\s*[:hH]\s*(\d{2})/);
   return match ? Number(match[1]) * 60 + Number(match[2]) : 24 * 60;

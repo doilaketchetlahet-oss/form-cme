@@ -369,7 +369,7 @@ export function HsccHero({
                 }}
               >
                 <ListOrdered className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Chương trình tổng quát
+                Chương trình tổng thể
               </a>
             </div>
           </div>

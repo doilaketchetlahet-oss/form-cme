@@ -12,9 +12,11 @@ import {
   type HsccSessionGroup,
   type HsccSpeaker,
 } from "@/lib/hscc";
+import { isTmh2027SpeechSession, OVERVIEW_HALL_NAME, TMH2027_EVENT_ID } from "@/lib/hscc/program";
 import { buildEditableProps, getNameInitials, joinPortalPath } from "./edit-utils";
 
 export interface HsccSpeakersGridProps {
+  eventId?: string;
   speakers: HsccSpeaker[];
   sessions: HsccSession[];
   sessionGroups: HsccSessionGroup[];
@@ -25,6 +27,7 @@ export interface HsccSpeakersGridProps {
 }
 
 export function HsccSpeakersGrid({
+  eventId,
   speakers,
   sessions,
   sessionGroups,
@@ -42,6 +45,18 @@ export function HsccSpeakersGrid({
     () => buildSpeakerRolesMap(visibleSpeakers, sessions, sessionGroups),
     [visibleSpeakers, sessions, sessionGroups],
   );
+
+  // TMH 2027 only: count ceremonial speeches separately so they are not shown as "báo cáo".
+  const speechCountBySpeaker = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (eventId !== TMH2027_EVENT_ID) return counts;
+    for (const session of sessions) {
+      if (!session.speakerId || session.hallName === OVERVIEW_HALL_NAME) continue;
+      if (!isTmh2027SpeechSession(session)) continue;
+      counts.set(session.speakerId, (counts.get(session.speakerId) ?? 0) + 1);
+    }
+    return counts;
+  }, [eventId, sessions]);
 
   const editOpts = { editMode, activeElement, onSelectElement };
 
@@ -142,15 +157,32 @@ export function HsccSpeakersGrid({
                             Chủ tọa
                           </span>
                         ) : null}
-                        {roles.isReporter ? (
-                          <span
-                            className="inline-flex items-center gap-1 rounded-full bg-[#fff6dc] px-2.5 py-0.5"
-                            style={{ color: "var(--hscc-crimson)" }}
-                          >
-                            <MicVocal className="h-3 w-3" aria-hidden="true" />
-                            {roles.talkCount} báo cáo
-                          </span>
-                        ) : null}
+                        {(() => {
+                          const speechCount = Math.min(speechCountBySpeaker.get(speaker.id) ?? 0, roles.talkCount);
+                          const reportCount = roles.talkCount - speechCount;
+                          return (
+                            <>
+                              {reportCount > 0 ? (
+                                <span
+                                  className="inline-flex items-center gap-1 rounded-full bg-[#fff6dc] px-2.5 py-0.5"
+                                  style={{ color: "var(--hscc-crimson)" }}
+                                >
+                                  <MicVocal className="h-3 w-3" aria-hidden="true" />
+                                  {reportCount} báo cáo
+                                </span>
+                              ) : null}
+                              {speechCount > 0 ? (
+                                <span
+                                  className="inline-flex items-center gap-1 rounded-full bg-[#fff6dc] px-2.5 py-0.5"
+                                  style={{ color: "var(--hscc-crimson)" }}
+                                >
+                                  <MicVocal className="h-3 w-3" aria-hidden="true" />
+                                  {speechCount} phát biểu
+                                </span>
+                              ) : null}
+                            </>
+                          );
+                        })()}
                       </div>
                     ) : null}
                   </div>

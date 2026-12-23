@@ -11,6 +11,7 @@ import {
   type HsccSiteConfig,
   type HsccSpeaker,
 } from "@/lib/hscc";
+import { isTmh2027SpeechSession, TMH2027_EVENT_ID } from "@/lib/hscc/program";
 import { buildHsccThemeStyle, getNameInitials, normalizeBasePath } from "./edit-utils";
 import { HsccNavbar } from "./HsccNavbar";
 import { HsccSiteFooter } from "./HsccSiteFooter";
@@ -40,6 +41,20 @@ export function HsccSpeakerProfile({
   const homeHref = normalizeBasePath(basePath) || "/";
   const backToScheduleHref = `${homeHref}#schedule`;
   const avatarUrl = sanitizeHsccImageUrl(speaker.avatarUrl, "");
+  // TMH 2027 only: ceremonial items (khai mạc, Gala, ký kết, bế mạc) are listed as "Phát biểu".
+  const isTmh2027 = eventId === TMH2027_EVENT_ID;
+  const speechSessions = isTmh2027 ? assignedSessions.filter(isTmh2027SpeechSession) : [];
+  const reportSessions = isTmh2027
+    ? assignedSessions.filter((session) => !isTmh2027SpeechSession(session))
+    : assignedSessions;
+  const sessionSections = [
+    ...(speechSessions.length > 0
+      ? [{ key: "speech", title: "Phát biểu", items: speechSessions, empty: "" }]
+      : []),
+    ...(reportSessions.length > 0 || speechSessions.length === 0
+      ? [{ key: "report", title: "Báo cáo", items: reportSessions, empty: "Chưa có báo cáo được gán cho chuyên gia này." }]
+      : []),
+  ];
 
   return (
     <div
@@ -188,16 +203,17 @@ export function HsccSpeakerProfile({
             </section>
           ) : null}
 
-          <section className="mt-8">
+          {sessionSections.map((section) => (
+          <section key={section.key} className="mt-8">
             <h2
               className="text-2xl font-black uppercase"
               style={{ color: "var(--hscc-ink)" }}
             >
-              Báo cáo
+              {section.title}
             </h2>
             <div className="mt-5 grid gap-4">
-              {assignedSessions.length > 0 ? (
-                assignedSessions.map((session) => (
+              {section.items.length > 0 ? (
+                section.items.map((session) => (
                   <article
                     key={session.id}
                     className="grid gap-4 rounded-xl border bg-white p-4 @2xl:grid-cols-[200px_1fr] @2xl:p-5"
@@ -252,11 +268,12 @@ export function HsccSpeakerProfile({
                     color: "var(--hscc-muted)",
                   }}
                 >
-                  Chưa có báo cáo được gán cho chuyên gia này.
+                  {section.empty}
                 </p>
               )}
             </div>
           </section>
+          ))}
         </div>
       </main>
 

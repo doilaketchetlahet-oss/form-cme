@@ -65,6 +65,8 @@ export function HsccRegistrationSection({
   const deadlineDateStr = formatEarlyBirdDeadlineDate(paymentConfig?.earlyBirdDeadline);
   const deadlineLabel =
     paymentConfig?.earlyBirdLabel || (deadlineDateStr ? `Trước ngày ${deadlineDateStr}` : null);
+  // "Ưu đãi đăng ký sớm (Trước ngày 01/02/2027)" -> "01/02/2027" (TMH line under the CTA).
+  const earlyBirdDateInLabel = deadlineLabel?.match(/trước ngày\s*(\d{1,2}\/\d{1,2}\/\d{4})/i)?.[1] ?? null;
 
   const tierHighlights: TierPricingInfo[] = (() => {
     if (!paymentConfig || !isTieredPricing || !paymentConfig.tierQuestionId) return [];
@@ -352,7 +354,9 @@ export function HsccRegistrationSection({
                     style={{ color: "var(--hscc-muted)" }}
                   >
                     {showEarlyBirdPill && deadlineLabel
-                      ? (isTmh2027 ? `Mức phí ưu đãi ${deadlineLabel}` : /ưu đãi/i.test(deadlineLabel) ? deadlineLabel : `Mức phí ưu đãi · ${deadlineLabel}`)
+                      ? (isTmh2027 && earlyBirdDateInLabel
+                          ? `Mức phí ưu đãi áp dụng khi đăng ký trước ngày ${earlyBirdDateInLabel}`
+                          : /ưu đãi/i.test(deadlineLabel) ? deadlineLabel : isTmh2027 ? `Mức phí ưu đãi ${deadlineLabel}` : `Mức phí ưu đãi · ${deadlineLabel}`)
                       : "Chọn hạng phí & nhận mã VietQR ngay trong biểu mẫu"}
                     {showEarlyBirdPill && isBankTransfer ? " · Chuyển khoản VietQR" : ""}
                   </p>
