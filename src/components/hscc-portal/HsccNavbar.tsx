@@ -9,6 +9,7 @@ import {
   normalizeBasePath,
   resolveRegistrationLink,
 } from "./edit-utils";
+import { HsccPostTestButton } from "./HsccPostTestButton";
 import { HsccWatchOnlineButton } from "./HsccWatchOnlineButton";
 
 export interface HsccNavbarProps {
@@ -229,6 +230,13 @@ export function HsccNavbar({
             editMode={editMode}
             onActionClick={() => setMobileMenuOpen(false)}
           />
+
+          <HsccPostTestButton
+            config={config}
+            variant="navbar"
+            editMode={editMode}
+            onActionClick={() => setMobileMenuOpen(false)}
+          />
         </nav>
 
         {/* Right: Partner Logo + Mobile Menu Toggle */}
@@ -335,6 +343,12 @@ export function HsccNavbar({
               basePath={basePath}
               hasPrimarySurvey={hasPrimarySurvey}
               onSubpage={onSubpage}
+              variant="mobile-menu"
+              editMode={editMode}
+              onActionClick={() => setMobileMenuOpen(false)}
+            />
+            <HsccPostTestButton
+              config={config}
               variant="mobile-menu"
               editMode={editMode}
               onActionClick={() => setMobileMenuOpen(false)}

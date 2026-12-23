@@ -1237,6 +1237,122 @@ export function PortalDesignEditor({ initialGroup }: { initialGroup?: string } =
                     hoặc trang Quản lý Đăng ký.
                   </p>
                 </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-black text-slate-950">Nút Post-test</h3>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Khi bấm sẽ hiển thị đường link làm bài Post-test (hoặc thông báo đang cập nhật).
+                      </p>
+                    </div>
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700">
+                      <input
+                        type="checkbox"
+                        disabled={!canWrite}
+                        checked={Boolean(draft.postTest?.enabled)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          updateDraft((cur) => ({
+                            ...cur,
+                            postTest: {
+                              enabled: checked,
+                              label: cur.postTest?.label || "Post-test",
+                              url: cur.postTest?.url || "",
+                              note: cur.postTest?.note || "",
+                              unavailableMessage:
+                                cur.postTest?.unavailableMessage
+                                || "Đường link làm bài Post-test đang được Ban Tổ chức cập nhật và sẽ hiển thị tại đây khi mở bài kiểm tra.",
+                            },
+                          }));
+                        }}
+                        className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                      />
+                      <span>Bật</span>
+                    </label>
+                  </div>
+
+                  {draft.postTest?.enabled ? (
+                    <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-bold text-slate-700">Nhãn nút</span>
+                        <input
+                          type="text"
+                          disabled={!canWrite}
+                          value={draft.postTest.label}
+                          onChange={(e) =>
+                            updateDraft((cur) => ({
+                              ...cur,
+                              postTest: {
+                                enabled: true,
+                                label: e.target.value,
+                                url: cur.postTest?.url || "",
+                                note: cur.postTest?.note || "",
+                                unavailableMessage:
+                                  cur.postTest?.unavailableMessage
+                                  || "Đường link làm bài Post-test đang được Ban Tổ chức cập nhật và sẽ hiển thị tại đây khi mở bài kiểm tra.",
+                              },
+                            }))
+                          }
+                          placeholder="Post-test"
+                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-bold text-slate-700">
+                          Đường link Post-test (URL)
+                        </span>
+                        <input
+                          type="text"
+                          disabled={!canWrite}
+                          value={draft.postTest.url}
+                          onChange={(e) =>
+                            updateDraft((cur) => ({
+                              ...cur,
+                              postTest: {
+                                enabled: true,
+                                label: cur.postTest?.label || "Post-test",
+                                url: e.target.value,
+                                note: cur.postTest?.note || "",
+                                unavailableMessage:
+                                  cur.postTest?.unavailableMessage
+                                  || "Đường link làm bài Post-test đang được Ban Tổ chức cập nhật và sẽ hiển thị tại đây khi mở bài kiểm tra.",
+                              },
+                            }))
+                          }
+                          placeholder="Để trống nếu chưa có link (VD: https://forms.gle/...)"
+                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-bold text-slate-700">
+                          Ghi chú khi đã có link (tùy chọn)
+                        </span>
+                        <input
+                          type="text"
+                          disabled={!canWrite}
+                          value={draft.postTest.note ?? ""}
+                          onChange={(e) =>
+                            updateDraft((cur) => ({
+                              ...cur,
+                              postTest: {
+                                enabled: true,
+                                label: cur.postTest?.label || "Post-test",
+                                url: cur.postTest?.url || "",
+                                note: e.target.value,
+                                unavailableMessage:
+                                  cur.postTest?.unavailableMessage
+                                  || "Đường link làm bài Post-test đang được Ban Tổ chức cập nhật và sẽ hiển thị tại đây khi mở bài kiểm tra.",
+                              },
+                            }))
+                          }
+                          placeholder="VD: Hoàn thành Post-test để đủ điều kiện cấp CME"
+                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-900 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
+                        />
+                      </label>
+                    </div>
+                  ) : null}
+                </div>
               </>
             ) : null}
 

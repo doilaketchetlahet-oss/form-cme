@@ -183,6 +183,14 @@ export interface HsccWatchOnlineConfig {
   unavailableMessage: string;
 }
 
+export interface HsccPostTestConfig {
+  enabled: boolean;
+  label: string;
+  url: string;
+  note?: string;
+  unavailableMessage: string;
+}
+
 export interface HsccSiteConfig {
   version: 1;
   themePreset: HsccThemePresetId;
@@ -265,6 +273,7 @@ export interface HsccSiteConfig {
     items: HsccNewsItem[];
   };
   watchOnline?: HsccWatchOnlineConfig;
+  postTest?: HsccPostTestConfig;
 }
 
 export interface HsccSeedInput {

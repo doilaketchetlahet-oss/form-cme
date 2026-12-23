@@ -2197,3 +2197,52 @@ test("Landing assets API accepts slot=report_pdf up to 10MB and returns { ok, ur
   const bigRes = await assetsRoute.POST(makeUploadReq(bigPdf, "report_pdf"), ctx);
   assert.equal(bigRes.status, 413);
 });
+
+test("sanitizeHsccConfig preserves postTest config, strips XSS URLs, and omits when absent", () => {
+  const { load } = createTsLoader();
+  const hscc = load("src/lib/hscc/index.ts");
+  const seed = { name: "Hội nghị TMH 2027" };
+
+  const withoutPostTest = hscc.sanitizeHsccConfig({}, seed);
+  assert.equal(withoutPostTest.postTest, undefined);
+
+  const pending = hscc.sanitizeHsccConfig(
+    {
+      postTest: {
+        enabled: true,
+        label: "Post-test",
+        url: "",
+      },
+    },
+    seed,
+  );
+  assert.equal(pending.postTest.enabled, true);
+  assert.equal(pending.postTest.label, "Post-test");
+  assert.equal(pending.postTest.url, "");
+  assert.ok(pending.postTest.unavailableMessage.length > 0);
+
+  const withValidUrl = hscc.sanitizeHsccConfig(
+    {
+      postTest: {
+        enabled: true,
+        label: "Làm Post-test",
+        url: "https://forms.gle/tmh2027posttest",
+        note: "Hoàn thành bài kiểm tra để cấp CME.",
+      },
+    },
+    seed,
+  );
+  assert.equal(withValidUrl.postTest.url, "https://forms.gle/tmh2027posttest");
+  assert.equal(withValidUrl.postTest.note, "Hoàn thành bài kiểm tra để cấp CME.");
+
+  const withXssUrl = hscc.sanitizeHsccConfig(
+    {
+      postTest: {
+        enabled: true,
+        url: "javascript:alert(1)",
+      },
+    },
+    seed,
+  );
+  assert.equal(withXssUrl.postTest.url, "");
+});

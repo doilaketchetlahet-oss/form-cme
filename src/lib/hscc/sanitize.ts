@@ -8,6 +8,7 @@ import { parseYouTubeUrl } from "./media";
 import { formatVietnamDateRange } from "./program";
 import type {
   HsccNewsItem,
+  HsccPostTestConfig,
   HsccRegisterCardAlign,
   HsccRegisterCardBadge,
   HsccRegisterCardBadgeIcon,
@@ -480,6 +481,23 @@ export function sanitizeHsccConfig(
       }
     : undefined;
 
+  const rawPostTest = isRecord(raw.postTest) ? raw.postTest : null;
+  const postTest: HsccPostTestConfig | undefined = rawPostTest
+    ? {
+        enabled: cleanBool(rawPostTest.enabled, false),
+        label: cleanStr(rawPostTest.label, "Post-test", 40) || "Post-test",
+        url: sanitizeHsccUrl(rawPostTest.url),
+        note: cleanMultiline(rawPostTest.note, "", 400),
+        unavailableMessage:
+          cleanMultiline(
+            rawPostTest.unavailableMessage,
+            "Đường link làm bài Post-test đang được Ban Tổ chức cập nhật và sẽ hiển thị tại đây khi mở bài kiểm tra.",
+            300,
+          )
+          || "Đường link làm bài Post-test đang được Ban Tổ chức cập nhật và sẽ hiển thị tại đây khi mở bài kiểm tra.",
+      }
+    : undefined;
+
   const startDate =
     typeof hero.startDate === "string" && ISO_DATE_RE.test(hero.startDate.trim())
       ? hero.startDate.trim()
@@ -590,6 +608,7 @@ export function sanitizeHsccConfig(
       items: sanitizeNewsItems(news.items),
     },
     ...(watchOnline ? { watchOnline } : {}),
+    ...(postTest ? { postTest } : {}),
   };
 }
 

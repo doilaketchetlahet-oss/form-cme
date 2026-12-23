@@ -15,6 +15,7 @@ import {
 } from "@/lib/payment-pricing";
 import { PublicSurveyView } from "@/components/survey/PublicSurveyView";
 import { buildEditableProps, joinPortalPath, resolveRegistrationLink } from "./edit-utils";
+import { HsccPostTestButton } from "./HsccPostTestButton";
 import { HsccWatchOnlineButton } from "./HsccWatchOnlineButton";
 
 export interface HsccRegistrationSectionProps {
@@ -338,6 +339,11 @@ export function HsccRegistrationSection({
                     config={config}
                     basePath={basePath}
                     hasPrimarySurvey={Boolean(primarySurvey)}
+                    variant="section"
+                    editMode={editMode}
+                  />
+                  <HsccPostTestButton
+                    config={config}
                     variant="section"
                     editMode={editMode}
                   />
