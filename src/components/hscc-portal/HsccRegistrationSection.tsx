@@ -125,14 +125,14 @@ export function HsccRegistrationSection({
                 Đăng ký tham dự
               </p>
               <h2
-                className="hscc-title mt-2 text-balance text-2xl uppercase leading-tight @2xl:text-3xl"
+                className={`hscc-title mt-2 text-balance text-2xl uppercase leading-tight ${isTmh2027 ? "@4xl:whitespace-nowrap @4xl:text-[clamp(1.125rem,2.2cqi,1.75rem)]" : "@2xl:text-3xl"}`}
                 style={{ color: "var(--hscc-primary-dark)" }}
               >
                 {config.registration.sectionTitle || "Đăng ký tham dự hội nghị"}
               </h2>
               {config.registration.sectionSubtitle ? (
                 <p
-                  className="mt-3 max-w-3xl whitespace-pre-line text-sm font-medium leading-6 @2xl:text-base @2xl:leading-7"
+                  className={`mt-3 whitespace-pre-line text-sm font-medium leading-6 @2xl:text-base @2xl:leading-7 ${isTmh2027 ? "" : "max-w-3xl"}`}
                   style={{ color: "var(--hscc-ink)" }}
                 >
                   {config.registration.sectionSubtitle}
@@ -346,7 +346,7 @@ export function HsccRegistrationSection({
                     style={{ color: "var(--hscc-muted)" }}
                   >
                     {showEarlyBirdPill && deadlineLabel
-                      ? (/ưu đãi/i.test(deadlineLabel) ? deadlineLabel : `Mức phí ưu đãi · ${deadlineLabel}`)
+                      ? (isTmh2027 ? `Mức phí ưu đãi ${deadlineLabel}` : /ưu đãi/i.test(deadlineLabel) ? deadlineLabel : `Mức phí ưu đãi · ${deadlineLabel}`)
                       : "Chọn hạng phí & nhận mã VietQR ngay trong biểu mẫu"}
                     {showEarlyBirdPill && isBankTransfer ? " · Chuyển khoản VietQR" : ""}
                   </p>
