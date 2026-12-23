@@ -60,6 +60,7 @@ export function HsccRegisterPagePreview({
       style={themeStyle}
     >
       <HsccNavbar
+        eventId={eventId}
         config={config}
         basePath={basePath}
         hasPrimarySurvey={Boolean(primarySurvey)}

@@ -16,6 +16,7 @@ import { HsccNavbar } from "./HsccNavbar";
 import { HsccSiteFooter } from "./HsccSiteFooter";
 
 export interface HsccSpeakerProfileProps {
+  eventId: string;
   eventName: string;
   config: HsccSiteConfig;
   speaker: HsccSpeaker;
@@ -26,6 +27,7 @@ export interface HsccSpeakerProfileProps {
 }
 
 export function HsccSpeakerProfile({
+  eventId,
   eventName,
   config,
   speaker,
@@ -47,6 +49,7 @@ export function HsccSpeakerProfile({
       style={themeStyle}
     >
       <HsccNavbar
+        eventId={eventId}
         config={config}
         basePath={basePath}
         hasPrimarySurvey={hasPrimarySurvey}

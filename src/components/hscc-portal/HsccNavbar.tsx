@@ -3,6 +3,7 @@
 import { BookOpen, Menu, Stethoscope, UserPlus, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { TMH2027_EVENT_ID } from "@/lib/hscc/program";
 import { sanitizeHsccImageUrl, sanitizeHsccUrl, type HsccEditableElementId, type HsccSiteConfig } from "@/lib/hscc";
 import {
   buildEditableProps,
@@ -13,27 +14,28 @@ import { HsccPostTestButton } from "./HsccPostTestButton";
 import { HsccWatchOnlineButton } from "./HsccWatchOnlineButton";
 
 export interface HsccNavbarProps {
+  eventId: string;
   config: HsccSiteConfig;
   basePath: string;
   hasPrimarySurvey?: boolean;
   onSubpage?: boolean;
-  alignActionsRight?: boolean;
   editMode?: boolean;
   activeElement?: HsccEditableElementId | null;
   onSelectElement?: (elementId: HsccEditableElementId) => void;
 }
 
 export function HsccNavbar({
+  eventId,
   config,
   basePath,
   hasPrimarySurvey = false,
   onSubpage = false,
-  alignActionsRight = false,
   editMode = false,
   activeElement = null,
   onSelectElement,
 }: HsccNavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const alignActionsRight = eventId === TMH2027_EVENT_ID;
 
   const homeHref = normalizeBasePath(basePath) || "/";
   const scheduleHref = onSubpage ? `${homeHref}#schedule` : "#schedule";

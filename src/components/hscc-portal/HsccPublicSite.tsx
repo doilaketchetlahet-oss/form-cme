@@ -76,9 +76,9 @@ export function HsccPublicSite({
       ) : null}
 
       <HsccNavbar
+        eventId={eventId}
         config={config}
         basePath={basePath}
-        alignActionsRight={isTmh2027}
         hasPrimarySurvey={Boolean(primarySurvey)}
         editMode={editMode}
         activeElement={activeElement}

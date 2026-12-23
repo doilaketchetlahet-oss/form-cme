@@ -138,6 +138,7 @@ export default async function PublicHsccRegisterPage({
       ) : null}
 
       <HsccNavbar
+        eventId={portal.event.id}
         config={portal.config}
         basePath={ctx.basePath}
         hasPrimarySurvey={Boolean(portal.primarySurvey)}

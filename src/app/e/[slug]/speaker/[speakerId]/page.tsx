@@ -144,6 +144,7 @@ export default async function PublicHsccSpeakerPage({
       ) : null}
 
       <HsccSpeakerProfile
+        eventId={portal.event.id}
         eventName={portal.event.name}
         config={portal.config}
         speaker={speaker}
