@@ -1051,6 +1051,11 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
   and are only required when visible. No separate invoice e-mail field on purpose:
   `PublicSurveyView` takes the guest e-mail from the first e-mail-looking answer.
   Add all four with `node scripts/add-tmh2027-invoice-question.cjs` (dry-run) / `--apply`.
+- Portal overview (TMH only, `HsccOverviewTables` props from `HsccPublicProgram`): titled
+  "Chương trình tổng quát"; an overview row whose title starts with `##` is drawn as the
+  heading of its time slot (e.g. `## PHIÊN CHUYÊN ĐỀ GỒM 4 CHỦ ĐỀ` above the 4 topic cells).
+  Ceremonial items (khai mạc, bế mạc, Gala, ký kết, phát biểu) count as "phát biểu", not
+  "báo cáo" (`isTmh2027SpeechSession` in `src/lib/hscc/program.ts`).
 - Speaker photo for GS. Phạm Kiên Hữu: `public/hscc/images/speakers/pham-kien-huu.jpg`
   (served on the portal domain; `hscc/` and image extensions bypass `src/proxy.ts`).
 - Needs `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` on the deployment.

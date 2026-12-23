@@ -58,6 +58,8 @@ export function HsccPublicProgram({
         <HsccOverviewTables
           sessions={sessions}
           italicSublines={eventId === TMH2027_EVENT_ID}
+          title={eventId === TMH2027_EVENT_ID ? "Chương trình tổng quát" : undefined}
+          slotHeadings={eventId === TMH2027_EVENT_ID}
         />
       ) : null}
 

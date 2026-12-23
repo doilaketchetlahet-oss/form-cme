@@ -32,11 +32,19 @@ import { HsccPdfViewerModal } from "./HsccPdfViewerModal";
 export interface HsccOverviewTablesProps {
   sessions: HsccSession[];
   italicSublines?: boolean;
+  /** Section heading; TMH 2027 uses "Chương trình tổng quát". */
+  title?: string;
+  /** Show overview rows whose title starts with "##" as the heading of their time slot (TMH 2027). */
+  slotHeadings?: boolean;
 }
+
+const isOverviewSlotHeading = (session: HsccSession) => session.title.trim().startsWith("##");
 
 export function HsccOverviewTables({
   sessions,
   italicSublines = false,
+  title = "Chương trình tổng thể",
+  slotHeadings = false,
 }: HsccOverviewTablesProps) {
   const tables: HsccOverviewDateTable[] = useMemo(
     () => groupOverviewByDateAndSlot(sessions),
@@ -53,7 +61,7 @@ export function HsccOverviewTables({
             className="hscc-title text-2xl uppercase leading-tight @2xl:text-4xl"
             style={{ color: "var(--hscc-primary-dark)" }}
           >
-            Chương trình tổng thể
+            {title}
           </h2>
         </div>
 
@@ -97,61 +105,80 @@ export function HsccOverviewTables({
                         {slot.time}
                       </div>
                       <div className="min-w-0" style={{ color: "var(--hscc-ink)" }}>
-                        {slot.sessions.length > 1 ? (
-                          <div
-                            className={`grid gap-2 ${
-                              slot.sessions.length === 2
-                                ? "grid-cols-1 @2xl:grid-cols-2"
-                                : slot.sessions.length === 3
-                                  ? "grid-cols-1 @2xl:grid-cols-3"
-                                  : "grid-cols-1 @md:grid-cols-2 @5xl:grid-cols-4"
-                            }`}
-                          >
-                            {slot.sessions.map((session) => (
-                              <div
-                                key={session.id}
-                                className="flex min-h-full min-w-0 items-center justify-center rounded-lg p-3 text-center font-black leading-5"
-                                style={{
-                                  backgroundColor: "var(--hscc-overview-cell)",
-                                  color: "var(--hscc-ink)",
-                                }}
-                              >
-                                <p className="whitespace-pre-line break-words">
-                                  {formatOverviewTitle(session.title)}
+                        {(() => {
+                          // TMH 2027: an overview row titled "## ..." is shown as the heading of its time slot.
+                          const headings = slotHeadings ? slot.sessions.filter(isOverviewSlotHeading) : [];
+                          const cells = headings.length > 0
+                            ? slot.sessions.filter((session) => !isOverviewSlotHeading(session))
+                            : slot.sessions;
+                          return (
+                            <>
+                              {headings.map((heading) => (
+                                <p
+                                  key={heading.id}
+                                  className={`whitespace-pre-line break-words font-semibold leading-6 ${cells.length > 0 ? "mb-2" : ""}`}
+                                >
+                                  {heading.title.trim().replace(/^##\s*/, "")}
                                 </p>
-                              </div>
-                            ))}
-                          </div>
-                        ) : italicSublines ? (
-                          (() => {
-                            const lines = formatOverviewTitle(slot.sessions[0].title).split("\n");
-                            if (lines.length <= 1) {
-                              return (
+                              ))}
+                              {cells.length === 0 ? null : cells.length > 1 ? (
+                                <div
+                                  className={`grid gap-2 ${
+                                    cells.length === 2
+                                      ? "grid-cols-1 @2xl:grid-cols-2"
+                                      : cells.length === 3
+                                        ? "grid-cols-1 @2xl:grid-cols-3"
+                                        : "grid-cols-1 @md:grid-cols-2 @5xl:grid-cols-4"
+                                  }`}
+                                >
+                                  {cells.map((session) => (
+                                    <div
+                                      key={session.id}
+                                      className="flex min-h-full min-w-0 items-center justify-center rounded-lg p-3 text-center font-black leading-5"
+                                      style={{
+                                        backgroundColor: "var(--hscc-overview-cell)",
+                                        color: "var(--hscc-ink)",
+                                      }}
+                                    >
+                                      <p className="whitespace-pre-line break-words">
+                                        {formatOverviewTitle(session.title)}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : italicSublines ? (
+                                (() => {
+                                  const lines = formatOverviewTitle(cells[0].title).split("\n");
+                                  if (lines.length <= 1) {
+                                    return (
+                                      <p className="whitespace-pre-line break-words font-semibold leading-6">
+                                        {lines[0] ?? ""}
+                                      </p>
+                                    );
+                                  }
+                                  return (
+                                    <div className="min-w-0">
+                                      <p className="break-words font-semibold leading-6">{lines[0]}</p>
+                                      {lines.slice(1).map((subline, subIdx) => (
+                                        <p
+                                          key={subIdx}
+                                          className="mt-0.5 break-words text-[13px] font-normal italic leading-5"
+                                          style={{ color: "var(--hscc-ink)" }}
+                                        >
+                                          {subline}
+                                        </p>
+                                      ))}
+                                    </div>
+                                  );
+                                })()
+                              ) : (
                                 <p className="whitespace-pre-line break-words font-semibold leading-6">
-                                  {lines[0] ?? ""}
+                                  {formatOverviewTitle(cells[0].title)}
                                 </p>
-                              );
-                            }
-                            return (
-                              <div className="min-w-0">
-                                <p className="break-words font-semibold leading-6">{lines[0]}</p>
-                                {lines.slice(1).map((subline, subIdx) => (
-                                  <p
-                                    key={subIdx}
-                                    className="mt-0.5 break-words text-[13px] font-normal italic leading-5"
-                                    style={{ color: "var(--hscc-ink)" }}
-                                  >
-                                    {subline}
-                                  </p>
-                                ))}
-                              </div>
-                            );
-                          })()
-                        ) : (
-                          <p className="whitespace-pre-line break-words font-semibold leading-6">
-                            {formatOverviewTitle(slot.sessions[0].title)}
-                          </p>
-                        )}
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
                   ))}
