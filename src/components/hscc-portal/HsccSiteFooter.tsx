@@ -30,16 +30,20 @@ export function HsccSiteFooter({
         borderColor: "var(--hscc-card-border)",
       }}
     >
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-7 text-sm font-semibold @2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:px-6 @5xl:px-8">
-        <div>
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-7 text-sm font-semibold @2xl:flex-row @2xl:items-start @2xl:justify-between @2xl:gap-8 @2xl:px-6 @5xl:px-8">
+        <div className="min-w-0">
           <p className="font-bold text-white">{config.footer.orgTitle || eventName}</p>
           {config.footer.contactLine ? (
-            <p className="mt-1 text-xs text-white/85">{config.footer.contactLine}</p>
+            <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-white/85">
+              {config.footer.contactLine}
+            </p>
           ) : null}
         </div>
-        <div className="@2xl:text-right">
+        <div className="min-w-0 @2xl:shrink-0 @2xl:text-right">
           {config.footer.metaLine ? (
-            <p style={{ color: "var(--hscc-selection)" }}>{config.footer.metaLine}</p>
+            <p className="whitespace-pre-line text-xs font-bold leading-relaxed @2xl:text-[13px]" style={{ color: "var(--hscc-selection)" }}>
+              {config.footer.metaLine}
+            </p>
           ) : null}
           {config.footer.copyright ? (
             <p className="mt-1 text-xs text-white/75">{config.footer.copyright}</p>

@@ -187,15 +187,18 @@ export function SiteLegalFooter({
                 {facebookHref ? (
                   <>
                     <span aria-hidden="true">·</span>
-                    <a
-                      href={facebookHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={handleLinkClick}
-                      className="font-semibold text-white underline-offset-2 hover:underline"
-                    >
-                      {facebookLabel}
-                    </a>
+                    <span>
+                      Facebook:{" "}
+                      <a
+                        href={facebookHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={handleLinkClick}
+                        className="font-semibold text-white underline-offset-2 hover:underline"
+                      >
+                        {facebookLabel}
+                      </a>
+                    </span>
                   </>
                 ) : null}
               </p>
@@ -328,15 +331,18 @@ export function SiteLegalFooter({
               {facebookHref ? (
                 <>
                   <span aria-hidden="true" className="text-slate-300">|</span>
-                  <a
-                    href={facebookHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={handleLinkClick}
-                    className="font-medium text-sky-700 hover:underline"
-                  >
-                    {facebookLabel}
-                  </a>
+                  <span>
+                    <span className="font-semibold text-slate-700">Facebook:</span>{" "}
+                    <a
+                      href={facebookHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleLinkClick}
+                      className="font-medium text-sky-700 hover:underline"
+                    >
+                      {facebookLabel}
+                    </a>
+                  </span>
                 </>
               ) : null}
             </p>

@@ -49,6 +49,7 @@ export function HsccNavbar({
 
   const reg = resolveRegistrationLink(config, basePath, hasPrimarySurvey);
   const hasWatchOnline = Boolean(config.watchOnline?.enabled);
+  const showRightBrand = Boolean(rightLogoUrl) || editMode;
   const editOpts = { editMode, activeElement, onSelectElement };
 
   const handleNavClick = (event: React.MouseEvent, elementId: HsccEditableElementId) => {
@@ -246,7 +247,11 @@ export function HsccNavbar({
         </nav>
 
         {/* Right: Partner Logo + Mobile Menu Toggle */}
-        <div className={`flex min-w-0 shrink-0 items-center justify-end gap-2 ${alignActionsRight ? "@2xl:hidden" : "@4xl:flex-1"}`}>
+        <div
+          className={`flex min-w-0 shrink-0 items-center justify-end gap-2 ${
+            alignActionsRight || !showRightBrand ? "@2xl:hidden" : "@4xl:flex-1"
+          }`}
+        >
           {rightLogoUrl ? (
             <div {...buildEditableProps("navbar-logos", editOpts)} className="hidden shrink-0 @2xl:block">
               <img

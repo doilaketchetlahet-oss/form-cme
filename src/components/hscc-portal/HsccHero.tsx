@@ -13,7 +13,6 @@ import {
 import { buildEditableProps, resolveRegistrationLink } from "./edit-utils";
 import { HsccPostTestButton } from "./HsccPostTestButton";
 import { HsccWatchOnlineButton } from "./HsccWatchOnlineButton";
-import { cn } from "@/lib/utils";
 
 export interface HsccHeroProps {
   config: HsccSiteConfig;
@@ -198,17 +197,13 @@ export function HsccHero({
             className="rounded-2xl border bg-white/95 p-4 shadow-sm backdrop-blur-xs @2xl:rounded-3xl @2xl:p-6 @5xl:p-7"
             style={{ borderColor: "var(--hscc-card-border)" }}
           >
-            <div className={cn(
-              "grid grid-cols-1 gap-5",
-              isTmh2027
-                ? "@4xl:grid-cols-[minmax(0,1fr)_auto] @4xl:gap-x-8 @4xl:gap-y-0"
-                : "@4xl:grid-cols-[1fr_auto] @4xl:items-center @4xl:gap-8",
-            )}>
-              <div className={cn("min-w-0 text-left", isTmh2027 && "@4xl:contents")}>
+            {/* Top Band: Conference Title & Description alongside Live Countdown */}
+            <div className="grid grid-cols-1 gap-5 @4xl:grid-cols-[1fr_280px] @4xl:items-center @4xl:gap-6">
+              <div className="min-w-0 text-left">
                 {config.hero.eyebrow || editMode ? (
                   <p
                     {...buildEditableProps("hero-eyebrow", editOpts)}
-                    className={cn("hscc-title text-[11px] uppercase tracking-wide @2xl:text-xs", isTmh2027 && "@4xl:col-span-2 @4xl:row-start-1")}
+                    className="hscc-title text-[11px] uppercase tracking-wide @2xl:text-xs"
                     style={{ color: "var(--hscc-blue)" }}
                   >
                     {config.hero.eyebrow || "Thêm dòng tiêu đề phụ..."}
@@ -217,7 +212,7 @@ export function HsccHero({
 
                 <h1
                   {...buildEditableProps("hero-title", editOpts)}
-                  className={cn("hscc-title mt-1.5 text-balance text-lg uppercase leading-snug @2xl:text-2xl @5xl:text-[1.7rem]", isTmh2027 && "@4xl:col-start-1 @4xl:row-start-2")}
+                  className="hscc-title mt-1.5 text-balance text-lg uppercase leading-snug @2xl:text-2xl @5xl:text-[1.7rem]"
                   style={{ color: "var(--hscc-crimson)" }}
                 >
                   <span className="block">{config.hero.titleLine1 || "Hội nghị Khoa học Thường niên"}</span>
@@ -231,148 +226,17 @@ export function HsccHero({
                 {config.hero.description ? (
                   <p
                     {...buildEditableProps("hero-description", editOpts)}
-                    className={cn("mt-2.5 max-w-3xl whitespace-pre-line text-sm font-medium leading-6 @2xl:text-[15px]", isTmh2027 && "@4xl:col-start-1 @4xl:row-start-3")}
+                    className="mt-2.5 max-w-3xl whitespace-pre-line text-sm font-medium leading-6 @2xl:text-[15px]"
                     style={{ color: "var(--hscc-ink)" }}
                   >
                     {config.hero.description}
                   </p>
                 ) : null}
-
-                {/* Structured Date & Venue Pills */}
-                <div
-                  {...buildEditableProps("hero-meta", editOpts)}
-                  className={cn(
-                    "mt-4 grid gap-2 text-sm font-semibold @2xl:grid-cols-2 @2xl:gap-3",
-                    isTmh2027 && "@4xl:col-span-2 @4xl:row-start-4 @4xl:grid-cols-[auto_minmax(0,1fr)]",
-                  )}
-                  style={{ color: "var(--hscc-primary-dark)" }}
-                >
-                  <div
-                    className="flex items-start gap-2.5 rounded-xl border px-3 py-2.5"
-                    style={{
-                      backgroundColor: "var(--hscc-soft-surface)",
-                      borderColor: "var(--hscc-row-border)",
-                    }}
-                  >
-                    <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#ef8b22]" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <span className="block text-[10px] font-black uppercase tracking-wider opacity-75">
-                        Thời gian
-                      </span>
-                      <strong className="block text-sm font-extrabold tabular-nums">
-                        Ngày {dateLabel}
-                      </strong>
-                    </div>
-                  </div>
-
-                  {venuePrimary || config.hero.venueAddress ? (
-                    <div
-                      className="flex items-start gap-2.5 rounded-xl border px-3 py-2.5"
-                      style={{
-                        backgroundColor: "var(--hscc-soft-surface)",
-                        borderColor: "var(--hscc-row-border)",
-                      }}
-                    >
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#ef8b22]" aria-hidden="true" />
-                      <div className="min-w-0">
-                        <span className="block text-[10px] font-black uppercase tracking-wider opacity-75">
-                          Địa điểm
-                        </span>
-                        <strong className="block text-sm font-extrabold leading-snug">
-                          {venuePrimary || config.hero.venueAddress}
-                        </strong>
-                        {venuePrimary && config.hero.venueAddress ? (
-                          <span className="mt-0.5 block text-xs font-medium opacity-85">
-                            {config.hero.venueAddress}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* Primary & Secondary Quick Actions */}
-                <div className={cn("mt-4 flex flex-wrap items-center gap-2.5", isTmh2027 && "@4xl:col-span-2 @4xl:row-start-5")}>
-                  {regLink.href ? (
-                    regLink.isExternal ? (
-                      <a
-                        href={regLink.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => {
-                          if (editMode) {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onSelectElement?.("registration-section");
-                          }
-                        }}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95"
-                        style={{ backgroundColor: "var(--hscc-cta)" }}
-                      >
-                        {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
-                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      </a>
-                    ) : (
-                      <Link
-                        href={regLink.href}
-                        onClick={(e) => {
-                          if (editMode) {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onSelectElement?.("registration-section");
-                          }
-                        }}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95"
-                        style={{ backgroundColor: "var(--hscc-cta)" }}
-                      >
-                        {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
-                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      </Link>
-                    )
-                  ) : null}
-
-                  <HsccWatchOnlineButton
-                    config={config}
-                    labelOverride={isTmh2027 ? "Trực tuyến" : undefined}
-                    basePath={basePath}
-                    hasPrimarySurvey={hasPrimarySurvey}
-                    variant="hero"
-                    editMode={editMode}
-                  />
-
-                  <HsccPostTestButton
-                    config={config}
-                    variant="hero"
-                    editMode={editMode}
-                  />
-
-                  <a
-                    href={programHref}
-                    onClick={(e) => {
-                      if (editMode) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onSelectElement?.("program-header");
-                      }
-                    }}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border bg-white px-5 py-2.5 text-sm font-extrabold uppercase transition hover:opacity-85"
-                    style={{
-                      borderColor: "var(--hscc-primary)",
-                      color: "var(--hscc-primary)",
-                    }}
-                  >
-                    <ListOrdered className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    Chương trình tổng quát
-                  </a>
-                </div>
               </div>
 
               {/* Live Countdown Side Box */}
               {config.hero.showCountdown ? (
-                <div className={cn(
-                  "w-full @4xl:w-[300px] @4xl:shrink-0",
-                  isTmh2027 && "@4xl:col-start-2 @4xl:row-start-2 @4xl:row-end-4 @4xl:mt-1.5 @4xl:self-start",
-                )}>
+                <div className="w-full @4xl:w-[280px] @4xl:shrink-0">
                   <HeroCountdown
                     targetIso={config.hero.countdownTargetIso || `${config.hero.startDate}T08:00:00+07:00`}
                     compact
@@ -382,6 +246,131 @@ export function HsccHero({
                   />
                 </div>
               ) : null}
+            </div>
+
+            {/* Full-width Structured Date & Venue Pills (prevents awkward wrapping) */}
+            <div
+              {...buildEditableProps("hero-meta", editOpts)}
+              className="mt-5 grid grid-cols-1 gap-2.5 text-left text-sm font-semibold @2xl:grid-cols-[minmax(0,auto)_minmax(0,1fr)] @2xl:gap-3"
+              style={{ color: "var(--hscc-primary-dark)" }}
+            >
+              <div
+                className="flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5"
+                style={{
+                  backgroundColor: "var(--hscc-soft-surface)",
+                  borderColor: "var(--hscc-row-border)",
+                }}
+              >
+                <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#ef8b22]" aria-hidden="true" />
+                <div className="min-w-0">
+                  <span className="block text-[10px] font-black uppercase tracking-wider opacity-75">
+                    Thời gian
+                  </span>
+                  <strong className="block text-sm font-extrabold tabular-nums @2xl:whitespace-nowrap">
+                    Ngày {dateLabel}
+                  </strong>
+                </div>
+              </div>
+
+              {venuePrimary || config.hero.venueAddress ? (
+                <div
+                  className="flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5"
+                  style={{
+                    backgroundColor: "var(--hscc-soft-surface)",
+                    borderColor: "var(--hscc-row-border)",
+                  }}
+                >
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#ef8b22]" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <span className="block text-[10px] font-black uppercase tracking-wider opacity-75">
+                      Địa điểm
+                    </span>
+                    <strong className="block text-sm font-extrabold leading-snug text-pretty">
+                      {venuePrimary || config.hero.venueAddress}
+                    </strong>
+                    {venuePrimary && config.hero.venueAddress ? (
+                      <span className="mt-0.5 block text-xs font-medium leading-snug opacity-85 text-pretty">
+                        {config.hero.venueAddress}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Full-width Primary & Secondary Quick Actions */}
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              {regLink.href ? (
+                regLink.isExternal ? (
+                  <a
+                    href={regLink.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      if (editMode) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onSelectElement?.("registration-section");
+                      }
+                    }}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95"
+                    style={{ backgroundColor: "var(--hscc-cta)" }}
+                  >
+                    {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </a>
+                ) : (
+                  <Link
+                    href={regLink.href}
+                    onClick={(e) => {
+                      if (editMode) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onSelectElement?.("registration-section");
+                      }
+                    }}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95"
+                    style={{ backgroundColor: "var(--hscc-cta)" }}
+                  >
+                    {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </Link>
+                )
+              ) : null}
+
+              <HsccWatchOnlineButton
+                config={config}
+                labelOverride={isTmh2027 ? "Trực tuyến" : undefined}
+                basePath={basePath}
+                hasPrimarySurvey={hasPrimarySurvey}
+                variant="hero"
+                editMode={editMode}
+              />
+
+              <HsccPostTestButton
+                config={config}
+                variant="hero"
+                editMode={editMode}
+              />
+
+              <a
+                href={programHref}
+                onClick={(e) => {
+                  if (editMode) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onSelectElement?.("program-header");
+                  }
+                }}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border bg-white px-5 py-2.5 text-sm font-extrabold uppercase transition hover:opacity-85"
+                style={{
+                  borderColor: "var(--hscc-primary)",
+                  color: "var(--hscc-primary)",
+                }}
+              >
+                <ListOrdered className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Chương trình tổng quát
+              </a>
             </div>
           </div>
         </div>

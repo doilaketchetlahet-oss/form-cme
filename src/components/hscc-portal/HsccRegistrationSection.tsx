@@ -15,8 +15,6 @@ import {
 } from "@/lib/payment-pricing";
 import { PublicSurveyView } from "@/components/survey/PublicSurveyView";
 import { buildEditableProps, joinPortalPath, resolveRegistrationLink } from "./edit-utils";
-import { HsccPostTestButton } from "./HsccPostTestButton";
-import { HsccWatchOnlineButton } from "./HsccWatchOnlineButton";
 
 export interface HsccRegistrationSectionProps {
   config: HsccSiteConfig;
@@ -100,6 +98,11 @@ export function HsccRegistrationSection({
     );
   const showEarlyBirdPill = earlyBirdActive && hasAnyEarlyBirdDiff;
 
+  const showEmailPill = Boolean(
+    config.registration.email
+      && !config.registration.sectionSubtitle?.toLowerCase().includes(config.registration.email.toLowerCase()),
+  );
+
   return (
     <section
       id="dang-ky"
@@ -113,7 +116,7 @@ export function HsccRegistrationSection({
           className="rounded-2xl border bg-white p-5 shadow-sm @2xl:rounded-3xl @2xl:p-8 @4xl:p-10"
           style={{ borderColor: "var(--hscc-card-border)" }}
         >
-          <div className={isInlineEmbedded ? "max-w-3xl" : "grid grid-cols-1 gap-6 @4xl:grid-cols-[1fr_auto] @4xl:items-center @4xl:gap-8"}>
+          <div className="flex flex-col gap-6">
             <div className="min-w-0">
               <p
                 className="text-xs font-black uppercase tracking-wider"
@@ -129,7 +132,7 @@ export function HsccRegistrationSection({
               </h2>
               {config.registration.sectionSubtitle ? (
                 <p
-                  className="mt-3 max-w-2xl whitespace-pre-line text-sm font-medium leading-6 @2xl:text-base @2xl:leading-7"
+                  className="mt-3 max-w-3xl whitespace-pre-line text-sm font-medium leading-6 @2xl:text-base @2xl:leading-7"
                   style={{ color: "var(--hscc-ink)" }}
                 >
                   {config.registration.sectionSubtitle}
@@ -203,16 +206,16 @@ export function HsccRegistrationSection({
 
                   {tierHighlights.length > 0 ? (
                     <div
-                      className={`${showEarlyBirdPill || isBankTransfer ? "mt-2.5 " : ""}grid grid-cols-1 gap-2 @2xl:grid-cols-2 @4xl:grid-cols-3`}
+                      className={`${showEarlyBirdPill || isBankTransfer ? "mt-3 " : ""}grid grid-cols-1 gap-2.5 @2xl:grid-cols-2 @4xl:grid-cols-4`}
                     >
                       {tierHighlights.slice(0, 4).map((tier) => (
                         <div
                           key={tier.optionKey}
-                          className="min-w-0 rounded-xl border bg-white px-3 py-2"
+                          className="min-w-0 rounded-xl border bg-white px-3.5 py-2.5"
                           style={{ borderColor: "var(--hscc-card-border)" }}
                         >
                           <div
-                            className="truncate text-xs font-bold"
+                            className="line-clamp-2 text-xs font-bold leading-snug"
                             style={{ color: "var(--hscc-ink)" }}
                             title={tier.name}
                           >
@@ -243,7 +246,7 @@ export function HsccRegistrationSection({
                 </div>
               ) : null}
 
-              {config.registration.hotline || contactEmail ? (
+              {config.registration.hotline || (showEmailPill && contactEmail) ? (
                 <div className="mt-5 flex flex-wrap gap-3 text-xs font-bold">
                   {config.registration.hotline ? (
                     <a
@@ -266,7 +269,7 @@ export function HsccRegistrationSection({
                       Hotline: {config.registration.hotline}
                     </a>
                   ) : null}
-                  {contactEmail ? (
+                  {showEmailPill && contactEmail ? (
                     <a
                       href={`mailto:${contactEmail}`}
                       onClick={(e) => {
@@ -292,76 +295,58 @@ export function HsccRegistrationSection({
             </div>
 
             {!isInlineEmbedded ? (
-              <div className={`flex flex-col gap-2.5 ${isTmh2027 ? "items-center" : "@2xl:items-start @4xl:items-end"}`}>
-                <div className="flex w-full flex-col gap-2.5 @2xl:w-auto @2xl:flex-row @2xl:flex-wrap @2xl:items-center @4xl:justify-end">
-                  {ctaHref ? (
-                    regLink.isExternal ? (
-                      <a
-                        href={ctaHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => {
-                          if (editMode) {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onSelectElement?.("registration-section");
-                          }
-                        }}
-                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:w-auto @2xl:px-7"
-                        style={{ backgroundColor: "var(--hscc-cta)" }}
-                      >
-                        {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
-                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      </a>
-                    ) : (
-                      <Link
-                        href={ctaHref}
-                        onClick={(e) => {
-                          if (editMode) {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            onSelectElement?.("registration-section");
-                          }
-                        }}
-                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:w-auto @2xl:px-7"
-                        style={{ backgroundColor: "var(--hscc-cta)" }}
-                      >
-                        {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
-                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      </Link>
-                    )
-                  ) : (
-                    <span
-                      className="inline-flex h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full px-5 text-center text-sm font-black uppercase text-white opacity-60 @2xl:w-auto @2xl:px-7"
+              <div className={`flex flex-col gap-2 pt-1 ${isTmh2027 ? "items-center" : "items-start"}`}>
+                {ctaHref ? (
+                  regLink.isExternal ? (
+                    <a
+                      href={ctaHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        if (editMode) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          onSelectElement?.("registration-section");
+                        }
+                      }}
+                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-center text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:w-auto @2xl:px-8"
                       style={{ backgroundColor: "var(--hscc-cta)" }}
                     >
                       {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
-                    </span>
-                  )}
-                  {!isTmh2027 ? (
-                    <>
-                      <HsccWatchOnlineButton
-                        config={config}
-                        basePath={basePath}
-                        hasPrimarySurvey={Boolean(primarySurvey)}
-                        variant="section"
-                        editMode={editMode}
-                      />
-                      <HsccPostTestButton
-                        config={config}
-                        variant="section"
-                        editMode={editMode}
-                      />
-                    </>
-                  ) : null}
-                </div>
+                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <Link
+                      href={ctaHref}
+                      onClick={(e) => {
+                        if (editMode) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          onSelectElement?.("registration-section");
+                        }
+                      }}
+                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-center text-sm font-black uppercase text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef8b22] focus-visible:ring-offset-2 @2xl:w-auto @2xl:px-8"
+                      style={{ backgroundColor: "var(--hscc-cta)" }}
+                    >
+                      {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
+                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    </Link>
+                  )
+                ) : (
+                  <span
+                    className="inline-flex h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full px-6 text-center text-sm font-black uppercase text-white opacity-60 @2xl:w-auto @2xl:px-8"
+                    style={{ backgroundColor: "var(--hscc-cta)" }}
+                  >
+                    {config.registration.ctaLabel || "Đăng ký tham dự ngay"}
+                  </span>
+                )}
                 {paymentConfig && (isBankTransfer || showEarlyBirdPill) ? (
                   <p
-                    className={`text-xs font-semibold ${isTmh2027 ? "text-center" : "@4xl:text-right"}`}
+                    className={`text-xs font-semibold ${isTmh2027 ? "text-center" : ""}`}
                     style={{ color: "var(--hscc-muted)" }}
                   >
                     {showEarlyBirdPill && deadlineLabel
-                      ? `Mức phí ưu đãi ${deadlineLabel}`
+                      ? (/ưu đãi/i.test(deadlineLabel) ? deadlineLabel : `Mức phí ưu đãi · ${deadlineLabel}`)
                       : "Chọn hạng phí & nhận mã VietQR ngay trong biểu mẫu"}
                     {showEarlyBirdPill && isBankTransfer ? " · Chuyển khoản VietQR" : ""}
                   </p>

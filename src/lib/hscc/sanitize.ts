@@ -584,8 +584,8 @@ export function sanitizeHsccConfig(
     },
     footer: {
       orgTitle: cleanStr(footer.orgTitle, defaults.footer.orgTitle, 200),
-      metaLine: cleanStr(footer.metaLine, defaults.footer.metaLine, 260),
-      contactLine: cleanStr(footer.contactLine, defaults.footer.contactLine, 260),
+      metaLine: cleanMultiline(footer.metaLine, defaults.footer.metaLine, 260),
+      contactLine: cleanMultiline(footer.contactLine, defaults.footer.contactLine, 260),
       copyright: cleanStr(footer.copyright, defaults.footer.copyright, 160),
     },
     seo: {
