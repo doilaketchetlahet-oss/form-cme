@@ -1066,6 +1066,22 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
   (served on the portal domain; `hscc/` and image extensions bypass `src/proxy.ts`).
 - Needs `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` on the deployment.
 
+## Booth draw 3D view (Bốc thăm gian hàng)
+
+- The draw tab (`DrawTab` in `src/components/admin/BoothDrawManager.tsx`) has a
+  "Vòng quay | 3D" switch, remembered per computer in localStorage (`booth-draw-view`).
+- 3D lives in `src/components/booth/Booth3DStage.tsx` (three.js + OrbitControls),
+  loaded only through `next/dynamic` with `ssr: false`. The draw tab talks to it
+  through `src/components/booth/booth3d-controller.ts` (`spin` → `land` → `stop`).
+- Built from existing data only: the uploaded map is the floor texture (stretched
+  to 16:9 like the 2D map's `object-fill`), each zone (x, y, width, height in %,
+  rotation in degrees) becomes a framed booth. The hall size in metres is estimated
+  so the median booth is "Gian chuẩn" metres wide (default 3, per session in
+  localStorage `booth3d-size:<sessionId>`). No database columns.
+- The server still picks the booth (`draw` RPC); the 3D highlight starts at once and
+  lands on the returned booth(s), including the auto-assigned final pair.
+- No WebGL: the stage reports it and the tab falls back to the wheel.
+
 ## Event Mini-game Hub (/admin/tools/event-games)
 
 - Reusable 3-game event mini-game hub alongside Flap Race, Wish Wall, and Prize

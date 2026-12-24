@@ -1,6 +1,8 @@
 "use client";
 
 import { PrizeWheel, nextWheelRotation } from "@/components/ui/PrizeWheel";
+import dynamic from "next/dynamic";
+import { createBooth3DController } from "@/components/booth/booth3d-controller";
 
 import {
   createContext,
@@ -10,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
@@ -89,6 +92,40 @@ const STATUS_LABEL: Record<BoothSessionStatus, string> = {
 };
 
 const SUGGESTED_POOLS = ["Kim cương", "Bạch kim", "Vàng", "Bạc", "Đồng"];
+
+// 3D stage for the draw screen: three.js loads only when the 3D view is opened.
+const Booth3DStage = dynamic(() => import("@/components/booth/Booth3DStage"), {
+  ssr: false,
+  loading: () => <div className="grid h-full min-h-[420px] place-items-center rounded-2xl border border-slate-200 bg-slate-100 text-sm text-slate-500"><span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" /> Đang tải sân khấu 3D…</span></div>,
+});
+
+// Wheel or 3D, remembered on this computer (the presentation PC keeps its choice).
+type DrawView = "wheel" | "3d";
+const DRAW_VIEW_KEY = "booth-draw-view";
+const drawViewListeners = new Set<() => void>();
+function subscribeDrawView(listener: () => void) {
+  drawViewListeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    drawViewListeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+function readDrawView(): DrawView {
+  try {
+    return window.localStorage.getItem(DRAW_VIEW_KEY) === "3d" ? "3d" : "wheel";
+  } catch {
+    return "wheel";
+  }
+}
+function writeDrawView(view: DrawView) {
+  try {
+    window.localStorage.setItem(DRAW_VIEW_KEY, view);
+  } catch {
+    // keep the in-memory choice for this visit
+  }
+  drawViewListeners.forEach((listener) => listener());
+}
 
 const fieldClass = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
 const primaryButton = "inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-50";
@@ -1148,6 +1185,10 @@ function DrawTab({ current, canManage, busy, run, refresh, waitForMapSaves }: { 
   const [winners, setWinners] = useState<BoothDrawRpcResult[]>([]);
   const [winnerMap, setWinnerMap] = useState<Pick<BoothDrawState, "booths" | "mapUrl"> | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const view = useSyncExternalStore(subscribeDrawView, readDrawView, (): DrawView => "wheel");
+  const [stage3d] = useState(createBooth3DController);
+  const [no3d, setNo3d] = useState(false);
+  const show3d = view === "3d" && !no3d;
   const activePoolId = poolId || current.pools[0]?.id || "";
   const pool = current.pools.find((item) => item.id === activePoolId);
   const assignedCompanies = useMemo(() => new Set(current.assignments.map((item) => item.company_id)), [current.assignments]);
@@ -1184,15 +1225,25 @@ function DrawTab({ current, canManage, busy, run, refresh, waitForMapSaves }: { 
     setSpinning(true);
     setWinners([]);
     setWinnerMap(null);
+    // In the 3D view the highlight starts running at once and lands when the server answers.
+    const stage = show3d ? stage3d.api() : null;
+    stage?.spin(booths.map((item) => item.id));
+    let landed = false;
     let result: BoothDrawRpcResult;
     try {
       await waitForMapSaves();
       const response = await mutateBoothDraw<{ result: BoothDrawRpcResult; results: BoothDrawRpcResult[] }>({ action: "draw", sessionId: current.session.id, companyId: selectedCompanyId, requestKey: newRequestKey() }, apiOptions);
       result = response.result;
       if (!result) throw new Error("Không nhận được kết quả quay.");
-      const selectedIndex = Math.max(0, booths.findIndex((item) => item.id === result.booth_id));
-      setRotation(value => nextWheelRotation(value, selectedIndex, booths.length));
-      await new Promise((resolve) => window.setTimeout(resolve, 3600));
+      if (stage) {
+        const drawn = response.results?.length ? response.results : [result];
+        await stage.land(drawn.map((item) => ({ boothId: item.booth_id, companyName: item.company_name })));
+        landed = true;
+      } else {
+        const selectedIndex = Math.max(0, booths.findIndex((item) => item.id === result.booth_id));
+        setRotation(value => nextWheelRotation(value, selectedIndex, booths.length));
+        await new Promise((resolve) => window.setTimeout(resolve, 3600));
+      }
       // Always render the result against coordinates read after the draw. This
       // also covers a position save that was still in flight when the user
       // switched from the map tab to the wheel.
@@ -1204,6 +1255,7 @@ function DrawTab({ current, canManage, busy, run, refresh, waitForMapSaves }: { 
       }
       setWinners(response.results?.length ? response.results : [result]);
     } finally {
+      if (stage && !landed) stage.stop();
       setSpinning(false);
     }
   });
@@ -1241,16 +1293,34 @@ function DrawTab({ current, canManage, busy, run, refresh, waitForMapSaves }: { 
 
         <section className="glass rounded-2xl p-5 sm:p-8">
           <div className="mb-4 flex items-center justify-between gap-3">
-            <div><h3 className="font-bold text-slate-900">Vòng quay pool {pool?.name ?? ""}</h3><p className="mt-0.5 text-xs text-slate-500">Mở toàn màn hình khi trình chiếu tại hội trường.</p></div>
+            <div><h3 className="font-bold text-slate-900">{show3d ? "Sân khấu 3D" : "Vòng quay"} pool {pool?.name ?? ""}</h3><p className="mt-0.5 text-xs text-slate-500">{no3d ? "Máy này không chạy được 3D, đang dùng vòng quay." : "Mở toàn màn hình khi trình chiếu tại hội trường."}</p></div>
             <div className="flex flex-wrap justify-end gap-2">
+              <div role="group" aria-label="Kiểu trình chiếu" className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+                {(["wheel", "3d"] as const).map((item) => <button key={item} type="button" aria-pressed={view === item} disabled={spinning || (item === "3d" && no3d)} onClick={() => writeDrawView(item)} className={cn("rounded-lg px-3 py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50", view === item ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100")}>{item === "wheel" ? "Vòng quay" : "3D"}</button>)}
+              </div>
               {current.session.share_token && current.session.share_enabled !== false ? <a href={`/booth-map/${encodeURIComponent(current.session.share_token)}`} target="_blank" rel="noreferrer" className={secondaryButton}><MapIcon size={16} /> Sơ đồ tổng thể</a> : <button disabled className={secondaryButton}><MapIcon size={16} /> Sơ đồ tổng thể</button>}
               <button onClick={() => void toggleFullscreen()} className={secondaryButton}>{fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />} {fullscreen ? "Thu nhỏ" : "Toàn màn hình"}</button>
             </div>
           </div>
-          <div className="mx-auto flex max-w-2xl flex-col items-center">
-            <PrizeWheel items={booths.map((booth, index) => ({ id: booth.id, name: booths.length <= 36 ? booth.booth_code : "", color: index % 2 === 0 ? pool?.color ?? "#0ea5e9" : "#64748b" }))} rotation={rotation} center={pool?.name ?? "Pool"} spinning={spinning} />
-            <div className="mt-7 flex max-h-28 flex-wrap justify-center gap-2 overflow-auto">{booths.map((booth) => <span key={booth.id} className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-600">{booth.booth_code}</span>)}</div>
-          </div>
+          {show3d ? (
+            <Booth3DStage
+              sessionId={current.session.id}
+              controller={stage3d}
+              booths={current.booths}
+              pools={current.pools}
+              assignments={current.assignments}
+              companies={current.companies}
+              mapUrl={current.mapUrl}
+              focusPoolId={activePoolId}
+              onUnsupported={() => setNo3d(true)}
+              className={fullscreen ? "h-[calc(100vh-190px)] min-h-[420px]" : "h-[min(70vh,720px)] min-h-[420px]"}
+            />
+          ) : (
+            <div className="mx-auto flex max-w-2xl flex-col items-center">
+              <PrizeWheel items={booths.map((booth, index) => ({ id: booth.id, name: booths.length <= 36 ? booth.booth_code : "", color: index % 2 === 0 ? pool?.color ?? "#0ea5e9" : "#64748b" }))} rotation={rotation} center={pool?.name ?? "Pool"} spinning={spinning} />
+              <div className="mt-7 flex max-h-28 flex-wrap justify-center gap-2 overflow-auto">{booths.map((booth) => <span key={booth.id} className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-600">{booth.booth_code}</span>)}</div>
+            </div>
+          )}
         </section>
       </div>
 
@@ -1259,7 +1329,9 @@ function DrawTab({ current, canManage, busy, run, refresh, waitForMapSaves }: { 
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{poolStats.map((item) => <div key={item.id} className="rounded-xl border border-slate-100 bg-white p-3"><div className="mb-2 flex items-center justify-between"><span className="text-sm font-bold text-slate-700">{item.name}</span><span className="h-2.5 w-2.5 rounded-full" style={{ background: item.color }} /></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full" style={{ width: `${item.totalCompanies ? item.done / item.totalCompanies * 100 : 0}%`, background: item.color }} /></div><p className="mt-2 text-xs text-slate-500">{item.done}/{item.totalCompanies} đã quay · {item.available} gian trống</p></div>)}</div>
       </section>
 
-      {winners.length > 0 && <WinnerOverlay current={current} mapSnapshot={winnerMap} winners={winners} onClose={() => void closeWinner()} />}
+      {winners.length > 0 && (show3d
+        ? <Winner3DCard current={current} winners={winners} onClose={() => void closeWinner()} />
+        : <WinnerOverlay current={current} mapSnapshot={winnerMap} winners={winners} onClose={() => void closeWinner()} />)}
     </div>
   );
 }
@@ -1294,6 +1366,32 @@ function WinnerOverlay({ current, mapSnapshot, winners, onClose }: { current: Bo
               {current.session.share_token && current.session.share_enabled !== false && <a href={`/booth-map/${encodeURIComponent(current.session.share_token)}`} target="_blank" rel="noreferrer" className={cn(secondaryButton, "min-w-48 py-3")}><ExternalLink size={17} /> Xem sơ đồ tổng thể</a>}
               <button onClick={onClose} className={cn(primaryButton, "min-w-44 py-3")}><Check size={18} /> {isFinalPair ? "OK, hoàn tất pool" : "OK, quay tiếp"}</button>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Result card for the 3D view: the stage behind it already shows the booth, so no map here.
+function Winner3DCard({ current, winners, onClose }: { current: BoothDrawState; winners: BoothDrawRpcResult[]; onClose: () => void }) {
+  const isFinalPair = winners.length === 2;
+  return (
+    <div className="fixed inset-x-0 bottom-4 z-[80] flex justify-center px-3 sm:bottom-8">
+      <div className="w-full max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-black/5 animate-in fade-in zoom-in-95">
+        <div className="p-5 text-center text-white sm:p-6" style={{ background: `linear-gradient(135deg, ${winners[0].pool_color}, #0f172a)` }}>
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] sm:text-sm">Kết quả pool {winners[0].pool_name}</p>
+          {isFinalPair ? (
+            <h2 className="mt-2 text-2xl font-black sm:text-3xl">Hai vị trí cuối đã được xác định</h2>
+          ) : (
+            <><h2 className="mt-2 text-4xl font-black sm:text-5xl">Gian {winners[0].booth_code}</h2><p className="mt-1 text-lg font-semibold">{winners[0].company_name}</p></>
+          )}
+        </div>
+        <div className="p-4 sm:p-5">
+          {isFinalPair && <div className="mb-4 grid gap-3 sm:grid-cols-2">{winners.map((winner, index) => <div key={winner.result_id} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3"><span className={cn("grid h-12 w-12 shrink-0 place-items-center rounded-xl text-base font-black text-white shadow-md", index === 0 ? "bg-red-500" : "bg-violet-600")}>{winner.booth_code}</span><div className="min-w-0"><p className="truncate font-bold text-slate-900">{winner.company_name}</p><p className="mt-0.5 text-xs text-slate-500">{index === 0 ? "Kết quả vừa quay" : "Tự động nhận gian còn lại"}</p></div></div>)}</div>}
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {current.session.share_token && current.session.share_enabled !== false && <a href={`/booth-map/${encodeURIComponent(current.session.share_token)}`} target="_blank" rel="noreferrer" className={cn(secondaryButton, "min-w-44 py-3")}><ExternalLink size={17} /> Xem sơ đồ tổng thể</a>}
+            <button onClick={onClose} className={cn(primaryButton, "min-w-44 py-3")}><Check size={18} /> {isFinalPair ? "OK, hoàn tất pool" : "OK, quay tiếp"}</button>
           </div>
         </div>
       </div>
