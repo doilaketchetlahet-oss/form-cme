@@ -144,12 +144,12 @@ export function PublicBoothMapView({ token }: { token: string }) {
   };
 
   if (loading) {
-    return <main className="grid min-h-dvh place-items-center bg-slate-950 text-white"><div className="text-center"><Loader2 className="mx-auto animate-spin text-sky-400" size={32} /><p className="mt-4 text-sm text-slate-300">Đang mở sơ đồ gian hàng…</p></div></main>;
+    return <main data-lp-root="true" className="grid min-h-dvh place-items-center bg-slate-950 text-white"><div className="text-center"><Loader2 className="mx-auto animate-spin text-sky-400" size={32} /><p className="mt-4 text-sm text-slate-300">Đang mở sơ đồ gian hàng…</p></div></main>;
   }
 
   if (error || !data || !lookup) {
     return (
-      <main className="grid min-h-dvh place-items-center bg-slate-950 px-5 text-white">
+      <main data-lp-root="true" className="grid min-h-dvh place-items-center bg-slate-950 px-5 text-white">
         <div className="max-w-md text-center">
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-white/10"><MapPin className="text-sky-300" size={28} /></div>
           <h1 className="mt-5 text-2xl font-bold">Không mở được sơ đồ</h1>
@@ -166,7 +166,7 @@ export function PublicBoothMapView({ token }: { token: string }) {
   const hasFilter = Boolean(poolId || query.trim());
 
   return (
-    <main className="min-h-dvh bg-[#f4f8fc] text-slate-900 print:bg-white">
+    <main data-lp-root="true" className="min-h-dvh bg-[#f4f8fc] text-slate-900 print:bg-white">
       <section className="relative overflow-hidden bg-slate-950 text-white print:bg-white print:text-slate-900">
         <div className="absolute -left-32 -top-40 h-96 w-96 rounded-full bg-sky-500/25 blur-3xl print:hidden" />
         <div className="absolute -bottom-48 right-0 h-96 w-96 rounded-full bg-cyan-400/15 blur-3xl print:hidden" />
