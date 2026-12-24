@@ -1081,6 +1081,12 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
 - The server still picks the booth (`draw` RPC); the 3D highlight starts at once and
   lands on the returned booth(s), including the auto-assigned final pair.
 - No WebGL: the stage reports it and the tab falls back to the wheel.
+- After the result card is closed the stage clears the spotlight and flies back to
+  the pool being drawn (`reset`). Overview frames the whole hall when there is a map,
+  otherwise just the booths.
+- Admin theme gotcha: `globals.css` remaps `.text-white` to dark text everywhere outside
+  `[data-lp-root]` (legacy light theme). White text on a dark or coloured surface in the
+  admin must use `text-on-brand`, or it renders dark-on-dark.
 
 ## Event Mini-game Hub (/admin/tools/event-games)
 

@@ -1261,6 +1261,7 @@ function DrawTab({ current, canManage, busy, run, refresh, waitForMapSaves }: { 
   });
 
   const closeWinner = async () => {
+    if (show3d) stage3d.api()?.reset();
     setWinners([]);
     setWinnerMap(null);
     setCompanyId("");
@@ -1296,7 +1297,7 @@ function DrawTab({ current, canManage, busy, run, refresh, waitForMapSaves }: { 
             <div><h3 className="font-bold text-slate-900">{show3d ? "Sân khấu 3D" : "Vòng quay"} pool {pool?.name ?? ""}</h3><p className="mt-0.5 text-xs text-slate-500">{no3d ? "Máy này không chạy được 3D, đang dùng vòng quay." : "Mở toàn màn hình khi trình chiếu tại hội trường."}</p></div>
             <div className="flex flex-wrap justify-end gap-2">
               <div role="group" aria-label="Kiểu trình chiếu" className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
-                {(["wheel", "3d"] as const).map((item) => <button key={item} type="button" aria-pressed={view === item} disabled={spinning || (item === "3d" && no3d)} onClick={() => writeDrawView(item)} className={cn("rounded-lg px-3 py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50", view === item ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100")}>{item === "wheel" ? "Vòng quay" : "3D"}</button>)}
+                {(["wheel", "3d"] as const).map((item) => <button key={item} type="button" aria-pressed={view === item} disabled={spinning || (item === "3d" && no3d)} onClick={() => writeDrawView(item)} className={cn("rounded-lg px-3 py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50", view === item ? "bg-slate-900 text-on-brand" : "text-slate-600 hover:bg-slate-100")}>{item === "wheel" ? "Vòng quay" : "3D"}</button>)}
               </div>
               {current.session.share_token && current.session.share_enabled !== false ? <a href={`/booth-map/${encodeURIComponent(current.session.share_token)}`} target="_blank" rel="noreferrer" className={secondaryButton}><MapIcon size={16} /> Sơ đồ tổng thể</a> : <button disabled className={secondaryButton}><MapIcon size={16} /> Sơ đồ tổng thể</button>}
               <button onClick={() => void toggleFullscreen()} className={secondaryButton}>{fullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />} {fullscreen ? "Thu nhỏ" : "Toàn màn hình"}</button>
@@ -1344,7 +1345,7 @@ function WinnerOverlay({ current, mapSnapshot, winners, onClose }: { current: Bo
     <div className="fixed inset-0 z-[80] overflow-auto bg-slate-950/90 p-3 backdrop-blur-md sm:p-5">
       <div className="mx-auto flex min-h-full max-w-7xl items-center justify-center">
         <div className="w-full overflow-hidden rounded-3xl bg-white shadow-2xl">
-          <div className="p-5 text-center text-white sm:p-7" style={{ background: `linear-gradient(135deg, ${winners[0].pool_color}, #0f172a)` }}>
+          <div className="p-5 text-center text-on-brand sm:p-7" style={{ background: `linear-gradient(135deg, ${winners[0].pool_color}, #0f172a)` }}>
             <p className="text-xs font-semibold uppercase tracking-[0.25em] sm:text-sm">Kết quả pool {winners[0].pool_name}</p>
             {isFinalPair ? (
               <><h2 className="mt-2 text-2xl font-black sm:text-4xl">Hai vị trí cuối đã được xác định</h2><p className="mt-2 text-sm text-white/80">Gian cuối được tự động gán vì chỉ còn một lựa chọn duy nhất.</p></>
@@ -1353,13 +1354,13 @@ function WinnerOverlay({ current, mapSnapshot, winners, onClose }: { current: Bo
             )}
           </div>
           <div className="p-4 sm:p-6">
-            {isFinalPair && <div className="mb-4 grid gap-3 sm:grid-cols-2">{winners.map((winner, index) => <div key={winner.result_id} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4"><span className={cn("grid h-14 w-14 shrink-0 place-items-center rounded-xl text-lg font-black text-white shadow-md", index === 0 ? "bg-red-500" : "bg-violet-600")}>{winner.booth_code}</span><div className="min-w-0"><p className="truncate font-bold text-slate-900 sm:text-lg">{winner.company_name}</p><p className="mt-0.5 text-xs text-slate-500">{index === 0 ? "Kết quả vừa quay" : "Tự động nhận gian còn lại"}</p></div></div>)}</div>}
+            {isFinalPair && <div className="mb-4 grid gap-3 sm:grid-cols-2">{winners.map((winner, index) => <div key={winner.result_id} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4"><span className={cn("grid h-14 w-14 shrink-0 place-items-center rounded-xl text-lg font-black text-on-brand shadow-md", index === 0 ? "bg-red-500" : "bg-violet-600")}>{winner.booth_code}</span><div className="min-w-0"><p className="truncate font-bold text-slate-900 sm:text-lg">{winner.company_name}</p><p className="mt-0.5 text-xs text-slate-500">{index === 0 ? "Kết quả vừa quay" : "Tự động nhận gian còn lại"}</p></div></div>)}</div>}
             <div className="relative aspect-video overflow-hidden rounded-2xl border border-slate-200 bg-slate-100" style={!resultMapUrl ? { backgroundImage: "linear-gradient(#cbd5e1 1px, transparent 1px), linear-gradient(90deg, #cbd5e1 1px, transparent 1px)", backgroundSize: "24px 24px" } : undefined}>
               {resultMapUrl && <MapImage src={resultMapUrl} />}
               {winners.map((winner, index) => {
                 const zone = resultBooths.find((item) => item.id === winner.booth_id);
                 if (!zone) return null;
-                return <div key={winner.result_id} className={cn("absolute z-10 grid animate-pulse place-items-center overflow-hidden border-4 border-white text-center text-[9px] font-black text-white sm:text-sm", index === 0 ? "bg-red-500 shadow-[0_0_0_8px_rgba(239,68,68,.35),0_0_40px_rgba(239,68,68,.9)]" : "bg-violet-600 shadow-[0_0_0_8px_rgba(124,58,237,.35),0_0_40px_rgba(124,58,237,.8)]")} style={{ left: `${zone.x}%`, top: `${zone.y}%`, width: `${zone.width}%`, height: `${zone.height}%`, transform: `rotate(${zone.rotation}deg)` }} title={`${winner.company_name} · Gian ${winner.booth_code}`}><span className="truncate px-1">{winner.booth_code}<span className="hidden sm:inline"> · {winner.company_name}</span></span></div>;
+                return <div key={winner.result_id} className={cn("absolute z-10 grid animate-pulse place-items-center overflow-hidden border-4 border-white text-center text-[9px] font-black text-on-brand sm:text-sm", index === 0 ? "bg-red-500 shadow-[0_0_0_8px_rgba(239,68,68,.35),0_0_40px_rgba(239,68,68,.9)]" : "bg-violet-600 shadow-[0_0_0_8px_rgba(124,58,237,.35),0_0_40px_rgba(124,58,237,.8)]")} style={{ left: `${zone.x}%`, top: `${zone.y}%`, width: `${zone.width}%`, height: `${zone.height}%`, transform: `rotate(${zone.rotation}deg)` }} title={`${winner.company_name} · Gian ${winner.booth_code}`}><span className="truncate px-1">{winner.booth_code}<span className="hidden sm:inline"> · {winner.company_name}</span></span></div>;
               })}
             </div>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -1379,7 +1380,7 @@ function Winner3DCard({ current, winners, onClose }: { current: BoothDrawState; 
   return (
     <div className="fixed inset-x-0 bottom-4 z-[80] flex justify-center px-3 sm:bottom-8">
       <div className="w-full max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-black/5 animate-in fade-in zoom-in-95">
-        <div className="p-5 text-center text-white sm:p-6" style={{ background: `linear-gradient(135deg, ${winners[0].pool_color}, #0f172a)` }}>
+        <div className="p-5 text-center text-on-brand sm:p-6" style={{ background: `linear-gradient(135deg, ${winners[0].pool_color}, #0f172a)` }}>
           <p className="text-xs font-semibold uppercase tracking-[0.25em] sm:text-sm">Kết quả pool {winners[0].pool_name}</p>
           {isFinalPair ? (
             <h2 className="mt-2 text-2xl font-black sm:text-3xl">Hai vị trí cuối đã được xác định</h2>
@@ -1388,7 +1389,7 @@ function Winner3DCard({ current, winners, onClose }: { current: BoothDrawState; 
           )}
         </div>
         <div className="p-4 sm:p-5">
-          {isFinalPair && <div className="mb-4 grid gap-3 sm:grid-cols-2">{winners.map((winner, index) => <div key={winner.result_id} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3"><span className={cn("grid h-12 w-12 shrink-0 place-items-center rounded-xl text-base font-black text-white shadow-md", index === 0 ? "bg-red-500" : "bg-violet-600")}>{winner.booth_code}</span><div className="min-w-0"><p className="truncate font-bold text-slate-900">{winner.company_name}</p><p className="mt-0.5 text-xs text-slate-500">{index === 0 ? "Kết quả vừa quay" : "Tự động nhận gian còn lại"}</p></div></div>)}</div>}
+          {isFinalPair && <div className="mb-4 grid gap-3 sm:grid-cols-2">{winners.map((winner, index) => <div key={winner.result_id} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3"><span className={cn("grid h-12 w-12 shrink-0 place-items-center rounded-xl text-base font-black text-on-brand shadow-md", index === 0 ? "bg-red-500" : "bg-violet-600")}>{winner.booth_code}</span><div className="min-w-0"><p className="truncate font-bold text-slate-900">{winner.company_name}</p><p className="mt-0.5 text-xs text-slate-500">{index === 0 ? "Kết quả vừa quay" : "Tự động nhận gian còn lại"}</p></div></div>)}</div>}
           <div className="flex flex-wrap items-center justify-center gap-3">
             {current.session.share_token && current.session.share_enabled !== false && <a href={`/booth-map/${encodeURIComponent(current.session.share_token)}`} target="_blank" rel="noreferrer" className={cn(secondaryButton, "min-w-44 py-3")}><ExternalLink size={17} /> Xem sơ đồ tổng thể</a>}
             <button onClick={onClose} className={cn(primaryButton, "min-w-44 py-3")}><Check size={18} /> {isFinalPair ? "OK, hoàn tất pool" : "OK, quay tiếp"}</button>

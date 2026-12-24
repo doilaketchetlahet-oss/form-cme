@@ -12,6 +12,8 @@ export type Booth3DApi = {
   land: (winners: Booth3DWinner[]) => Promise<void>;
   /** Abort a spin without a result (e.g. the draw request failed). */
   stop: () => void;
+  /** After the result card is closed: clear the spotlight and fly back to the pool being drawn. */
+  reset: () => void;
 };
 
 export type Booth3DController = {

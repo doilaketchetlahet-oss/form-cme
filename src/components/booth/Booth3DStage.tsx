@@ -105,6 +105,10 @@ export default function Booth3DStage({ sessionId, controller, onUnsupported, cla
     spin: (ids) => stageRef.current?.spin(ids),
     land: (winners) => stageRef.current?.land(winners) ?? Promise.resolve(),
     stop: () => stageRef.current?.stop(),
+    reset: () => {
+      stageRef.current?.stop();
+      stageRef.current?.showPool();
+    },
   }), [controller]);
 
   const commitSize = (text: string) => {
@@ -137,7 +141,7 @@ export default function Booth3DStage({ sessionId, controller, onUnsupported, cla
         <button
           type="button"
           aria-pressed={autoRotate}
-          className={cn(chip, autoRotate && "border-slate-800 bg-slate-800 text-white hover:bg-slate-700")}
+          className={cn(chip, autoRotate && "border-slate-800 bg-slate-800 text-on-brand hover:bg-slate-700")}
           onClick={() => {
             const next = !autoRotate;
             setAutoRotate(next);
@@ -163,7 +167,7 @@ export default function Booth3DStage({ sessionId, controller, onUnsupported, cla
       </label>
       {picked ? (
         <div className="absolute bottom-3 right-3 flex max-w-[70%] items-center gap-2 rounded-xl bg-white/95 px-3 py-2 text-sm shadow-md">
-          <span className="rounded-lg px-2 py-0.5 text-xs font-black text-white" style={{ background: picked.color }}>{picked.code}</span>
+          <span className="rounded-lg px-2 py-0.5 text-xs font-black text-on-brand" style={{ background: picked.color }}>{picked.code}</span>
           <span className="truncate font-semibold text-slate-800">{picked.company ?? "Còn trống"}</span>
         </div>
       ) : null}
@@ -619,7 +623,7 @@ class BoothScene {
     if (this.lit.includes(i)) return base.lerp(new THREE.Color(0xffffff), 0.12);
     if (this.owner.has(b.id)) return base;
     const focus = !this.data?.focusPoolId || b.poolId === this.data.focusPoolId;
-    return focus ? base.lerp(new THREE.Color(0xffffff), 0.55) : base.lerp(new THREE.Color(0x9aa5b1), 0.72);
+    return focus ? base.lerp(new THREE.Color(0xffffff), 0.55) : base.lerp(new THREE.Color(0xa3acb8), 0.88);
   }
 
   private drawFascia(i: number, b: Placed, company: string | null, base: THREE.Color) {
@@ -728,7 +732,7 @@ class BoothScene {
     if (this.disposed) return;
     this.onPick(null);
     this.light([]);
-    const [pos, target] = this.frameBox(-this.W / 2, this.W / 2, -this.D / 2, this.D / 2);
+    const [pos, target] = this.overviewBox();
     if (instant) {
       this.camera.position.copy(pos);
       this.controls.target.copy(target);
@@ -772,6 +776,31 @@ class BoothScene {
     }
     const [pos, target] = this.frameBox(minX - 2, maxX + 2, minZ - 2, maxZ + 2);
     return this.flyTo(pos, target, secs);
+  }
+
+  /**
+   * With a floor plan image the overview shows the whole hall (entrances, stage, aisles).
+   * Without one it frames the booths plus a margin, so an auto-placed strip of booths
+   * is not lost in an empty floor.
+   */
+  private overviewBox(): [THREE.Vector3, THREE.Vector3] {
+    if (!this.placed.length || this.data?.mapUrl) return this.frameBox(-this.W / 2, this.W / 2, -this.D / 2, this.D / 2);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const b of this.placed) {
+      const r = Math.max(b.w, b.d) / 2;
+      minX = Math.min(minX, b.cx - r);
+      maxX = Math.max(maxX, b.cx + r);
+      minZ = Math.min(minZ, b.cz - r);
+      maxZ = Math.max(maxZ, b.cz + r);
+    }
+    const pad = Math.max(3, Math.max(maxX - minX, maxZ - minZ) * 0.08);
+    return this.frameBox(
+      Math.max(-this.W / 2, minX - pad), Math.min(this.W / 2, maxX + pad),
+      Math.max(-this.D / 2, minZ - pad), Math.min(this.D / 2, maxZ + pad),
+    );
   }
 
   private frameBox(minX: number, maxX: number, minZ: number, maxZ: number): [THREE.Vector3, THREE.Vector3] {
