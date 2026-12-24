@@ -1046,9 +1046,15 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
   unpaid registration may switch gateway; only the invoice answer is updated on
   the stored row (`patchTmh2027InvoiceAnswer`).
 - The question is found by its fixed id `e2027a15-…-000000000015` (fallback: a
-  Có/Không choice whose text contains "xuất hóa đơn"). Three detail fields (tên
-  đơn vị, MST, địa chỉ; ids `e2027a16`–`e2027a18`) use `show_if` = invoice answer 1
-  and are only required when visible. No separate invoice e-mail field on purpose:
+  Có/Không choice whose text contains "xuất hóa đơn"). Three detail fields, in form
+  order MST (`e2027a17`), tên đơn vị (`e2027a16`), địa chỉ (`e2027a18`), use `show_if` =
+  invoice answer 1 and are only required when visible.
+- MST lookup: a valid MST (10 digits, or 10-3 for branches) is looked up in the guest's
+  browser via `https://api.vietqr.io/v2/business/{mst}` (free, no key, CORS `*`,
+  ~5 requests/min per IP, so it must stay client-side) and fills tên/địa chỉ unless the
+  guest typed their own (`lookupVnTaxCode` in `src/lib/tmh2027-invoice.ts`).
+- Never put the word "email" in the label of a non-email text field: `isEmailQuestion`
+  matches labels, and the field would then demand an e-mail address. No separate invoice e-mail field on purpose:
   `PublicSurveyView` takes the guest e-mail from the first e-mail-looking answer.
   Add all four with `node scripts/add-tmh2027-invoice-question.cjs` (dry-run) / `--apply`.
 - Portal overview (TMH only, `HsccOverviewTables` props from `HsccPublicProgram`): titled

@@ -51,7 +51,14 @@ import {
   type TierPricingInfo,
 } from "@/lib/payment-pricing";
 import { findAttendeeName } from "@/lib/email-template";
-import { resolveTmh2027PaymentMethod } from "@/lib/tmh2027-invoice";
+import {
+  findTmh2027InvoiceDetailQuestions,
+  isTmh2027Survey,
+  lookupVnTaxCode,
+  normalizeVnTaxCode,
+  resolveTmh2027PaymentMethod,
+  type VnTaxLookupResult,
+} from "@/lib/tmh2027-invoice";
 import {
   CHOICE_OTHER_SUFFIX,
   choiceOtherKey,
@@ -703,6 +710,57 @@ export function PublicSurveyView({
     });
     setError(null);
   };
+
+  // TMH 2027 only: typing a valid MST looks the company up (VietQR, from the guest's browser)
+  // and fills the company name / address fields unless the guest already typed their own.
+  const tmhInvoiceIds = useMemo(
+    () => (isTmh2027Survey(survey?.id) ? findTmh2027InvoiceDetailQuestions(questions) : null),
+    [survey?.id, questions],
+  );
+  const tmhTaxCodeAnswer = tmhInvoiceIds?.taxCodeId ? answers[tmhInvoiceIds.taxCodeId] : undefined;
+  const tmhTaxCode = normalizeVnTaxCode(typeof tmhTaxCodeAnswer === "string" ? tmhTaxCodeAnswer : "");
+  const [tmhTaxLookup, setTmhTaxLookup] = useState<
+    { code: string; result: VnTaxLookupResult | { kind: "loading" } } | null
+  >(null);
+  const tmhTaxCacheRef = useRef<Map<string, VnTaxLookupResult>>(new Map());
+  const tmhTaxAutoFillRef = useRef<{ company: string; address: string }>({ company: "", address: "" });
+
+  useEffect(() => {
+    if (!tmhInvoiceIds?.taxCodeId || !tmhTaxCode) return;
+    const ids = tmhInvoiceIds;
+    const code = tmhTaxCode;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const cached = tmhTaxCacheRef.current.get(code);
+        if (!cached) setTmhTaxLookup({ code, result: { kind: "loading" } });
+        const result = cached ?? (await lookupVnTaxCode(code, controller.signal));
+        if (controller.signal.aborted) return;
+        if (result.kind !== "rate_limited" && result.kind !== "error") {
+          tmhTaxCacheRef.current.set(code, result);
+        }
+        setTmhTaxLookup({ code, result });
+        if (result.kind !== "found") return;
+        const previousAuto = { ...tmhTaxAutoFillRef.current };
+        tmhTaxAutoFillRef.current = { company: result.name, address: result.address };
+        setAnswers((prev) => {
+          const next = { ...prev };
+          const fill = (qId: string | null, value: string, previous: string) => {
+            if (!qId || !value) return;
+            const current = typeof prev[qId] === "string" ? (prev[qId] as string).trim() : "";
+            if (!current || current === previous) next[qId] = value;
+          };
+          fill(ids.companyId, result.name, previousAuto.company);
+          fill(ids.addressId, result.address, previousAuto.address);
+          return next;
+        });
+      })();
+    }, 600);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [tmhInvoiceIds, tmhTaxCode]);
 
   // Restore saved localStorage draft after hydration so SSR and client initial HTML always match.
   useEffect(() => {
@@ -1529,6 +1587,51 @@ export function PublicSurveyView({
     if (survey?.form_type === "poster_scoring") return "Gửi điểm";
     return embedded ? "Hoàn tất đăng ký" : "Gửi khảo sát";
   })();
+
+  const renderTmhTaxLookupStatus = () => {
+    if (!tmhTaxCode || !tmhTaxLookup || tmhTaxLookup.code !== tmhTaxCode) return null;
+    const { result } = tmhTaxLookup;
+    const base = "mt-1.5 flex items-start gap-1.5 text-xs font-medium";
+    if (result.kind === "loading") {
+      return (
+        <p className={`${base} ${isDark ? "text-slate-300" : "text-slate-500"}`} aria-live="polite">
+          <Loader2 size={13} className="mt-px shrink-0 animate-spin" />
+          <span>Đang tra cứu mã số thuế...</span>
+        </p>
+      );
+    }
+    if (result.kind === "found") {
+      const inactive = result.status && !/dang hoat dong|đang hoạt động/i.test(result.status);
+      return (
+        <p className={`${base} ${inactive ? "text-amber-600" : "text-emerald-600"}`} aria-live="polite">
+          {inactive ? (
+            <AlertTriangle size={13} className="mt-px shrink-0" />
+          ) : (
+            <CheckCircle2 size={13} className="mt-px shrink-0" />
+          )}
+          <span>
+            {result.name}
+            {inactive ? ` · Trạng thái: ${result.status}` : ""}. Đã tự điền tên và địa chỉ đơn vị bên dưới,
+            Quý đại biểu vui lòng kiểm tra lại. Hóa đơn điện tử sẽ gửi về email đã đăng ký.
+          </span>
+        </p>
+      );
+    }
+    const message =
+      result.kind === "not_found"
+        ? "Không tìm thấy mã số thuế này. Vui lòng kiểm tra lại hoặc tự nhập tên và địa chỉ đơn vị."
+        : result.kind === "invalid"
+          ? "Mã số thuế không hợp lệ. Vui lòng kiểm tra lại."
+          : result.kind === "rate_limited"
+            ? "Hệ thống tra cứu đang bận. Vui lòng tự nhập tên và địa chỉ đơn vị, hoặc thử lại sau ít phút."
+            : "Chưa tra cứu được mã số thuế lúc này. Vui lòng tự nhập tên và địa chỉ đơn vị.";
+    return (
+      <p className={`${base} text-amber-600`} aria-live="polite">
+        <AlertCircle size={13} className="mt-px shrink-0" />
+        <span>{message}</span>
+      </p>
+    );
+  };
 
   const renderDuplicateFeedback = (q: SurveyQuestion) => {
     if (preview || !duplicateCheckMap.has(q.id)) return null;
@@ -2650,7 +2753,13 @@ export function PublicSurveyView({
                           scheduleDuplicateCheck(q.id, nextVal, { immediate: true });
                         }
                       }}
-                      placeholder={isEmailField ? "ten@gmail.com" : "Nhập câu trả lời..."}
+                      placeholder={
+                        isEmailField
+                          ? "ten@gmail.com"
+                          : q.id === tmhInvoiceIds?.taxCodeId
+                            ? "VD: 0312345678 (tự điền tên và địa chỉ đơn vị)"
+                            : "Nhập câu trả lời..."
+                      }
                       style={
                         isBlockingDuplicate || showInlineEmailError || isInvalid
                           ? { ...inputSurfaceStyle, borderColor: "#ef4444" }
@@ -2671,6 +2780,7 @@ export function PublicSurveyView({
                       </p>
                     ) : null}
                     {!emailFormatError ? renderDuplicateFeedback(q) : null}
+                    {q.id === tmhInvoiceIds?.taxCodeId ? renderTmhTaxLookupStatus() : null}
                   </div>
                 )
               )}

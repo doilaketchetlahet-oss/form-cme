@@ -3,7 +3,8 @@
  * Adds the invoice questions to the TMH 2027 registration form, right below
  * "HÌNH THỨC THAM DỰ & LỆ PHÍ THAM DỰ HỘI NGHỊ":
  *   1. XUẤT HÓA ĐƠN (Không / Có — required). "Có" sends the guest to PayOS (src/lib/tmh2027-invoice.ts).
- *   2-4. Tên đơn vị, Mã số thuế, Địa chỉ đơn vị — shown and required only when "Có" is chosen.
+ *   2-4. Mã số thuế (auto-fills the next two from VietQR), Tên đơn vị, Địa chỉ đơn vị — shown and
+ *        required only when "Có" is chosen.
  * (No separate invoice e-mail field: the form picks the guest's e-mail from the first e-mail-looking
  *  answer, so a second e-mail field could receive the check-in QR. Invoices go to the registration e-mail.)
  *
@@ -27,17 +28,9 @@ const NEW_QUESTIONS = [
     id: INVOICE_QUESTION_ID,
     type: "choice",
     text: "XUẤT HÓA ĐƠN",
-    options: ["Không xuất hóa đơn", "Có xuất hóa đơn (thanh toán qua mã QR PayOS)"],
+    options: ["Không xuất hóa đơn", "Có xuất hóa đơn"],
     required: true,
     show_if: null,
-  },
-  {
-    id: "e2027a16-4c7e-4b16-9f16-000000000016",
-    type: "text",
-    text: "TÊN ĐƠN VỊ XUẤT HÓA ĐƠN (Công ty / Bệnh viện, ghi đúng theo đăng ký thuế)",
-    options: null,
-    required: true,
-    show_if: SHOW_IF_INVOICE,
   },
   {
     id: "e2027a17-4c7e-4b17-9f17-000000000017",
@@ -48,9 +41,17 @@ const NEW_QUESTIONS = [
     show_if: SHOW_IF_INVOICE,
   },
   {
+    id: "e2027a16-4c7e-4b16-9f16-000000000016",
+    type: "text",
+    text: "TÊN ĐƠN VỊ XUẤT HÓA ĐƠN (Công ty / Bệnh viện, ghi đúng theo đăng ký thuế)",
+    options: null,
+    required: true,
+    show_if: SHOW_IF_INVOICE,
+  },
+  {
     id: "e2027a18-4c7e-4b18-9f18-000000000018",
     type: "text",
-    text: "ĐỊA CHỈ ĐƠN VỊ XUẤT HÓA ĐƠN (Hóa đơn điện tử gửi về email đăng ký ở trên)",
+    text: "ĐỊA CHỈ ĐƠN VỊ XUẤT HÓA ĐƠN (ghi đúng theo đăng ký thuế)",
     options: null,
     required: true,
     show_if: SHOW_IF_INVOICE,
