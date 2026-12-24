@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { loadBoothLayout } from "@/lib/server/booth-layout";
 import { createBoothServiceClient } from "@/lib/server/booth-public-access";
 
 export const runtime = "nodejs";
@@ -43,6 +44,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
     return response({ ok: false, error: "Không thể tải dữ liệu vị trí gian hàng." }, 500);
   }
 
+  const layout = await loadBoothLayout(service, session.id);
+  if (!layout) return response({ ok: false, error: "Không thể tải bố cục sơ đồ." }, 500);
+
   let mapUrl: string | null = null;
   if (session.map_path) {
     const { data } = await service.storage.from("booth-maps").createSignedUrl(session.map_path, 4 * 60 * 60);
@@ -62,6 +66,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
       updated_at: session.updated_at,
     },
     mapUrl,
+    layout,
     pools: pools.data ?? [],
     companies: companies.data ?? [],
     booths: booths.data ?? [],

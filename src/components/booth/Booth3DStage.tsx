@@ -5,9 +5,11 @@
  *
  * Built from the data the 2D map already has: the uploaded floor plan becomes the
  * floor texture and every booth zone (x, y, width, height in % of the 16:9 map,
- * rotation in degrees) becomes a framed booth. The hall's real size is estimated
- * so that the median booth is `boothSize` metres wide (default 3 m, adjustable in
- * the view and remembered per session on this computer).
+ * rotation in degrees) becomes a framed booth. Stage, LED, columns, doors and
+ * tables come from the session's layout (src/lib/booth-layout.ts). The hall uses
+ * the size entered on the map; without one it is estimated so that the median
+ * booth is `boothSize` metres wide (default 3 m, adjustable in the view and
+ * remembered per session on this computer).
  *
  * Loaded only through next/dynamic (ssr: false) so three.js stays out of every
  * other page. The draw screen drives it through a Booth3DController.
@@ -17,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { BoothAssignment, BoothCompany, BoothPool, BoothZone } from "@/lib/booth-draw";
+import { LAYOUT_ITEM_TYPES, resolveHall, type BoothLayout, type BoothLayoutItem } from "@/lib/booth-layout";
 import { cn } from "@/lib/utils";
 import type { Booth3DController, Booth3DWinner } from "./booth3d-controller";
 
@@ -26,6 +29,7 @@ type StageData = {
   assignments: BoothAssignment[];
   companies: BoothCompany[];
   mapUrl: string | null;
+  layout: BoothLayout;
   focusPoolId: string;
   boothSize: number;
 };
@@ -62,7 +66,7 @@ function readBoothSize(sessionId: string): number {
   }
 }
 
-export default function Booth3DStage({ sessionId, controller, onUnsupported, className, booths, pools, assignments, companies, mapUrl, focusPoolId }: Booth3DStageProps) {
+export default function Booth3DStage({ sessionId, controller, onUnsupported, className, booths, pools, assignments, companies, mapUrl, layout, focusPoolId }: Booth3DStageProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<BoothScene | null>(null);
   const unsupportedRef = useRef(onUnsupported);
@@ -98,8 +102,8 @@ export default function Booth3DStage({ sessionId, controller, onUnsupported, cla
   }, [supported]);
 
   useEffect(() => {
-    stageRef.current?.setData({ booths, pools, assignments, companies, mapUrl, focusPoolId, boothSize });
-  }, [booths, pools, assignments, companies, mapUrl, focusPoolId, boothSize, supported]);
+    stageRef.current?.setData({ booths, pools, assignments, companies, mapUrl, layout, focusPoolId, boothSize });
+  }, [booths, pools, assignments, companies, mapUrl, layout, focusPoolId, boothSize, supported]);
 
   useEffect(() => controller.register({
     spin: (ids) => stageRef.current?.spin(ids),
@@ -151,20 +155,24 @@ export default function Booth3DStage({ sessionId, controller, onUnsupported, cla
           Tự xoay
         </button>
       </div>
-      <label className="absolute right-3 top-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-sm" title="Kích thước của gian phổ biến nhất, dùng để quy đổi sơ đồ ra mét">
-        Gian chuẩn
-        <input
-          type="number"
-          inputMode="decimal"
-          min={1}
-          max={30}
-          step={0.5}
-          value={sizeText}
-          onChange={(event) => commitSize(event.target.value)}
-          className="w-16 rounded-lg border border-slate-200 px-2 py-1 text-sm text-slate-800 outline-none focus:border-sky-400"
-        />
-        m
-      </label>
+      {layout.hall ? (
+        <p className="pointer-events-none absolute right-3 top-3 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm">Sảnh {layout.hall.width.toLocaleString("vi-VN")} × {layout.hall.depth.toLocaleString("vi-VN")} m</p>
+      ) : (
+        <label className="absolute right-3 top-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-sm" title="Kích thước của gian phổ biến nhất, dùng để quy đổi sơ đồ ra mét">
+          Gian chuẩn
+          <input
+            type="number"
+            inputMode="decimal"
+            min={1}
+            max={30}
+            step={0.5}
+            value={sizeText}
+            onChange={(event) => commitSize(event.target.value)}
+            className="w-16 rounded-lg border border-slate-200 px-2 py-1 text-sm text-slate-800 outline-none focus:border-sky-400"
+          />
+          m
+        </label>
+      )}
       {picked ? (
         <div className="absolute bottom-3 right-3 flex max-w-[70%] items-center gap-2 rounded-xl bg-white/95 px-3 py-2 text-sm shadow-md">
           <span className="rounded-lg px-2 py-0.5 text-xs font-black text-on-brand" style={{ background: picked.color }}>{picked.code}</span>
@@ -201,7 +209,7 @@ class BoothScene {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 3000);
   private readonly controls: OrbitControls;
-  private readonly sun = new THREE.DirectionalLight(0xffffff, 2.4);
+  private readonly sun = new THREE.DirectionalLight(0xffffff, 1.6);
   private readonly layout = new THREE.Group();
   private readonly resizeObserver: ResizeObserver;
   private readonly reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -217,6 +225,7 @@ class BoothScene {
   private pickables: THREE.Object3D[] = [];
   private atlas: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; cols: number; cell: number } | null = null;
   private floorMat: THREE.MeshStandardMaterial | null = null;
+  private itemSigns: Array<() => void> = [];
   private readonly beams: THREE.Mesh[] = [];
   private readonly beamMats: THREE.MeshBasicMaterial[] = [];
   private readonly confetti: THREE.InstancedMesh;
@@ -250,12 +259,12 @@ class BoothScene {
     this.font = getComputedStyle(host).fontFamily || "system-ui, sans-serif";
 
     this.scene.background = new THREE.Color(BACKGROUND);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8792a5, 2.2));
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8792a5, 1.5));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0005;
     this.scene.add(this.sun, this.sun.target);
-    const fill = new THREE.DirectionalLight(0xfff3e4, 0.7);
+    const fill = new THREE.DirectionalLight(0xfff3e4, 0.35);
     fill.position.set(-30, 25, -20);
     this.scene.add(fill);
     this.scene.add(this.layout);
@@ -311,7 +320,8 @@ class BoothScene {
     this.data = data;
     const signature = [
       pathOf(data.mapUrl),
-      data.boothSize,
+      data.layout.hall ? `${data.layout.hall.width}x${data.layout.hall.depth}` : data.boothSize,
+      ...data.layout.items.map((i) => `${i.id}:${i.type}:${i.label}:${i.x}:${i.y}:${i.width}:${i.height}:${i.rotation}`),
       ...data.booths.filter((b) => b.active).map((b) => `${b.id}:${b.x}:${b.y}:${b.width}:${b.height}:${b.rotation}:${b.pool_id}:${b.booth_code}`),
     ].join("|");
     if (signature !== this.signature) {
@@ -331,13 +341,9 @@ class BoothScene {
     const data = this.data;
     if (!data) return;
     const active = data.booths.filter((b) => b.active);
-    const units = active
-      .map((b) => Math.min(b.width / 100, (b.height / 100) * (9 / 16)))
-      .filter((v) => v > 0)
-      .sort((a, b) => a - b);
-    const median = units.length ? units[Math.floor(units.length / 2)] : 0.06;
-    this.W = clamp(data.boothSize / median, 12, 800);
-    this.D = (this.W * 9) / 16;
+    const hall = resolveHall(data.layout, active, data.boothSize);
+    this.W = hall.width;
+    this.D = hall.depth;
     const up = new THREE.Vector3(0, 1, 0);
     this.placed = active.map((b) => {
       const cx = ((b.x + b.width / 2) / 100) * this.W - this.W / 2;
@@ -360,6 +366,7 @@ class BoothScene {
     this.buildFloor(mapUrl);
     this.buildBooths();
     this.buildLabels();
+    this.buildItems(data.layout.items);
     const span = Math.max(this.W, this.D);
     this.sun.position.set(span * 0.3, span * 0.75, span * 0.45);
     const cam = this.sun.shadow.camera;
@@ -390,6 +397,7 @@ class BoothScene {
     this.pickables = [];
     this.atlas = null;
     this.floorMat = null;
+    this.itemSigns = [];
   }
 
   private buildFloor(mapUrl: string | null) {
@@ -549,6 +557,128 @@ class BoothScene {
     this.layout.add(labels);
   }
 
+  // ---- hall objects ---------------------------------------------------------
+
+  /** A flat sign with text; redrawn once the page font has loaded. */
+  private sign(text: string, width: number, height: number, background: string, color: string, glow: boolean) {
+    const canvas = document.createElement("canvas");
+    const ratio = width / height;
+    canvas.width = Math.round(ratio >= 1 ? 1024 : clamp(1024 * ratio, 64, 1024));
+    canvas.height = Math.round(clamp(canvas.width / ratio, 32, 1024));
+    const texture = this.track(new THREE.CanvasTexture(canvas));
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    const draw = () => {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.fillStyle = background;
+      if (glow) {
+        const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+        gradient.addColorStop(0, "#0c4a6e");
+        gradient.addColorStop(1, "#0ea5e9");
+        ctx.fillStyle = gradient;
+      }
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = color;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      this.fitText(ctx, text, canvas.width * 0.88, canvas.height * (glow ? 0.26 : 0.6), 800);
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+      texture.needsUpdate = true;
+    };
+    draw();
+    this.itemSigns.push(draw);
+    const material = this.track(glow
+      ? new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
+      : new THREE.MeshStandardMaterial({ map: texture, roughness: 0.7 }));
+    return new THREE.Mesh(this.track(new THREE.PlaneGeometry(width, height)), material);
+  }
+
+  private buildItems(items: BoothLayoutItem[]) {
+    if (!items.length) return;
+    const unit = this.track(new THREE.BoxGeometry(1, 1, 1));
+    const paint = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) => this.track(new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...extra }));
+    const mats = {
+      stage: paint(0x334155),
+      dark: paint(0x111827, { roughness: 0.5 }),
+      column: paint(0xe2e8f0),
+      door: paint(0x64748b),
+      glass: paint(0x86efac, { transparent: true, opacity: 0.4, depthWrite: false }),
+      cloth: paint(0xf8fafc),
+      top: paint(0xd6b98c),
+    };
+    const STAGE_H = 0.8;
+    const spots = items.map((item) => ({
+      item,
+      cx: ((item.x + item.width / 2) / 100) * this.W - this.W / 2,
+      cz: ((item.y + item.height / 2) / 100) * this.D - this.D / 2,
+      w: Math.max(0.08, (item.width / 100) * this.W),
+      d: Math.max(0.08, (item.height / 100) * this.D),
+      rot: -(item.rotation * Math.PI) / 180,
+    }));
+    const stages = spots.filter((spot) => spot.item.type === "stage");
+    for (const { item, cx, cz, w, d, rot } of spots) {
+      const group = new THREE.Group();
+      // An LED or table placed on the stage stands on top of it.
+      const raised = item.type !== "stage" && item.type !== "column" && stages.some((stage) => {
+        const dx = cx - stage.cx;
+        const dz = cz - stage.cz;
+        const lx = dx * Math.cos(stage.rot) - dz * Math.sin(stage.rot);
+        const lz = dx * Math.sin(stage.rot) + dz * Math.cos(stage.rot);
+        return Math.abs(lx) <= stage.w / 2 && Math.abs(lz) <= stage.d / 2;
+      });
+      group.position.set(cx, raised ? STAGE_H : 0, cz);
+      group.rotation.y = rot;
+      const box = (mat: THREE.Material, sx: number, sy: number, sz: number, x: number, y: number, z: number, shadow = true) => {
+        const mesh = new THREE.Mesh(unit, mat);
+        mesh.scale.set(sx, sy, sz);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = shadow;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      };
+      const text = item.label || LAYOUT_ITEM_TYPES[item.type].name;
+      if (item.type === "stage") {
+        box(mats.stage, w, STAGE_H, d, 0, STAGE_H / 2, 0);
+        const label = this.sign(text.toUpperCase(), w * 0.98, d * 0.96, "#475569", "#e2e8f0", false);
+        label.rotation.x = -Math.PI / 2;
+        label.position.y = STAGE_H + 0.012;
+        label.receiveShadow = true;
+        group.add(label);
+      } else if (item.type === "led") {
+        const h = clamp(w * 0.5, 1.5, 4);
+        box(mats.dark, w, h + 0.2, d, 0, h / 2 + 0.1, 0);
+        const screen = this.sign(text, w * 0.97, h, "#0c4a6e", "#ffffff", true);
+        screen.position.set(0, h / 2 + 0.1, d / 2 + 0.015);
+        group.add(screen);
+      } else if (item.type === "column") {
+        box(mats.column, w, 3.4, d, 0, 1.7, 0);
+      } else if (item.type === "door") {
+        const h = 2.3;
+        const post = Math.min(0.14, w * 0.1);
+        const thick = Math.min(d, 0.3);
+        for (const side of [-1, 1]) box(mats.door, post, h, thick, side * (w / 2 - post / 2), h / 2, 0);
+        box(mats.door, w, post, thick, 0, h - post / 2, 0);
+        box(mats.glass, w - post * 2, h - post, thick * 0.2, 0, (h - post) / 2, 0, false);
+        for (const side of [-1, 1]) {
+          const label = this.sign(text, w, 0.42, "#15803d", "#ffffff", false);
+          label.position.set(0, h + 0.23, side * 0.03);
+          if (side < 0) label.rotation.y = Math.PI;
+          group.add(label);
+        }
+      } else {
+        box(mats.cloth, w * 0.94, 0.72, d * 0.9, 0, 0.36, 0);
+        box(mats.top, w, 0.05, d, 0, 0.745, 0);
+        if (item.label) {
+          const label = this.sign(text, w * 0.9, Math.min(0.45, w * 0.3), "#ffffff", "#0f172a", false);
+          label.position.set(0, 0.4, d * 0.45 + 0.012);
+          group.add(label);
+        }
+      }
+      this.layout.add(group);
+    }
+  }
+
   private fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, size: number, weight: number) {
     let s = size;
     for (;;) {
@@ -583,6 +713,7 @@ class BoothScene {
 
   private redrawText() {
     this.drawAtlas();
+    for (const draw of this.itemSigns) draw();
     this.paint();
   }
 
@@ -779,12 +910,12 @@ class BoothScene {
   }
 
   /**
-   * With a floor plan image the overview shows the whole hall (entrances, stage, aisles).
+   * With a floor plan image, a hall size or hall objects the overview shows the whole hall (entrances, stage, aisles).
    * Without one it frames the booths plus a margin, so an auto-placed strip of booths
    * is not lost in an empty floor.
    */
   private overviewBox(): [THREE.Vector3, THREE.Vector3] {
-    if (!this.placed.length || this.data?.mapUrl) return this.frameBox(-this.W / 2, this.W / 2, -this.D / 2, this.D / 2);
+    if (!this.placed.length || this.data?.mapUrl || this.data?.layout.hall || this.data?.layout.items.length) return this.frameBox(-this.W / 2, this.W / 2, -this.D / 2, this.D / 2);
     let minX = Infinity;
     let maxX = -Infinity;
     let minZ = Infinity;

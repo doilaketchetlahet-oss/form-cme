@@ -13,7 +13,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
   ArrowLeft,
@@ -22,13 +21,11 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
-  CircleHelp,
   Copy,
   Crosshair,
   Dices,
   ExternalLink,
   History,
-  ImagePlus,
   LayoutGrid,
   KeyRound,
   Loader2,
@@ -44,7 +41,6 @@ import {
   Settings2,
   Shuffle,
   Trash2,
-  Upload,
   Users,
 } from "lucide-react";
 import { useAdminAccess } from "@/components/auth/AdminAccessProvider";
@@ -52,7 +48,6 @@ import { useConfirm } from "@/lib/ui/confirm";
 import {
   loadBoothDraw,
   mutateBoothDraw,
-  uploadBoothMap,
   type BoothApiOptions,
   type BoothAssignment,
   type BoothCompany,
@@ -63,7 +58,10 @@ import {
   type BoothSessionStatus,
   type BoothZone,
 } from "@/lib/booth-draw";
+import { BoothMapObjects } from "@/components/booth/BoothMapObjects";
+import { mapAspect } from "@/lib/booth-layout";
 import { cn } from "@/lib/utils";
+import { BoothMapEditor, MapImage } from "./BoothMapEditor";
 import { PageHeader } from "./PageHeader";
 
 type Tab = "setup" | "map" | "draw" | "exchange" | "history";
@@ -515,7 +513,7 @@ function BoothDrawWorkspace({
             <SetupTab current={current} canManage={canManageCurrent} busy={busy} run={run} refresh={() => refresh(sessionId)} />
           )}
           {tab === "map" && (
-            <MapTab current={current} canManage={canManageCurrent} busy={busy} setNotice={setNotice} onRefresh={() => refresh(sessionId)} onTrackSave={trackMapSave} />
+            <BoothMapEditor current={current} canManage={canManageCurrent} busy={busy} apiOptions={apiOptions} setNotice={setNotice} onRefresh={() => refresh(sessionId)} onTrackSave={trackMapSave} />
           )}
           {tab === "draw" && (
             <DrawTab current={current} canManage={canManageCurrent} busy={busy} run={run} refresh={() => refresh(sessionId)} waitForMapSaves={waitForMapSaves} />
@@ -978,203 +976,6 @@ function ListRow({ color, main, detail, onDelete }: { color: string; main: strin
   return <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white/70 px-3 py-2.5"><span className="h-7 w-1 rounded-full" style={{ background: color }} /><span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700">{main}</span><span className="text-xs text-slate-400">{detail}</span>{onDelete && <button onClick={onDelete} className="text-slate-300 hover:text-red-500"><Trash2 size={14} /></button>}</div>;
 }
 
-function MapTab({ current, canManage, busy, setNotice, onRefresh, onTrackSave }: { current: BoothDrawState; canManage: boolean; busy: boolean; setNotice: (notice: Notice) => void; onRefresh: () => Promise<void>; onTrackSave: (operation: Promise<void>) => void }) {
-  const apiOptions = useBoothApiOptions();
-  const confirm = useConfirm();
-  const [selectedId, setSelectedId] = useState(current.booths[0]?.id ?? "");
-  const [localBooths, setLocalBooths] = useState(current.booths);
-  const [uploading, setUploading] = useState(false);
-  const drag = useRef<{ id: string; pointerId: number; startX: number; startY: number; x: number; y: number; nextX: number; nextY: number } | null>(null);
-  const saveQueue = useRef<Promise<void>>(Promise.resolve());
-  const selected = localBooths.find((booth) => booth.id === selectedId) ?? localBooths[0];
-  const poolById = useMemo(() => new Map(current.pools.map((pool) => [pool.id, pool])), [current.pools]);
-  const assignedByBooth = useMemo(() => new Map(current.assignments.map((item) => [item.booth_id, item])), [current.assignments]);
-  const companyById = useMemo(() => new Map(current.companies.map((item) => [item.id, item])), [current.companies]);
-
-  const patchLocal = (id: string, patch: Partial<BoothZone>) => {
-    setLocalBooths((items) => items.map((item) => item.id === id ? { ...item, ...patch } : item));
-  };
-
-  const saveZone = (zone: BoothZone) => {
-    // Preserve edit order when a user moves or resizes several times quickly;
-    // otherwise an older, slower request can overwrite the newest position.
-    const operation = saveQueue.current.then(async () => {
-      try {
-        await mutateBoothDraw({ action: "update_booth", sessionId: current.session.id, boothId: zone.id, x: zone.x, y: zone.y, width: zone.width, height: zone.height, rotation: zone.rotation }, apiOptions);
-        setNotice({ type: "success", text: `Đã lưu vị trí gian ${zone.booth_code}.` });
-        // Keep the workspace-level snapshot in sync. The draw result overlay uses
-        // that snapshot after MapTab unmounts, so leaving it stale can highlight
-        // the booth at its previous position even though the database is correct.
-        await onRefresh();
-      } catch (error) {
-        setNotice({ type: "error", text: errorText(error) });
-        setLocalBooths(current.booths);
-        await onRefresh();
-      }
-    });
-    saveQueue.current = operation;
-    onTrackSave(operation);
-    return operation;
-  };
-
-  const pointerDown = (event: ReactPointerEvent<HTMLButtonElement>, zone: BoothZone) => {
-    if (!canManage || current.session.status === "finalized") return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { id: zone.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, x: zone.x, y: zone.y, nextX: zone.x, nextY: zone.y };
-    setSelectedId(zone.id);
-  };
-
-  const pointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const state = drag.current;
-    if (!state || state.pointerId !== event.pointerId) return;
-    const canvas = event.currentTarget.parentElement?.getBoundingClientRect();
-    const zone = localBooths.find((item) => item.id === state.id);
-    if (!canvas || !zone) return;
-    const nextX = Math.max(0, Math.min(100 - zone.width, state.x + (event.clientX - state.startX) / canvas.width * 100));
-    const nextY = Math.max(0, Math.min(100 - zone.height, state.y + (event.clientY - state.startY) / canvas.height * 100));
-    state.nextX = nextX;
-    state.nextY = nextY;
-    patchLocal(state.id, { x: nextX, y: nextY });
-  };
-
-  const pointerUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const state = drag.current;
-    if (!state || state.pointerId !== event.pointerId) return;
-    drag.current = null;
-    if (state.nextX === state.x && state.nextY === state.y) return;
-    const zone = localBooths.find((item) => item.id === state.id);
-    if (zone) void saveZone({ ...zone, x: state.nextX, y: state.nextY });
-  };
-
-  const upload = async (file?: File) => {
-    if (!file || !canManage) return;
-    setUploading(true);
-    setNotice(null);
-    try {
-      await uploadBoothMap(current.session.id, file, apiOptions);
-      setNotice({ type: "success", text: "Đã tải sơ đồ lên." });
-      await onRefresh();
-    } catch (error) {
-      setNotice({ type: "error", text: errorText(error) });
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const applyStyleToPool = async () => {
-    if (!selected || !canManage) return;
-    const pool = poolById.get(selected.pool_id);
-    const count = localBooths.filter((booth) => booth.pool_id === selected.pool_id).length;
-    const accepted = await confirm({
-      title: `Áp dụng cho ${count} gian pool ${pool?.name ?? "này"}?`,
-      description: "Chiều rộng, chiều cao và góc xoay của ô đang chọn sẽ được áp dụng cho tất cả gian trong pool. Vị trí X/Y của từng gian vẫn được giữ riêng.",
-      confirmText: "Áp dụng tất cả",
-    });
-    if (!accepted) return;
-    setNotice(null);
-    try {
-      await mutateBoothDraw({
-        action: "apply_booth_style_to_pool",
-        sessionId: current.session.id,
-        poolId: selected.pool_id,
-        width: selected.width,
-        height: selected.height,
-        rotation: selected.rotation,
-      }, apiOptions);
-      setLocalBooths((items) => items.map((booth) => booth.pool_id === selected.pool_id ? {
-        ...booth,
-        width: selected.width,
-        height: selected.height,
-        rotation: selected.rotation,
-        x: Math.min(booth.x, 100 - selected.width),
-        y: Math.min(booth.y, 100 - selected.height),
-      } : booth));
-      setNotice({ type: "success", text: `Đã áp dụng kích thước cho ${count} gian thuộc pool ${pool?.name ?? "đã chọn"}.` });
-      await onRefresh();
-    } catch (error) {
-      setNotice({ type: "error", text: errorText(error) });
-    }
-  };
-
-  return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
-      <section className="glass rounded-2xl p-4 sm:p-5">
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div><h3 className="font-bold text-slate-900">Sơ đồ 2D tương tác</h3><p className="mt-1 text-xs text-slate-500">Kéo ô gian hàng tới đúng vị trí; dùng bảng bên phải để chỉnh kích thước và góc xoay.</p></div>
-          {canManage && current.session.status !== "finalized" && (
-            <label className={cn(secondaryButton, "cursor-pointer")}>
-              {uploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {current.mapUrl ? "Thay ảnh" : "Tải sơ đồ"}
-              <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={uploading || busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void upload(file); }} />
-            </label>
-          )}
-        </div>
-        <div className="relative aspect-video w-full touch-none overflow-hidden rounded-xl border border-slate-200 bg-white" style={!current.mapUrl ? { backgroundImage: "linear-gradient(#e2e8f0 1px, transparent 1px), linear-gradient(90deg, #e2e8f0 1px, transparent 1px)", backgroundSize: "24px 24px" } : undefined}>
-          {current.mapUrl ? <MapImage src={current.mapUrl} /> : <div className="absolute inset-0 grid place-items-center text-center text-slate-400"><div><ImagePlus className="mx-auto mb-2" size={32} /><p className="text-sm font-medium">Chưa tải ảnh sơ đồ</p><p className="mt-1 text-xs">Bạn vẫn có thể sắp ô trên lưới tạm</p></div></div>}
-          {localBooths.map((zone) => {
-            const pool = poolById.get(zone.pool_id);
-            const assignment = assignedByBooth.get(zone.id);
-            const company = assignment ? companyById.get(assignment.company_id) : undefined;
-            return (
-              <button
-                key={zone.id}
-                type="button"
-                onPointerDown={(event) => pointerDown(event, zone)}
-                onPointerMove={pointerMove}
-                onPointerUp={pointerUp}
-                onPointerCancel={pointerUp}
-                onClick={() => setSelectedId(zone.id)}
-                className={cn("absolute grid select-none place-items-center overflow-hidden border-2 text-[10px] font-black shadow-md transition-shadow sm:text-xs", selected?.id === zone.id ? "z-20 ring-4 ring-sky-300/60" : "z-10 hover:z-20 hover:ring-2 hover:ring-white", canManage && current.session.status !== "finalized" ? "cursor-move" : "cursor-default")}
-                style={{ left: `${zone.x}%`, top: `${zone.y}%`, width: `${zone.width}%`, height: `${zone.height}%`, transform: `rotate(${zone.rotation}deg)`, borderColor: pool?.color ?? "#0ea5e9", background: `${pool?.color ?? "#0ea5e9"}d9`, color: "white" }}
-                title={company ? `${zone.booth_code} · ${company.name}` : `${zone.booth_code} · Còn trống`}
-              >
-                <span className="truncate px-1 drop-shadow">{zone.booth_code}</span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500">{current.pools.map((pool) => <span key={pool.id} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: pool.color }} />{pool.name}</span>)}</div>
-      </section>
-
-      <section className="glass h-fit rounded-2xl p-5">
-        <h3 className="font-bold text-slate-900">Thuộc tính ô gian</h3>
-        {!selected ? <p className="mt-5 text-sm text-slate-500">Chưa có gian hàng để bố trí.</p> : (
-          <div className="mt-4 space-y-4">
-            <div className="rounded-xl border border-slate-100 bg-white p-3"><p className="text-xl font-black text-slate-900">{selected.booth_code}</p><p className="text-xs text-slate-500">Pool {poolById.get(selected.pool_id)?.name}</p>{assignedByBooth.has(selected.id) && <p className="mt-2 text-xs font-medium text-emerald-600">{companyById.get(assignedByBooth.get(selected.id)!.company_id)?.name}</p>}</div>
-            <ZoneField label="Trái (X)" value={selected.x} max={100 - selected.width} disabled={!canManage || current.session.status === "finalized"} onChange={(value) => patchLocal(selected.id, { x: value })} onCommit={() => void saveZone(selected)} />
-            <ZoneField label="Trên (Y)" value={selected.y} max={100 - selected.height} disabled={!canManage || current.session.status === "finalized"} onChange={(value) => patchLocal(selected.id, { y: value })} onCommit={() => void saveZone(selected)} />
-            <ZoneField label="Chiều rộng" value={selected.width} min={1} max={100 - selected.x} disabled={!canManage || current.session.status === "finalized"} onChange={(value) => patchLocal(selected.id, { width: value })} onCommit={() => void saveZone(selected)} />
-            <ZoneField label="Chiều cao" value={selected.height} min={1} max={100 - selected.y} disabled={!canManage || current.session.status === "finalized"} onChange={(value) => patchLocal(selected.id, { height: value })} onCommit={() => void saveZone(selected)} />
-            <ZoneField label="Góc xoay" value={selected.rotation} min={-180} max={180} disabled={!canManage || current.session.status === "finalized"} onChange={(value) => patchLocal(selected.id, { rotation: value })} onCommit={() => void saveZone(selected)} />
-            <button onClick={() => void applyStyleToPool()} disabled={!canManage || busy || current.session.status === "finalized"} className={cn(secondaryButton, "w-full")}>
-              <LayoutGrid size={16} /> Áp dụng cho tất cả gian cùng pool
-            </button>
-            <p className="rounded-xl bg-sky-50 p-3 text-xs leading-5 text-sky-700"><CircleHelp size={14} className="mr-1 inline" /> Tọa độ dùng phần trăm nên sơ đồ giữ đúng vị trí trên màn hình lớn lẫn nhỏ.</p>
-          </div>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function ZoneField({ label, value, min = 0, max, disabled, onChange, onCommit }: { label: string; value: number; min?: number; max: number; disabled: boolean; onChange: (value: number) => void; onCommit: () => void }) {
-  const safeMax = Math.max(min, max);
-  // While typing, show the raw text; reformatting to one decimal on every
-  // keystroke turned "12" into "1.0" and made multi-digit values impossible.
-  const [draft, setDraft] = useState<string | null>(null);
-  const update = (raw: string) => {
-    setDraft(raw);
-    if (raw.trim() === "") return;
-    const number = Number(raw);
-    if (Number.isFinite(number)) onChange(Math.max(min, Math.min(safeMax, number)));
-  };
-  const finish = () => {
-    if (draft === null) return;
-    setDraft(null);
-    onCommit();
-  };
-  return <label className="block"><span className="mb-1 block text-xs font-semibold text-slate-500">{label}</span><div className="grid grid-cols-[1fr_82px] items-center gap-3"><input type="range" value={value} min={min} max={safeMax} step="0.2" disabled={disabled} onChange={(event) => onChange(Number(event.target.value))} onPointerUp={onCommit} onKeyUp={onCommit} className="w-full accent-sky-500" /><input type="number" value={draft ?? Number(value).toFixed(1)} min={min} max={safeMax} step="0.2" disabled={disabled} onChange={(event) => update(event.target.value)} onBlur={finish} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); finish(); } }} className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right text-xs font-semibold text-slate-700 outline-none focus:border-sky-400 disabled:bg-slate-50" /></div></label>;
-}
-
 function DrawTab({ current, canManage, busy, run, refresh, waitForMapSaves }: { current: BoothDrawState; canManage: boolean; busy: boolean; run: RunOperation; refresh: () => Promise<void>; waitForMapSaves: () => Promise<void> }) {
   const apiOptions = useBoothApiOptions();
   const drawScreenRef = useRef<HTMLDivElement>(null);
@@ -1312,6 +1113,7 @@ function DrawTab({ current, canManage, busy, run, refresh, waitForMapSaves }: { 
               assignments={current.assignments}
               companies={current.companies}
               mapUrl={current.mapUrl}
+              layout={current.layout}
               focusPoolId={activePoolId}
               onUnsupported={() => setNo3d(true)}
               className={fullscreen ? "h-[calc(100vh-190px)] min-h-[420px]" : "h-[min(70vh,720px)] min-h-[420px]"}
@@ -1355,8 +1157,9 @@ function WinnerOverlay({ current, mapSnapshot, winners, onClose }: { current: Bo
           </div>
           <div className="p-4 sm:p-6">
             {isFinalPair && <div className="mb-4 grid gap-3 sm:grid-cols-2">{winners.map((winner, index) => <div key={winner.result_id} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4"><span className={cn("grid h-14 w-14 shrink-0 place-items-center rounded-xl text-lg font-black text-on-brand shadow-md", index === 0 ? "bg-red-500" : "bg-violet-600")}>{winner.booth_code}</span><div className="min-w-0"><p className="truncate font-bold text-slate-900 sm:text-lg">{winner.company_name}</p><p className="mt-0.5 text-xs text-slate-500">{index === 0 ? "Kết quả vừa quay" : "Tự động nhận gian còn lại"}</p></div></div>)}</div>}
-            <div className="relative aspect-video overflow-hidden rounded-2xl border border-slate-200 bg-slate-100" style={!resultMapUrl ? { backgroundImage: "linear-gradient(#cbd5e1 1px, transparent 1px), linear-gradient(90deg, #cbd5e1 1px, transparent 1px)", backgroundSize: "24px 24px" } : undefined}>
+            <div className="relative aspect-video overflow-hidden rounded-2xl border border-slate-200 bg-slate-100" style={{ aspectRatio: mapAspect(current.layout), ...(!resultMapUrl ? { backgroundImage: "linear-gradient(#cbd5e1 1px, transparent 1px), linear-gradient(90deg, #cbd5e1 1px, transparent 1px)", backgroundSize: "24px 24px" } : {}) }}>
               {resultMapUrl && <MapImage src={resultMapUrl} />}
+              <BoothMapObjects items={current.layout.items} />
               {winners.map((winner, index) => {
                 const zone = resultBooths.find((item) => item.id === winner.booth_id);
                 if (!zone) return null;
@@ -1398,13 +1201,6 @@ function Winner3DCard({ current, winners, onClose }: { current: BoothDrawState; 
       </div>
     </div>
   );
-}
-
-function MapImage({ src }: { src: string }) {
-  // Signed private-storage URLs should be loaded directly rather than cached by
-  // the Next image optimizer after their token expires.
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="Sơ đồ gian hàng" className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill" />;
 }
 
 function ExchangeTab({ current, canManage, busy, run, refresh }: { current: BoothDrawState; canManage: boolean; busy: boolean; run: RunOperation; refresh: () => Promise<void> }) {

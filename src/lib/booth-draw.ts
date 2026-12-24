@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import type { BoothLayout } from "@/lib/booth-layout";
 
 export type BoothSessionStatus = "draft" | "active" | "exchange" | "finalized";
 
@@ -111,6 +112,7 @@ export type BoothDrawRpcResult = {
 export type BoothDrawState = {
   session: BoothSession;
   mapUrl: string | null;
+  layout: BoothLayout;
   pools: BoothPool[];
   companies: BoothCompany[];
   booths: BoothZone[];
@@ -135,6 +137,7 @@ export type SharedBoothMapResponse = {
   error?: string;
   session: Pick<BoothSession, "id" | "name" | "status" | "starts_at" | "ends_at" | "venue" | "public_note" | "updated_at">;
   mapUrl: string | null;
+  layout: BoothLayout;
   pools: BoothPool[];
   companies: BoothCompany[];
   booths: BoothZone[];

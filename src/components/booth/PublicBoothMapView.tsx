@@ -21,7 +21,9 @@ import {
   loadSharedBoothMap,
   type SharedBoothMapResponse,
 } from "@/lib/booth-draw";
+import { mapAspect } from "@/lib/booth-layout";
 import { cn } from "@/lib/utils";
+import { BoothMapObjects } from "./BoothMapObjects";
 
 const STATUS_TEXT = {
   draft: "Đang chuẩn bị",
@@ -230,8 +232,9 @@ export function PublicBoothMapView({ token }: { token: string }) {
           </div>
 
           <div className="scrollbar-visible overflow-x-auto bg-slate-100 p-2 sm:p-5">
-            <div className="relative aspect-video min-w-[760px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-inner md:min-w-0" style={!data.mapUrl ? { backgroundImage: "linear-gradient(#dbeafe 1px, transparent 1px), linear-gradient(90deg, #dbeafe 1px, transparent 1px)", backgroundSize: "24px 24px" } : undefined}>
+            <div className="relative aspect-video min-w-[760px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-inner md:min-w-0" style={{ aspectRatio: mapAspect(data.layout), ...(!data.mapUrl ? { backgroundImage: "linear-gradient(#dbeafe 1px, transparent 1px), linear-gradient(90deg, #dbeafe 1px, transparent 1px)", backgroundSize: "24px 24px" } : {}) }}>
               {data.mapUrl && <MapImage src={data.mapUrl} />}
+              <BoothMapObjects items={data.layout.items} />
               {data.booths.map((booth) => {
                 const pool = lookup.pools.get(booth.pool_id);
                 const assignment = lookup.assignments.get(booth.id);

@@ -24,6 +24,7 @@ create table if not exists booth_draw_sessions (
     access_mode = 'admin' or (passcode_hash is not null and expires_at is not null)
   ),
   map_path text,
+  layout jsonb,
   created_by text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

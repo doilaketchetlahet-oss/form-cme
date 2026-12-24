@@ -1077,7 +1077,15 @@ Note: `/games/play` is the game launcher and is unrelated to the quiz-app's
   to 16:9 like the 2D map's `object-fill`), each zone (x, y, width, height in %,
   rotation in degrees) becomes a framed booth. The hall size in metres is estimated
   so the median booth is "Gian chuẩn" metres wide (default 3, per session in
-  localStorage `booth3d-size:<sessionId>`). No database columns.
+  localStorage `booth3d-size:<sessionId>`), unless the hall size was entered.
+- Hall size and objects (stage, LED, column, door, table) are one JSON document,
+  `booth_draw_sessions.layout` (`supabase/booth-draw-layout.sql`), cleaned by
+  `cleanLayout` in `src/lib/booth-layout.ts`, edited in
+  `src/components/admin/BoothMapEditor.tsx` (the "Sơ đồ" tab) and saved whole with the
+  `update_layout` action. Positions are % of the map like booths. `loadBoothLayout`
+  tolerates only the missing column; any other read error must fail the request, or
+  the next save would wipe the layout. With a hall size every map box uses the hall's
+  aspect ratio (`mapAspect`), never a fixed 16:9.
 - The server still picks the booth (`draw` RPC); the 3D highlight starts at once and
   lands on the returned booth(s), including the auto-assigned final pair.
 - No WebGL: the stage reports it and the tab falls back to the wheel.

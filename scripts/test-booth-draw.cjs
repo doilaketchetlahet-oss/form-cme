@@ -54,7 +54,10 @@ function harness() {
     },
     async rpc(name, args) { calls.rpcs.push({ name, args }); return { data: [{ booth_code: "A1" }], error: null }; },
   };
+  const layoutLib = loadSource("src/lib/booth-layout.ts");
   const route = loadSource("src/app/api/admin/booth-draw/route.ts", {
+    "@/lib/booth-layout": layoutLib,
+    "@/lib/server/booth-layout": loadSource("src/lib/server/booth-layout.ts", { "@/lib/booth-layout": layoutLib }),
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
     "@/lib/server/admin-api": { authorizeAdminApi: async () => ({ error: "not an admin" }) },
     "@/lib/server/booth-public-access": {
@@ -113,4 +116,35 @@ test("fresh install and migration SQL share the draw/move functions and drop the
   assert.equal(fn(read("supabase/booth-draw-auto-final.sql"), "draw_booth_for_company"), fn(migration, "draw_booth_for_company"));
   assert.doesNotMatch(fn(migration, "draw_booth_for_company"), /booth_draw_results r\s+where r\.session_id = p_session_id and r\.booth_id/);
   assert.match(fn(migration, "move_booth_assignment"), /BOOTH_RESERVED/);
+});
+
+test("hall layout is cleaned before saving and group edits stay on the map", async () => {
+  const api = harness();
+  const auth = { sessionId, passcode: "secret-123" };
+  const item = { id: "a", type: "stage", label: " Sân khấu ", x: 10, y: 5, width: 20, height: 10, rotation: 0 };
+  const saved = await api.post({ action: "update_layout", ...auth, layout: { hall: { width: 40, depth: 25 }, items: [item, item, { ...item, id: "b", type: "script" }, { ...item, id: "c", x: 500 }] } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const { layout } = api.db.booth_draw_sessions[0];
+  assert.deepEqual(layout.hall, { width: 40, depth: 25 });
+  assert.deepEqual(layout.items.map((row) => [row.id, row.label, row.x]), [["a", "Sân khấu", 10], ["c", "Sân khấu", 90]]);
+  assert.equal((await api.post({ action: "update_layout", ...auth, layout: { hall: { width: 900, depth: 25 }, items: [] } })).status, 400);
+  assert.equal((await api.post({ action: "update_layout", ...auth, layout: null })).status, 400, "A broken request never empties the layout");
+  assert.equal(layout.items.length, 2);
+
+  assert.equal((await api.post({ action: "update_booths", ...auth, booths: [{ id: vacatedBoothId, x: 99, y: -4, width: 10, height: 8, rotation: 0 }] })).status, 200);
+  assert.deepEqual([api.db.booth_zones[0].x, api.db.booth_zones[0].y], [90, 0]);
+  assert.equal((await api.post({ action: "update_booths", ...auth, booths: [{ id: "nope" }] })).status, 400);
+});
+
+test("copies continue the booth numbering, stop at the wall and spread evenly", () => {
+  const lib = loadSource("src/lib/booth-layout.ts");
+  assert.deepEqual(lib.nextBoothCodes("A01", 3, ["A01", "a03"]), ["A02", "A04", "A05"]);
+  const box = { x: 70, y: 0, width: 10, height: 10, rotation: 0 };
+  assert.deepEqual(lib.repeatBox(box, 5, "right", 0, 16 / 9, true).map((row) => row.x), [80, 90]);
+  assert.deepEqual(lib.alignBoxes([{ ...box, x: 0 }, { ...box, x: 12 }, { ...box, x: 80 }], "spreadX", 16 / 9).map((row) => row.x), [0, 40, 80]);
+  // A 6 x 0.5 m screen turned 90 degrees in a 40 x 20 m hall can touch the left wall.
+  const led = { x: 50, y: 50, width: 15, height: 2.5, rotation: 90 };
+  const size = lib.turnedSize(led, 2);
+  assert.ok(Math.abs(size.width - 1.25) < 1e-9 && Math.abs(size.height - 30) < 1e-9);
+  assert.ok(lib.boxLimits(led, 2, false).minX < 0);
 });

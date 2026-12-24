@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cleanHall, cleanLayout } from "@/lib/booth-layout";
 import { authorizeAdminApi } from "@/lib/server/admin-api";
+import { isMissingLayoutColumn, loadBoothLayout } from "@/lib/server/booth-layout";
 import {
   authorizePublicBoothWrite,
   boothPasscodeLookup,
@@ -79,6 +81,23 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number)
   return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
 }
 
+function records(value: unknown) {
+  return Array.isArray(value) ? value.filter((row): row is Record<string, unknown> => !!row && typeof row === "object") : [];
+}
+
+/** Position and size of a booth, kept on the map. */
+function zoneBox(row: Record<string, unknown>) {
+  const width = clampNumber(row.width, 0.3, 100, 10);
+  const height = clampNumber(row.height, 0.3, 100, 8);
+  return {
+    x: clampNumber(row.x, 0, 100 - width, Math.min(5, 100 - width)),
+    y: clampNumber(row.y, 0, 100 - height, Math.min(5, 100 - height)),
+    width,
+    height,
+    rotation: clampNumber(row.rotation, -180, 180, 0),
+  };
+}
+
 function cleanDateTime(value: unknown) {
   if (value === null || value === "") return null;
   if (typeof value !== "string") return undefined;
@@ -148,6 +167,9 @@ export async function GET(request: Request) {
   const firstError = [pools.error, companies.error, booths.error, assignments.error, results.error, exchanges.error].find(Boolean);
   if (firstError) return jsonError(databaseError(firstError), 500);
 
+  const layout = await loadBoothLayout(auth.service, sessionId);
+  if (!layout) return jsonError("Không tải được bố cục sơ đồ. Vui lòng thử lại.", 500);
+
   let mapUrl: string | null = null;
   if (session.map_path) {
     const { data } = await auth.service.storage.from("booth-maps").createSignedUrl(session.map_path, 60 * 60);
@@ -159,6 +181,7 @@ export async function GET(request: Request) {
     current: {
       session,
       mapUrl,
+      layout,
       pools: pools.data ?? [],
       companies: companies.data ?? [],
       booths: booths.data ?? [],
@@ -211,6 +234,9 @@ async function loadPublicBoothDraw(request: Request, sessionId?: string) {
   const firstError = [pools.error, companies.error, booths.error, assignments.error, results.error, exchanges.error].find(Boolean);
   if (firstError) return jsonError(databaseError(firstError), 500);
 
+  const layout = await loadBoothLayout(service, sessionId);
+  if (!layout) return jsonError("Không tải được bố cục sơ đồ. Vui lòng thử lại.", 500);
+
   let mapUrl: string | null = null;
   if (session.map_path) {
     const { data } = await service.storage.from("booth-maps").createSignedUrl(session.map_path, 60 * 60);
@@ -226,6 +252,7 @@ async function loadPublicBoothDraw(request: Request, sessionId?: string) {
     current: {
       session,
       mapUrl,
+      layout,
       pools: pools.data ?? [],
       companies: companies.data ?? [],
       booths: booths.data ?? [],
@@ -652,17 +679,48 @@ export async function POST(request: Request) {
 
   if (action === "update_booth") {
     const boothId = cleanText(payload.boothId, 80);
-    const patch = {
-      x: clampNumber(payload.x, 0, 99, 5),
-      y: clampNumber(payload.y, 0, 99, 5),
-      width: clampNumber(payload.width, 1, 100, 10),
-      height: clampNumber(payload.height, 1, 100, 8),
-      rotation: clampNumber(payload.rotation, -180, 180, 0),
-    };
-    patch.x = Math.min(patch.x, 100 - patch.width);
-    patch.y = Math.min(patch.y, 100 - patch.height);
-    const { error } = await auth.service.from("booth_zones").update(patch).eq("id", boothId).eq("session_id", sessionId);
+    const { error } = await auth.service.from("booth_zones").update(zoneBox(payload)).eq("id", boothId).eq("session_id", sessionId);
     if (error) return jsonError(databaseError(error), 500);
+    return NextResponse.json({ ok: true });
+  }
+
+  // Move/resize several booths at once (group drag, align, spread).
+  if (action === "update_booths") {
+    const rows = records(payload.booths).slice(0, 500);
+    if (rows.length === 0 || rows.some((row) => !UUID_PATTERN.test(cleanText(row.id, 80)))) return jsonError("Danh sách gian không hợp lệ.");
+    for (let start = 0; start < rows.length; start += 20) {
+      const saved = await Promise.all(rows.slice(start, start + 20).map((row) => auth.service
+        .from("booth_zones").update(zoneBox(row)).eq("id", cleanText(row.id, 80)).eq("session_id", sessionId)));
+      const failed = saved.find((result) => result.error);
+      if (failed) return jsonError(databaseError(failed.error), 500);
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  // Copies of a booth, already placed on the map by the editor.
+  if (action === "add_placed_booths") {
+    const poolId = cleanText(payload.poolId, 80);
+    const rows = records(payload.booths).slice(0, 100).map((row) => ({ code: cleanText(row.code, 40).toUpperCase(), box: zoneBox(row) }));
+    if (!poolId || rows.length === 0 || rows.some((row) => !row.code)) return jsonError("Danh sách gian không hợp lệ.");
+    if (!(await poolBelongsToSession(auth.service, poolId, sessionId))) return jsonError("Pool không thuộc phiên này.");
+    if (publicWrite) {
+      const { count } = await auth.service.from("booth_zones").select("id", { count: "exact", head: true }).eq("session_id", sessionId);
+      if ((count ?? 0) + rows.length > 500) return jsonError("Phiên miễn phí hỗ trợ tối đa 500 gian hàng.");
+    }
+    const { data, error } = await auth.service.from("booth_zones")
+      .insert(rows.map((row) => ({ session_id: sessionId, pool_id: poolId, booth_code: row.code, ...row.box })))
+      .select("*");
+    if (error) return jsonError(databaseError(error), error.code === "23505" ? 409 : 500);
+    return NextResponse.json({ ok: true, booths: data ?? [] });
+  }
+
+  if (action === "update_layout") {
+    const raw = payload.layout as Record<string, unknown> | null;
+    if (!raw || typeof raw !== "object" || !Array.isArray(raw.items)) return jsonError("Bố cục không hợp lệ.");
+    if (raw.hall && !cleanHall(raw.hall)) return jsonError("Mỗi cạnh sảnh từ 5 đến 500 m và không dài quá 4 lần cạnh kia.");
+    const { error } = await auth.service.from("booth_draw_sessions")
+      .update({ layout: cleanLayout(raw), updated_at: new Date().toISOString() }).eq("id", sessionId);
+    if (error) return jsonError(isMissingLayoutColumn(error) ? "Chưa cập nhật chức năng bố cục sảnh. Hãy chạy supabase/booth-draw-layout.sql trong Supabase SQL Editor." : databaseError(error), 500);
     return NextResponse.json({ ok: true });
   }
 
@@ -672,8 +730,8 @@ export async function POST(request: Request) {
     const { data, error } = await auth.service.rpc("apply_booth_style_to_pool", {
       p_session_id: sessionId,
       p_pool_id: poolId,
-      p_width: clampNumber(payload.width, 1, 100, 10),
-      p_height: clampNumber(payload.height, 1, 100, 8),
+      p_width: clampNumber(payload.width, 0.3, 100, 10),
+      p_height: clampNumber(payload.height, 0.3, 100, 8),
       p_rotation: clampNumber(payload.rotation, -180, 180, 0),
     });
     if (error) return jsonError(databaseError(error), 409);
