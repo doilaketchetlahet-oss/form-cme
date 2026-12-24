@@ -740,6 +740,24 @@ export function PublicSurveyView({
           tmhTaxCacheRef.current.set(code, result);
         }
         setTmhTaxLookup({ code, result });
+        if (result.kind === "not_found" || result.kind === "invalid") {
+          // The MST changed to one that does not exist: drop values we filled for the previous MST.
+          const staleAuto = { ...tmhTaxAutoFillRef.current };
+          if (!staleAuto.company && !staleAuto.address) return;
+          tmhTaxAutoFillRef.current = { company: "", address: "" };
+          setAnswers((prev) => {
+            const next = { ...prev };
+            const clear = (qId: string | null, previous: string) => {
+              if (!qId || !previous) return;
+              const current = typeof prev[qId] === "string" ? (prev[qId] as string).trim() : "";
+              if (current === previous) delete next[qId];
+            };
+            clear(ids.companyId, staleAuto.company);
+            clear(ids.addressId, staleAuto.address);
+            return next;
+          });
+          return;
+        }
         if (result.kind !== "found") return;
         const previousAuto = { ...tmhTaxAutoFillRef.current };
         tmhTaxAutoFillRef.current = { company: result.name, address: result.address };
